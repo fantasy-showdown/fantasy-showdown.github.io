@@ -683,8 +683,9 @@ function renderBuilder(){
   const app=$('#app'); let h=mineCard();
   // 1 · games
   const onCount=GAMES.filter(g=>gameOn(S,g.id)).length;
-  h += `<div class="card"><div class="step"><b>1</b><h2 style="margin:0">Games</h2></div>
-    <div class="row" style="margin-bottom:6px"><button class="pill ${S.allGames?'on':''}" data-all="1">All games (${GAMES.length})</button><button class="pill ${S.allGames?'':'on'}" data-all="0">Pick games${S.allGames?'':' · '+onCount}</button></div>`;
+  h += `<div class="card"><div class="step"><b>1</b><h2 style="margin:0">Players &amp; games</h2></div>`;
+  h += `<div class="row" style="margin-bottom:8px"><span class="muted" style="min-width:52px">Players</span>${[2,3,4].map(k=>`<button class="pill ${S.k===k?'on':''}" data-k="${k}">${k===2?'Head-to-head':k+'-way'}</button>`).join('')}</div>`;
+  h += `    <div class="row" style="margin-bottom:6px"><span class="muted" style="min-width:52px">Games</span><button class="pill ${S.allGames?'on':''}" data-all="1">All games (${GAMES.length})</button><button class="pill ${S.allGames?'':'on'}" data-all="0">Pick games${S.allGames?'':' · '+onCount}</button></div>`;
   if(!S.allGames){
     SLOTS.forEach(s=>{ const gs=GAMES.filter(g=>g.slot===s.k); if(!gs.length) return;
       h += `<div class="slothd">${s.n} · ${kickLocal(gs[0].date)}</div>`;
@@ -696,9 +697,15 @@ function renderBuilder(){
   } else h += `<div class="muted">${SLOTS.map(s=>{ const n=GAMES.filter(g=>g.slot===s.k).length; return n?`${s.n}: ${n} game${n>1?'s':''}`:''; }).filter(Boolean).join(' · ')}</div>`;
   h += `</div>`;
   const LS=liveSlots(S), n=rosterSize(S.cfg), placed=slotTotal(S);
-  // 2 · game mode
+  // 2 · time slots
+  h += `<div class="card"><div class="step"><b>2</b><h2 style="margin:0">Players per time slot</h2></div>
+    <div class="muted" style="margin-bottom:6px">${PER_SLOT} per window so there's always someone to watch. A one-game window like Sunday night may get fewer.</div><div class="posgrid">` +
+    LS.map(s=>`<div class="posc"><b>${({early:'Early',late:'Late',night:'Night'})[s.k]||s.n}</b>${stepper('slot-'+s.k, S.slots[s.k]||0, s.n)}</div>`).join('') + `</div>
+    <div class="muted" style="margin-top:6px">${placed} players per roster${S.slotsManual?` · <a href="#" id="slotauto">${S.preset==='custom'?'match the roster':'reset to '+PER_SLOT+' each'}</a>`:''}</div>
+    ${placed!==n?`<div class="note" style="margin-top:10px"><b>${n} roster spots, ${placed} time-slot spots.</b> ${placed>n?`<button class="btn sm" id="fillflex" style="margin:6px 6px 0 0">Add ${placed-n} Flex spot${placed-n>1?'s':''}</button>`:''}<button class="btn ghost sm" id="slotauto2" style="margin-top:6px">Spread ${n} across the time slots</button></div>`:''}</div>`;
+  // 3 · game mode
   const PM=PRESETS[S.preset]||PRESETS.custom;
-  h += `<div class="card"><div class="step"><b>2</b><h2 style="margin:0">Game mode</h2></div><div class="modes">` +
+  h += `<div class="card"><div class="step"><b>3</b><h2 style="margin:0">Game mode</h2></div><div class="modes">` +
     (()=>{ const ok=modeOk(S); const bad=Object.keys(PRESETS).filter(k=>!ok[k]);
       return Object.entries(PRESETS).map(([k,p])=>`<button class="mode ${S.preset===k?'on':''} ${ok[k]?'':'dis'}" ${ok[k]?`data-preset="${k}"`:'disabled'} title="${ok[k]?'':'Not enough players in these games'}">${p.e} ${p.n}</button>`).join('') +
         (bad.length?`</div><div class="muted" style="font-size:12px;margin-top:6px">Grayed out: these games don't have enough of those players${S.k>2?' with '+S.k+' rosters':''}. Add games or drop a time slot.</div><div>`:''); })() + `</div>
@@ -708,15 +715,8 @@ function renderBuilder(){
     POSLIST.map(k=>`<div class="posc ${S.cfg[k]?'':'zero'}"><b>${POSLBL[k]}</b>${stepper('pos-'+k, S.cfg[k]||0, POSLBL[k])}</div>`).join('') + `</div>
     ${S.cfg.FLEX?'<div class="muted" style="font-size:12px;margin-top:4px">Flex = any RB, WR or TE.</div>':''}
     <div class="row" style="margin-top:8px"><span class="muted">Max projection per player</span>${stepper('cap', S.cap?S.cap:'Off', 'cap')}</div></details></div>`;
-  // 3 · time slots
-  h += `<div class="card"><div class="step"><b>3</b><h2 style="margin:0">Players per time slot</h2></div>
-    <div class="muted" style="margin-bottom:6px">${PER_SLOT} in every window so there's always someone to watch (fewer only in a one-game window like Sunday night when there aren't enough players). Add more if you like.</div><div class="posgrid">` +
-    LS.map(s=>`<div class="posc"><b>${({early:'Early',late:'Late',night:'Night'})[s.k]||s.n}</b>${stepper('slot-'+s.k, S.slots[s.k]||0, s.n)}</div>`).join('') + `</div>
-    <div class="muted" style="margin-top:6px">${placed} players per roster${S.slotsManual?` · <a href="#" id="slotauto">${S.preset==='custom'?'match the roster':'reset to '+PER_SLOT+' each'}</a>`:''}</div>
-    ${placed!==n?`<div class="note" style="margin-top:10px"><b>${n} roster spots, ${placed} time-slot spots.</b> ${placed>n?`<button class="btn sm" id="fillflex" style="margin:6px 6px 0 0">Add ${placed-n} Flex spot${placed-n>1?'s':''}</button>`:''}<button class="btn ghost sm" id="slotauto2" style="margin-top:6px">Spread ${n} across the time slots</button></div>`:''}</div>`;
   // 4 · rosters
   h += `<div class="card"><div class="step"><b>4</b><h2 style="margin:0">Balanced rosters</h2></div>`;
-  h += `<div class="row" style="margin-bottom:10px"><span class="muted">Players in this matchup</span>${[2,3,4].map(k=>`<button class="pill ${S.k===k?'on':''}" data-k="${k}">${k===2?'Head-to-head':k+'-way'}</button>`).join('')}</div>`;
   let res=null;
   if(!n) h += `<div class="muted">Add at least one roster spot.</div></div>`;
   else if(!LS.length) h += `<div class="muted">Pick at least one game that hasn't started.</div></div>`;
