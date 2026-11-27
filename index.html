@@ -36,7 +36,7 @@
 
   /* mode tabs */
   .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-  .mode{border:1px solid var(--line);background:#fff;border-radius:8px;padding:10px 8px;text-align:left;cursor:pointer;min-height:74px}
+  .mode{min-height:0;height:auto;line-height:1.25;margin:0;border:1px solid var(--line);background:#fff;border-radius:8px;padding:10px 8px;text-align:left;cursor:pointer;min-height:74px}
   .mode b{display:block;font-size:13.5px} .mode span{display:block;font-size:11.5px;color:var(--mute);line-height:1.3;margin-top:2px}
   .mode.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset;background:#fbfaf7}
   
@@ -143,12 +143,11 @@
   .pmodal .box{background:#fff;width:min(520px,100%);border-radius:12px 12px 0 0;padding:16px;max-height:80vh;overflow:auto}
   .loading{padding:40px 0;text-align:center;color:var(--mute)}
   footer{font-size:12px;color:var(--mute);margin-top:18px}
-  .presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-  @media (max-width:560px){ .presets{grid-template-columns:1fr 1fr} }
-  .preset{position:relative;border:1px solid var(--line);background:#fff;border-radius:8px;padding:9px 9px 8px;text-align:left;cursor:pointer}
-  .preset .pe{font-size:18px;line-height:1} .preset b{display:block;font-size:13.5px;margin-top:3px} .preset span:not(.pe){display:block;font-size:11.5px;color:var(--mute);line-height:1.3;margin-top:1px}
-  .preset small{display:block;font-size:10.5px;font-weight:700;color:#4b5563;margin-top:5px}
-  .preset.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset;background:#fbfaf7}
+  .modes{display:flex;flex-wrap:wrap;gap:6px}
+  .mode{min-height:0;height:auto;line-height:1.25;margin:0;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink);white-space:nowrap}
+  .mode.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .modedesc{margin-top:10px;font-size:13px;color:var(--mute);line-height:1.45} .modedesc b{color:var(--ink);font-weight:600}
+  .tweak{margin-top:8px;font-size:13px} .tweak summary{cursor:pointer;color:var(--mute);font-weight:600}
   .posgrid{display:flex;flex-wrap:wrap;gap:6px}
   .posc{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:5px 6px 5px 10px;background:#fff}
   .posc b{font-size:13px;min-width:34px} .posc.zero{opacity:.55}
@@ -667,18 +666,21 @@ function renderBuilder(){
   } else h += `<div class="muted">${SLOTS.map(s=>{ const n=GAMES.filter(g=>g.slot===s.k).length; return n?`${s.n}: ${n} game${n>1?'s':''}`:''; }).filter(Boolean).join(' · ')}</div>`;
   h += `</div>`;
   const LS=liveSlots(S), n=rosterSize(S.cfg), placed=slotTotal(S);
-  // 2 · time slots
-  h += `<div class="card"><div class="step"><b>2</b><h2 style="margin:0">Players per time slot</h2></div>
-    <div class="muted" style="margin-bottom:6px">Players per roster in each window, so nobody's done by 4 PM.</div><div class="posgrid">` +
-    LS.map(s=>`<div class="posc"><b>${s.n}</b>${stepper('slot-'+s.k, S.slots[s.k]||0, s.n)}</div>`).join('') + `</div>
-    <div class="muted" style="margin-top:6px">${placed} players per roster${S.slotsManual?' · <a href="#" id="slotauto">match the roster</a>':''}</div></div>`;
-  // 3 · roster
-  h += `<div class="card"><div class="step"><b>3</b><h2 style="margin:0">Roster</h2></div><div class="presets">` +
-    Object.entries(PRESETS).map(([k,p])=>`<button class="preset ${S.preset===k?'on':''}" data-preset="${k}"><span class="pe">${p.e}</span><b>${p.n}</b><span>${p.d}</span><small>${k==='custom'&&S.preset==='custom'?cfgText(S.cfg):cfgText(p.cfg)}${p.cap?` · max ${p.cap} proj`:''}</small></button>`).join('') + `</div>
-    <div class="muted" style="margin:10px 0 6px">Spots on each roster — both sides get exactly this lineup.</div><div class="posgrid">` +
+  // 2 · game mode
+  const PM=PRESETS[S.preset]||PRESETS.custom;
+  h += `<div class="card"><div class="step"><b>2</b><h2 style="margin:0">Game mode</h2></div><div class="modes">` +
+    Object.entries(PRESETS).map(([k,p])=>`<button class="mode ${S.preset===k?'on':''}" data-preset="${k}">${p.e} ${p.n}</button>`).join('') + `</div>
+    <div class="modedesc">${esc(PM.d)}<div><b>${cfgText(S.cfg)}</b>${S.cap?` · max ${S.cap} proj each`:''} · ${n} per roster</div></div>
+    <details class="tweak" id="tweak" ${S.preset==='custom'||S._tw?'open':''}><summary>Customize lineup</summary>
+    <div class="posgrid" style="margin-top:8px">` +
     POSLIST.map(k=>`<div class="posc ${S.cfg[k]?'':'zero'}"><b>${POSLBL[k]}</b>${stepper('pos-'+k, S.cfg[k]||0, POSLBL[k])}</div>`).join('') + `</div>
     ${S.cfg.FLEX?'<div class="muted" style="font-size:12px;margin-top:4px">Flex = any RB, WR or TE.</div>':''}
-    <div class="row" style="margin-top:8px"><span class="muted">Max projection per player</span>${stepper('cap', S.cap?S.cap:'Off', 'cap')}</div>
+    <div class="row" style="margin-top:8px"><span class="muted">Max projection per player</span>${stepper('cap', S.cap?S.cap:'Off', 'cap')}</div></details></div>`;
+  // 3 · time slots
+  h += `<div class="card"><div class="step"><b>3</b><h2 style="margin:0">Players per time slot</h2></div>
+    <div class="muted" style="margin-bottom:6px">Set from your game mode so nobody's done by 4 PM. Adjust if you like.</div><div class="posgrid">` +
+    LS.map(s=>`<div class="posc"><b>${({early:'Early',late:'Late',night:'Night'})[s.k]||s.n}</b>${stepper('slot-'+s.k, S.slots[s.k]||0, s.n)}</div>`).join('') + `</div>
+    <div class="muted" style="margin-top:6px">${placed} players per roster${S.slotsManual?' · <a href="#" id="slotauto">match the roster</a>':''}</div>
     ${placed!==n?`<div class="note" style="margin-top:10px"><b>${n} roster spots, ${placed} time-slot spots.</b> ${placed>n?`<button class="btn sm" id="fillflex" style="margin:6px 6px 0 0">Add ${placed-n} Flex spot${placed-n>1?'s':''}</button>`:''}<button class="btn ghost sm" id="slotauto2" style="margin-top:6px">Spread ${n} across the time slots</button></div>`:''}</div>`;
   // 4 · rosters
   h += `<div class="card"><div class="step"><b>4</b><h2 style="margin:0">Balanced rosters</h2></div>`;
@@ -734,6 +736,7 @@ function wireBuilder(){
   document.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>keep(()=>{ S.allGames = b.dataset.all==='1'; if(!S.allGames && GAMES.every(g=>S.games[g.id].on)) GAMES.forEach(g=>S.games[g.id].on = g.slot==='night'); }));
   document.querySelectorAll('[data-gon]').forEach(b=>b.onchange=()=>keep(()=>{ S.games[b.dataset.gon].on=b.checked; }));
   document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>keep(()=>setPreset(S, b.dataset.preset)));
+  const tw=$('#tweak'); if(tw) tw.ontoggle=()=>{ S._tw=tw.open; };
   POSLIST.forEach(k=>document.querySelectorAll(`[data-pos-${k}]`).forEach(b=>b.onclick=()=>keep(()=>{
     S.cfg[k]=Math.max(0,Math.min(8,(S.cfg[k]||0)+ +b.getAttribute('data-pos-'+k))); if(S.preset!=='custom'){ const keepCap=S.cap; S.preset='custom'; S.cap=keepCap; } })));
   document.querySelectorAll('[data-cap]').forEach(b=>b.onclick=()=>keep(()=>{ const d=+b.dataset.cap; S.cap = !S.cap ? (d>0?12:0) : (S.cap+2*d<6 ? 0 : Math.min(30,S.cap+2*d)); }));
