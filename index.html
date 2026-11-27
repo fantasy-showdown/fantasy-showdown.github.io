@@ -886,7 +886,7 @@ function toM(m){
   const d=m.data||{}, nameOf=k=> k===m.byKey ? m.byName : k===m.oppKey ? m.oppName : '';
   return Object.assign({}, d, { id:m.id, by:m.byName, byKey:m.byKey, oppKey:m.oppKey, oppName:m.oppName, wager:m.wager, note:m.note, status:m.status, result:m.result,
     settledAt:m.settledAt, settledBy:m.settledBy, kA:m.sideA, kB:m.sideB, nA:nameOf(m.sideA), nB:nameOf(m.sideB), date:m.date,
-    k:(d.k||2), R:(d.R||[d.A,d.B]), seats:m.seats||{}, paid:m.paid||{}, views:m.views, viewers:m.viewers });
+    k:(d.k||2), R:(d.R||[d.A,d.B]), seats:m.seats||{}, paid:m.paid||{}, views:m.views, viewers:m.viewers, wp:m.wp||[] });
 }
 const seatNames = Mx => Mx.R.map((_,i)=> (Mx.seats[i]&&Mx.seats[i].name) || 'Roster '+(i+1));
 const money = n => '$'+(Math.round(n*100)/100).toLocaleString(undefined,{minimumFractionDigits: n%1?2:0, maximumFractionDigits:2});
@@ -931,10 +931,13 @@ function renderLiveMulti(){
     ${stakeText(M)?`<div class="betstrip">💵 ${M.wager>0?`${money(M.wager)} each · winner takes ${money(M.wager*M.k)}`:''}${M.note?' · '+esc(M.note):''}</div>`:''}
     <div class="slots" id="slots"></div>
     <div class="chartcard"><h3>⚡ Big plays</h3><div id="feed"></div></div>
+    <div class="chartcard"><h3>Win probability over the day</h3><div id="wpchart"></div></div>
+    <div class="chartcard"><h3>Points by player through the day</h3><div id="buildchart"></div></div>
     <div id="slotchart"></div>
     <div id="rosters"></div>
+    <div class="chartcard"><h3>Over / under projection</h3><div id="vschart"></div></div>
     <div class="card"><div class="muted" style="margin-bottom:6px">Share this scoreboard</div>${shareBox(location.href,'Anyone with this link sees the same live matchup.')}<div class="row" style="margin-top:10px"><a class="btn ghost" style="flex:1;display:grid;place-items:center;text-decoration:none" href="${location.pathname}#">Build another</a><a class="btn" style="flex:1;display:grid;place-items:center;text-decoration:none" href="#bets">My bets →</a></div></div>`;
-  wireShare();
+  wireShare(); loadWPH();
   paintLiveMulti(); refreshMulti();
 }
 async function refreshMulti(manual){
@@ -960,6 +963,10 @@ function paintLiveMulti(){
     const v=ids=> gs.some(g=>g.state!=='pre') ? f(ids).reduce((x,id)=>x+(PL[id].pts||0),0) : f(ids).reduce((x,id)=>x+liveProj(PL[id]),0);
     return `<div class="slotc"><div class="t"><span>${s.n}</span>${st}</div><div class="v" style="flex-wrap:wrap;gap:6px">${R.map((r,i)=>`<span style="color:${RC[i]}">${fmt(v(r))}</span>`).join('')}</div><div>${watchLine(R,s.k)}</div></div>`; }).join('');
   $('#feed').innerHTML = feedHtml(R, names);
+  recordWP(wp, started);
+  $('#wpchart').innerHTML = wpChart(wp, started, names);
+  $('#buildchart').innerHTML = buildChart(R, names);
+  $('#vschart').innerHTML = vsChart(R);
   $('#slotchart').innerHTML = slotChartK(R, {live:true, names});
   $('#rosters').innerHTML = rosterGrid(R, {mode:'live', names, swaps:E.swaps});
   wirePlayerTaps();
@@ -1021,14 +1028,30 @@ function winProbA(R, q){
   const p = v<0.01 ? (diff>0?1:diff<0?0:0.5) : normCdf(diff/Math.sqrt(v));
   return allDone ? p : Math.min(0.99, Math.max(0.01, p));
 }
-let WPH=[], lastRefresh=0, timer=null;
-function wpKey(){ return 'ss-wp-'+(M.t||0); }
+let WPH=[], lastRefresh=0, timer=null, wpPosted=0;
+function wpKey(){ return 'ss-wp-'+(M.id||M.t||0); }
+// Win-probability history: [time, [p for each roster]]. Saved to the backend so everyone sees the whole day,
+// merged with this device's copy in case the backend missed a stretch.
+function loadWPH(){
+  let local=[]; try{ local=JSON.parse(localStorage.getItem(wpKey())||'[]'); }catch(e){}
+  local=local.map(x=>Array.isArray(x[1])?x:[x[0],[x[1],1-x[1]]]);
+  const all=[...(M.wp||[]), ...local].filter(x=>x && Array.isArray(x[1])).sort((a,b)=>a[0]-b[0]);
+  WPH=all.filter((x,i)=>i===0 || x[0]-all[i-1][0]>15000);
+}
+function recordWP(probs, started){
+  if(!started) return; const now=Date.now(), last=WPH[WPH.length-1];
+  const moved = !last || probs.some((p,i)=>Math.abs(p-(last[1][i]||0))>0.02);
+  if(last && now-last[0]<50000 && !moved) return;
+  WPH.push([now, probs.map(p=>+p.toFixed(3))]); if(WPH.length>2000) WPH=WPH.slice(-2000);
+  try{ localStorage.setItem(wpKey(), JSON.stringify(WPH)); }catch(e){}
+  if(M.id && now-wpPosted>90000){ wpPosted=now; api({action:'ssWp', id:M.id, t:now, p:probs.map(p=>+p.toFixed(3))}).catch(()=>{}); }
+}
 function renderLive(){
   const app=$('#app'); if(!M.id) saveMine(M, location.href);
   if(M.id && location.hash!=='#id='+M.id) history.replaceState(null,'','#id='+M.id);
   $('#title').textContent = `${M.nA} vs ${M.nB}`;
   $('#subtitle').textContent = (M.mn ? M.mn+' · ' : '') + 'Live fantasy showdown · official ESPN Fantasy points';
-  try{ WPH = JSON.parse(localStorage.getItem(wpKey())||'[]'); }catch(e){ WPH=[]; }
+  loadWPH();
   app.innerHTML = `
   <div class="board" id="board">
     <div class="side A" id="sA"><div class="who">${esc(M.nA)}${ME&&M.kA===ME.key?' (you)':''}</div><div class="pts" id="pA">0.0</div><div class="left" id="lA"></div></div>
@@ -1041,8 +1064,9 @@ function renderLive(){
   <div class="views" id="views"></div>
   <div class="slots" id="slots"></div>
   <div class="chartcard"><h3>⚡ Big plays</h3><div id="feed"></div></div>
-  <div id="slotchart"></div>
   <div class="chartcard"><h3>Win probability over the day</h3><div id="wpchart"></div></div>
+  <div class="chartcard"><h3>Points by player through the day</h3><div id="buildchart"></div></div>
+  <div id="slotchart"></div>
   <div id="rosters"></div>
   <div class="chartcard"><h3>Over / under projection</h3><div id="vschart"></div></div>
   <div class="card"><div class="muted" style="margin-bottom:6px">Share this scoreboard</div>${shareBox(location.href,'Anyone with this link sees the same live matchup.')}<div class="row" style="margin-top:10px"><a class="btn ghost" style="flex:1;display:grid;place-items:center;text-decoration:none" href="${location.pathname}#">Build another</a><a class="btn" style="flex:1;display:grid;place-items:center;text-decoration:none" href="#bets">My bets →</a></div></div>`;
@@ -1095,37 +1119,121 @@ function paintLive(){
   $('#views').textContent = M.views ? `👀 ${M.views} view${M.views===1?'':'s'}${M.viewers>1?` · ${M.viewers} people`:''}` : '';
   $('#rosters').innerHTML = rosterCols(R.A, R.B, {names:[M.nA, M.nB], mode:'live', swaps:R.swaps});
   wirePlayerTaps();
-  // win-probability history (kept on this device)
-  if(started){ const now=Date.now(); const last=WPH[WPH.length-1]; if(!last || now-last[0]>50000 || Math.abs(last[1]-p)>0.02){ WPH.push([now,+p.toFixed(3)]); if(WPH.length>2000) WPH=WPH.slice(-2000); try{ localStorage.setItem(wpKey(), JSON.stringify(WPH)); }catch(e){} } }
-  $('#wpchart').innerHTML = wpChart(p, started);
-  $('#vschart').innerHTML = vsChart(R);
+  recordWP([p,1-p], started);
+  $('#wpchart').innerHTML = wpChart([p,1-p], started, [M.nA, M.nB]);
+  $('#buildchart').innerHTML = buildChart([R.A,R.B], [M.nA, M.nB]);
+  $('#vschart').innerHTML = vsChart([R.A,R.B]);
   $('#slotchart').innerHTML = slotChart(R.A, R.B, {live:true, names:[M.nA, M.nB]});
 }
-function wpChart(cur, started){
-  const W=600,H=130,top=6, t0=new Date(GAMES[0]?.date||Date.now()).getTime()-10*60000, t1=Math.max(...GAMES.map(g=>new Date(g.date).getTime()))+3.6*3600000;
+function wpChart(cur, started, names){
+  const K=cur.length, W=600,H=130,top=6, t0=new Date(GAMES[0]?.date||Date.now()).getTime()-10*60000, t1=Math.max(...GAMES.map(g=>new Date(g.date).getTime()))+3.6*3600000;
   const X=t=>Math.min(W,Math.max(0,(t-t0)/(t1-t0)*W)), Y=v=>top+(1-v)*H;
   let s=`<svg viewBox="0 0 ${W} ${top+H+30}"><rect x="0" y="${top}" width="${W}" height="${H}" fill="#f0ede7" rx="3"/>`;
-  const pts=WPH.filter(x=>x[0]>=t0);
+  const pts=WPH.filter(x=>x[0]>=t0 && x[1].length===K);
   if(started && pts.length){
     const all=[[t0,pts[0][1]],...pts,[Math.min(Date.now(),t1),cur]], ex=X(all[all.length-1][0]);
-    const line=all.map(q=>`${X(q[0]).toFixed(1)},${Y(q[1]).toFixed(1)}`).join(' ');
-    s+=`<rect x="0" y="${top}" width="${ex.toFixed(1)}" height="${H}" fill="var(--B)" opacity=".9"/><polygon points="0,${top+H} ${line} ${ex.toFixed(1)},${top+H}" fill="var(--A)" opacity=".95"/><polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.4"/>`;
-    s+=`<circle cx="${ex.toFixed(1)}" cy="${Y(cur).toFixed(1)}" r="4.5" fill="#fff" stroke="#15171b" stroke-width="1.5"/>`;
+    if(K===2){
+      const line=all.map(q=>`${X(q[0]).toFixed(1)},${Y(q[1][0]).toFixed(1)}`).join(' ');
+      s+=`<rect x="0" y="${top}" width="${ex.toFixed(1)}" height="${H}" fill="${RC[1]}" opacity=".9"/><polygon points="0,${top+H} ${line} ${ex.toFixed(1)},${top+H}" fill="${RC[0]}" opacity=".95"/><polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.4"/>`;
+      s+=`<circle cx="${ex.toFixed(1)}" cy="${Y(cur[0]).toFixed(1)}" r="4.5" fill="#fff" stroke="#15171b" stroke-width="1.5"/>`;
+    } else {
+      for(let i=0;i<K;i++){ const line=all.map(q=>`${X(q[0]).toFixed(1)},${Y(q[1][i]).toFixed(1)}`).join(' ');
+        s+=`<polyline points="${line}" fill="none" stroke="#fff" stroke-width="4"/><polyline points="${line}" fill="none" stroke="${RC[i]}" stroke-width="2.2" stroke-linejoin="round"/>`;
+        s+=`<circle cx="${ex.toFixed(1)}" cy="${Y(cur[i]).toFixed(1)}" r="3.5" fill="${RC[i]}" stroke="#fff" stroke-width="1.2"/>`; }
+    }
   } else s+=`<text x="${W/2}" y="${top+H/2+4}" text-anchor="middle" font-size="11" fill="#8a8f98">Starts at kickoff · ${GAMES[0]?kickLocal(GAMES[0].date):''}</text>`;
-  s+=`<line x1="0" x2="${W}" y1="${Y(.5)}" y2="${Y(.5)}" stroke="#fff" stroke-dasharray="3 3" opacity=".85"/>`;
+  const ref=K===2?.5:1/K;
+  s+=`<line x1="0" x2="${W}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="${K===2?'#fff':'#8a8f98'}" stroke-dasharray="3 3" opacity=".85"/>`;
   SLOTS.forEach(sl=>{ const g=GAMES.find(x=>x.slot===sl.k); if(!g) return; const x=X(new Date(g.date).getTime()); s+=`<line x1="${x}" x2="${x}" y1="${top}" y2="${top+H+4}" stroke="#15171b" stroke-width="1"/><text x="${x+3}" y="${top+H+15}" font-size="10" font-weight="700" fill="#2b2f36">${sl.n}</text>`; });
-  s+=`<text x="0" y="${top+H+28}" font-size="9.5" fill="#8a8f98">Blue = ${esc(M.nA)}'s chance · history is saved on this device while the page is open</text></svg>`;
+  s+=`<text x="0" y="${top+H+28}" font-size="9.5" fill="#8a8f98">${K===2?`Blue area = ${esc(names[0])}'s chance`:'Each line = that roster’s chance · dashed = even odds'} · saved for everyone in this matchup</text></svg>`;
   return s;
 }
+// Lighter/darker steps of a roster color, so each player gets his own band.
+function shadeOf(hex, i){ const n=parseInt(hex.slice(1),16), c=[n>>16,(n>>8)&255,n&255], t=[0,.22,.4,.12,.32,.5,.06,.27,.45,.17,.37,.55][i%12];
+  return '#'+c.map(v=>Math.round(v+(255-v)*t).toString(16).padStart(2,'0')).join(''); }
+// Rebuild each player's points through his game from ESPN play-by-play, scaled to his official total.
+function playerTimelines(ids){
+  const out={}, want=ids.map(id=>PL[id]).filter(Boolean);
+  Object.entries(PBP).forEach(([gid,j])=>{
+    const g=G[gid]; if(!g) return; const inGame=want.filter(p=>p.gid===gid); if(!inGame.length) return;
+    const plays=[...((j.drives&&j.drives.previous)||[]).flatMap(d=>d.plays||[]), ...((j.drives&&j.drives.current&&j.drives.current.plays)||[])];
+    const by={}; inGame.forEach(p=>{ if(p.pos!=='DST') by[pbpName(p)+'|'+p.team]=p; });
+    const find=(nm,t)=>by[nm+'|'+t]||null;
+    const yds=x=>/for no gain/.test(x)?0:(+(x.match(/for (-?\d+) yards?/)||[0,0])[1]);
+    const tid={}; ((j.boxscore&&j.boxscore.teams)||[]).forEach(t=>tid[t.team.id]=t.team.abbreviation);
+    const name="([A-Z]\\.[A-Z][a-zA-Z'\\-]*\\.?(?: [A-Z][a-zA-Z'\\-]+)?)";
+    const pts={}; inGame.forEach(p=>{ pts[p.id]=0; out[p.id]=[[0,0]]; });
+    plays.forEach(pl=>{
+      const t=pl.text||''; if(/No Play|NULLIFIED/i.test(t)) return;
+      const off=tid[pl.start&&pl.start.team&&pl.start.team.id]||'';
+      const per=(pl.period&&pl.period.number)||1, cs=String(pl.clock&&pl.clock.displayValue||'15:00').split(':'), sec=(+cs[0])*60+(+cs[1]||0);
+      const prog=Math.min(1,Math.max(0,((Math.min(per,4)-1)*900+(900-sec))/3600));
+      const td=/TOUCHDOWN/.test(t); let m; const before=JSON.stringify(pts);
+      if((m=t.match(new RegExp(name+' pass (?:short|deep) (?:left|middle|right) to '+name+'(.*)')))){ const q=find(m[1],off), w=find(m[2],off), y=yds(m[3]); if(q) pts[q.id]+=y*0.04+(td?4:0); if(w) pts[w.id]+=1+y*0.1+(td?6:0); }
+      else if((m=t.match(new RegExp(name+' pass .*INTERCEPTED')))){ const q=find(m[1],off); if(q) pts[q.id]-=2; }
+      else if(/Rush/.test(pl.type&&pl.type.text||'') && (m=t.match(new RegExp('^(?:\\([^)]*\\) )*'+name)))){ const r=find(m[1],off); if(r) pts[r.id]+=yds(t)*0.1+(td?6:0); }
+      else if((m=t.match(new RegExp(name+' (\\d+) yard field goal is GOOD')))){ const k=find(m[1],off); if(k) pts[k.id]+= +m[2]>=50?5:+m[2]>=40?4:3; }
+      else if((m=t.match(new RegExp(name+' extra point is GOOD')))){ const k=find(m[1],off); if(k) pts[k.id]+=1; }
+      if(JSON.stringify(pts)!==before) inGame.forEach(p=>out[p.id].push([prog, pts[p.id]]));
+    });
+    const cur = g.state==='post'?1:1-fracLeft(g);
+    inGame.forEach(p=>{ const off=p.pts||0, arr=out[p.id], rec=arr[arr.length-1][1];
+      out[p.id] = Math.abs(rec)>0.5 ? arr.map(([x,v])=>[x, v*off/rec]) : [[0,0],[Math.max(cur,0.01), off]]; });
+  });
+  return out;
+}
+function valAt(tl, pr){ if(!tl) return 0; if(tl.length===2 && tl[0][0]===0 && tl[0][1]===0 && tl[1][0]>0) return tl[1][1]*Math.min(1,pr/tl[1][0]);
+  let v=0; for(const [x,y] of tl){ if(x<=pr+1e-9) v=y; else break; } return v; }
+// Stacked area of each roster's points by player across the three time slots, with the best rival's total dotted on top.
+function buildChart(R, names){
+  const K=R.length, ids=R.flat(); if(!ids.every(id=>PL[id])) return '';
+  const SL=SLOTS.filter(s=>ids.some(id=>G[PL[id].gid].slot===s.k)), n=SL.length; if(!n) return '';
+  const si=k=>SL.findIndex(s=>s.k===k);
+  const prog=SL.map(s=>{ const gs=GAMES.filter(g=>g.slot===s.k && ids.some(id=>PL[id].gid===g.id)); if(gs.every(g=>g.state==='pre')) return -1; return Math.max(...gs.map(g=>g.state==='post'?1:g.state==='pre'?0:1-fracLeft(g))); });
+  let endI=-1; prog.forEach((p,i)=>{ if(p>=0) endI=i; });
+  if(endI<0) return '<div class="muted">Fills in once games kick off.</div>';
+  const TL=playerTimelines(ids), W=600, ph=K>2?78:104, gap=K>2?16:22, top=6, gw=W/n, X=(i,pr)=>i*gw+Math.min(1,Math.max(0,pr))*gw;
+  const samples=[]; for(let i=0;i<=endI;i++){ const lim=i<endI?1:Math.max(0,prog[i]); for(let k=0;k<=36;k++){ const pr=k/36; if(pr>lim+1e-9) break; samples.push([i,pr]); } if(i===endI && (!samples.length || samples[samples.length-1][1]<lim)) samples.push([i,lim]); }
+  const valOf=(id,i,pr)=>{ const p=PL[id], g=G[p.gid], ps=si(g.slot); if(i<ps || g.state==='pre') return 0; const tl=TL[id];
+    if(!tl) return i>ps ? Math.max(0,p.pts||0) : Math.max(0,(p.pts||0)*Math.min(1,pr/Math.max(.01,g.state==='post'?1:1-fracLeft(g))));
+    return Math.max(0, i>ps ? valAt(tl,1) : valAt(tl,pr)); };
+  const tot=R.map(r=>r.reduce((a,id)=>a+(PL[id].pts||0),0)), ymax=Math.max(20,...tot)*1.08;
+  const series=R.map(r=>samples.map(([i,pr])=>r.reduce((a,id)=>a+valOf(id,i,pr),0)));
+  let svg=`<svg viewBox="0 0 ${W} ${top+K*ph+(K-1)*gap+34}">`;
+  R.forEach((r,ri)=>{
+    const y0=top+ri*(ph+gap), y=v=>y0+ph-(v/ymax)*ph;
+    svg+=`<rect x="0" y="${y0}" width="${W}" height="${ph}" fill="#f6f4f0" rx="3"/>`;
+    const order=r.slice().sort((a,b)=>(PL[b].pts||0)-(PL[a].pts||0)); let base=samples.map(()=>0); const labels=[];
+    order.forEach((id,pi)=>{ const vals=samples.map(([i,pr])=>valOf(id,i,pr)), topv=base.map((b,i)=>b+vals[i]);
+      const up=samples.map(([i,pr],k)=>`${X(i,pr).toFixed(1)},${y(topv[k]).toFixed(1)}`).join(' '), dn=samples.map(([i,pr],k)=>`${X(i,pr).toFixed(1)},${y(base[k]).toFixed(1)}`).reverse().join(' ');
+      const col=shadeOf(RC[ri],pi);
+      svg+=`<polygon points="${up} ${dn}" fill="${col}" opacity=".95"><title>${esc(shortName(PL[id]))}: ${fmt(PL[id].pts||0)}</title></polygon>`;
+      let bi=-1, bt=0; vals.forEach((v,k)=>{ const th=v/ymax*ph; if(th>bt+0.01 || (Math.abs(th-bt)<0.01 && k>bi)){ bt=th; bi=k; } });
+      if(bi>=0 && bt>=10){ const [i,pr]=samples[bi], ex=X(i,pr), lx=ex>90?ex-4:ex+4, ly=y(base[bi]+vals[bi]/2)+3.5;
+        labels.push(`<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${ex>90?'end':'start'}" font-size="${bt>=14?10:8.5}" font-weight="800" fill="#fff" stroke="${col}" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke">${esc(shortName(PL[id]).replace(/^[A-Z]\. /,''))}</text>`); }
+      base=topv; });
+    for(let i=1;i<n;i++) svg+=`<line x1="${i*gw}" x2="${i*gw}" y1="${y0}" y2="${y0+ph}" stroke="#15171b" stroke-width="1.1"/>`;
+    // dotted line: the opponent (head-to-head) or whoever else is highest at each moment (3-4 way)
+    const rival=samples.map((_,k)=>Math.max(...series.filter((_,j)=>j!==ri).map(sr=>sr[k])));
+    const rj=series.map((sr,j)=>[j,sr[sr.length-1]]).filter(x=>x[0]!==ri).sort((a,b)=>b[1]-a[1])[0][0];
+    const opts=samples.map(([i,pr],k)=>`${X(i,pr).toFixed(1)},${y(rival[k]).toFixed(1)}`).join(' ');
+    svg+=`<polyline points="${opts}" fill="none" stroke="#fff" stroke-width="4" opacity=".7"/><polyline points="${opts}" fill="none" stroke="${RC[rj]}" stroke-width="2" stroke-dasharray="2 3" stroke-linecap="round"/>`;
+    svg+=labels.join('')+`<text x="${W-6}" y="${y0+14}" text-anchor="end" font-size="11" font-weight="800" fill="${RC[ri]}" stroke="#f6f4f0" stroke-width="3" paint-order="stroke">${esc(names[ri])} · ${fmt(tot[ri])}</text>`;
+  });
+  const yb=top+K*ph+(K-1)*gap;
+  SL.forEach((s,i)=>svg+=`<text x="${X(i,.5)}" y="${yb+14}" text-anchor="middle" font-size="11" font-weight="700" fill="#2b2f36">${s.n}</text>`);
+  svg+=`<text x="0" y="${yb+30}" font-size="9.5" fill="#8a8f98">Stacked by player · dotted = ${K===2?'opponent’s total':'top rival’s total'} · rebuilt from ESPN play-by-play, matched to official points</text></svg>`;
+  return svg;
+}
 function vsChart(R){
-  const rows=['A','B'].flatMap(k=>R[k].map(id=>({p:PL[id],k}))).map(r=>{ const g=G[r.p.gid]; return {...r, st:g.state, d: g.state==='pre'?0 : liveProj(r.p)-r.p.proj}; }).filter(r=>r.st!=='pre').sort((a,b)=>b.d-a.d);
+  const rows=R.flatMap((r,k)=>r.map(id=>({p:PL[id],k}))).map(r=>{ const g=G[r.p.gid]; return {...r, st:g.state, d: g.state==='pre'?0 : liveProj(r.p)-r.p.proj}; }).filter(r=>r.st!=='pre').sort((a,b)=>b.d-a.d);
   if(!rows.length) return '<div class="muted">Fills in once games kick off.</div>';
   const W=600, lw=118, rowH=19, cx=lw+(W-lw)/2, half=(W-lw)/2-70, maxd=Math.max(6,...rows.map(r=>Math.abs(r.d)));
   let s=`<svg viewBox="0 0 ${W} ${rows.length*rowH+24}">`;
   s+=`<line x1="${cx}" x2="${cx}" y1="0" y2="${rows.length*rowH}" stroke="#15171b"/>`;
   rows.forEach((r,i)=>{ const y=i*rowH, w=Math.abs(r.d)/maxd*half, x=r.d<0?cx-w:cx;
-    s+=`<text x="${lw-6}" y="${y+13}" text-anchor="end" font-size="11" font-weight="700" fill="var(--${r.k})">${esc(shortName(r.p))}${r.st==='in'?' •':''}</text>`;
-    s+=`<rect x="${x.toFixed(1)}" y="${y+3}" width="${Math.max(1.5,w).toFixed(1)}" height="${rowH-6}" rx="2" fill="var(--${r.k})" opacity="${r.st==='in'?.55:.9}"/>`;
+    s+=`<text x="${lw-6}" y="${y+13}" text-anchor="end" font-size="11" font-weight="700" fill="${RC[r.k]}">${esc(shortName(r.p))}${r.st==='in'?' •':''}</text>`;
+    s+=`<rect x="${x.toFixed(1)}" y="${y+3}" width="${Math.max(1.5,w).toFixed(1)}" height="${rowH-6}" rx="2" fill="${RC[r.k]}" opacity="${r.st==='in'?.55:.9}"/>`;
     s+=`<text x="${(r.d<0?x-4:x+Math.max(1.5,w)+4).toFixed(1)}" y="${y+13}" text-anchor="${r.d<0?'end':'start'}" font-size="10.5" font-weight="700" fill="${r.d>=0?'#15803d':'#b91c1c'}">${r.d>=0?'+':''}${fmt(r.d)}</text>`; });
   s+=`<text x="0" y="${rows.length*rowH+18}" font-size="9.5" fill="#8a8f98">Final (or projected final) points minus ESPN's pre-game projection · • = still playing</text></svg>`;
   return s;
