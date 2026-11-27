@@ -264,7 +264,7 @@ async function loadLive(ids){
 }
 
 /* ============================== backend + sign-in ============================== */
-const API = 'https://script.google.com/macros/s/AKfycbxsERxrnhvVbPwqd-vD0oFveqONekOk6XRaXj7SlQGRhn9ZLRtjHKdR-RtOI-q-cJu8TQ/exec';
+const API = 'https://script.google.com/macros/s/AKfycbw291jSa__VD-orVzM4vcQQDzOPGuzUPRddy5-43gK5JPCsNSIb4aTOEb3eKtslRogk/exec';   // nflfantasyshootout@gmail.com
 async function api(body){ const r=await fetch(API,{method:'POST',redirect:'follow',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}); return r.json(); }
 let ME=null; try{ ME=JSON.parse(localStorage.getItem('ss-user')||'null'); }catch(e){}
 function setMe(u){ ME=u; try{ u ? localStorage.setItem('ss-user', JSON.stringify(u)) : localStorage.removeItem('ss-user'); }catch(e){} renderUserBar(); }
