@@ -42,6 +42,8 @@
   
 
   /* games */
+  .sorttg{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin:6px 0 8px;font-size:12px;color:var(--mute)} .sorttg span{margin-right:4px}
+  .sorttg button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer;color:var(--ink)} .sorttg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
   .slothd{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:12px 0 6px}
   .game{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:8px 6px;border-top:1px solid var(--soft)}
   .game:first-of-type{border-top:0}
@@ -514,14 +516,35 @@ function buildRosters(st){
 /* ============================== multi-roster helpers ============================== */
 const RC = ['#1d4ed8','#c2410c','#15803d','#7c3aed'];          // roster colors: blue, orange, green, purple
 const RT = ['#eef3fe','#fdf2eb','#ecfdf3','#f4efff'];
+// Roster order: by time slot (default) or by position; remembered per device.
+let RSORT = (()=>{ try{ return localStorage.getItem('ss-sort')||'time'; }catch(e){ return 'time'; } })();
+const POSNAME = {QB:'Quarterbacks', RB:'Running backs', WR:'Wide receivers', TE:'Tight ends', K:'Kickers', DST:'Defenses'};
+const byKick = (a,b)=>new Date(G[PL[a].gid].date)-new Date(G[PL[b].gid].date) || PL[a].gid.localeCompare(PL[b].gid) || PL[b].proj-PL[a].proj;
+function rGroups(ids){
+  if(RSORT==='pos') return ['QB','RB','WR','TE','K','DST'].map(ps=>({n:POSNAME[ps], ids:ids.filter(id=>PL[id].pos===ps).sort(byKick)})).filter(g=>g.ids.length);
+  return SLOTS.map(s=>({n:s.n, ids:ids.filter(id=>G[PL[id].gid].slot===s.k).sort(byKick)})).filter(g=>g.ids.length);
+}
+const RW = []; // roster blocks on screen, so the sort toggle can redraw them in place
+function rWrap(fn, args){ RW.push([fn,args]); const n=RW.length-1;
+  return `<div class="sorttg"><span>Sort</span><button class="${RSORT==='time'?'on':''}" data-rsort="time">Time</button><button class="${RSORT==='pos'?'on':''}" data-rsort="pos">Position</button></div><div data-rw="${n}">${fn.apply(null,args)}</div>`; }
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-rsort]'); if(!b) return;
+  RSORT=b.dataset.rsort; try{ localStorage.setItem('ss-sort',RSORT); }catch(x){}
+  document.querySelectorAll('[data-rsort]').forEach(x=>x.classList.toggle('on', x.dataset.rsort===RSORT));
+  // redraw in place, carrying each button's click handler over to its twin in the new markup
+  const keyOf=x=>['data-take','data-seat','data-edit','data-pl'].map(k=>x.hasAttribute(k)?k+'='+x.getAttribute(k):'').join('|');
+  document.querySelectorAll('[data-rw]').forEach(el=>{ const r=RW[+el.dataset.rw]; if(!r) return;
+    const H={}; el.querySelectorAll('[data-take],[data-seat],[data-edit],[data-pl]').forEach(x=>{ if(x.onclick) H[keyOf(x)]=x.onclick; });
+    el.innerHTML=r[0].apply(null,r[1]);
+    el.querySelectorAll('[data-take],[data-seat],[data-edit],[data-pl]').forEach(x=>{ const f=H[keyOf(x)]; if(f) x.onclick=f; });
+  });
+});
 function rosterOne(ids, i, o){
   o=o||{}; const live=o.mode==='live', swaps=o.swaps||{};
   const total = live ? ids.reduce((s,id)=>s+(PL[id].pts||0),0) : ids.reduce((s,id)=>s+PL[id].proj,0);
   const pc=['QB','RB','WR','TE','K','DST'].map(ps=>[ps==='DST'?'D':ps, ids.filter(id=>PL[id].pos===ps).length]).filter(x=>x[1]).map(x=>`${x[1]} ${x[0]}`).join(' · ');
   let h=`<div class="rost" style="border-color:${RC[i]}33"><div class="hd" style="border-top:4px solid ${RC[i]};background:${RT[i]}"><b style="color:${RC[i]}">${esc(o.name||('Roster '+(i+1)))}</b><div class="tot">${fmt(total)} <small>${live?'pts':'proj'}</small></div><div class="poscnt">${pc}</div>${o.take?`<button class="btn sm" style="margin-top:6px;width:100%" data-seat="${i}">Take roster ${i+1}</button>`:''}${o.taken?`<div class="muted" style="margin-top:4px">✓ ${esc(o.taken)}</div>`:''}</div>`;
-  SLOTS.forEach(s=>{
-    const L=ids.filter(id=>G[PL[id].gid].slot===s.k).sort((a,b)=>new Date(G[PL[a].gid].date)-new Date(G[PL[b].gid].date) || PL[a].gid.localeCompare(PL[b].gid) || PL[b].proj-PL[a].proj);
-    if(!L.length) return;
+  rGroups(ids).forEach(s=>{
+    const L=s.ids;
     const st=live ? L.reduce((x,id)=>x+(PL[id].pts||0),0) : L.reduce((x,id)=>x+PL[id].proj,0);
     h+=`<div class="rslot"><span>${s.n}</span><span>${fmt(st)}</span></div>`;
     L.forEach(id=>{ const p=PL[id], g=G[p.gid], vs = p.team===g.home.abbr ? 'vs '+g.away.abbr : '@ '+g.home.abbr;
@@ -532,7 +555,8 @@ function rosterOne(ids, i, o){
   });
   return h+'</div>';
 }
-function rosterGrid(R, o){ o=o||{}; return `<div class="rgrid">${R.map((ids,i)=>rosterOne(ids,i,Object.assign({}, o, {name:(o.names||[])[i], take:o.take&&o.take[i], taken:(o.taken||[])[i]}))).join('')}</div>`; }
+function rosterGrid(R, o){ return rWrap(rosterGridRaw, [R, o]); }
+function rosterGridRaw(R, o){ o=o||{}; return `<div class="rgrid">${R.map((ids,i)=>rosterOne(ids,i,Object.assign({}, o, {name:(o.names||[])[i], take:o.take&&o.take[i], taken:(o.taken||[])[i]}))).join('')}</div>`; }
 function effectiveR(Mx){
   const R=Mx.R.map(r=>r.slice()), used=new Set(R.flat()), swaps={};
   R.forEach((ids,i)=>{ R[i]=ids.map(id=>{ const p=PL[id]; if(!p) return id; const g=G[p.gid]; if(!g || g.state!=='pre' || !GONE.has(p.inj)) return id;
@@ -833,15 +857,15 @@ function effectiveRosters(Mx){
   }));
   return out;
 }
-function rosterCols(A, B, o){
+function rosterCols(A, B, o){ return rWrap(rosterColsRaw, [A, B, o]); }
+function rosterColsRaw(A, B, o){
   const names=o.names, live=o.mode==='live', swaps=o.swaps||{};
   const col=(ids,k,i)=>{
     const total = live ? ids.reduce((s,id)=>s+(PL[id].pts||0),0) : ids.reduce((s,id)=>s+PL[id].proj,0);
     const pc=['QB','RB','WR','TE','K','DST'].map(ps=>[ps==='DST'?'D':ps, ids.filter(id=>PL[id].pos===ps).length]).filter(x=>x[1]).map(x=>`${x[1]} ${x[0]}`).join(' · ');
     let h=`<div class="rost ${k}"><div class="hd"><b>${esc(names[i])}</b><div class="tot">${fmt(total)} <small>${live?'pts':'proj'}</small></div><div class="poscnt">${pc}</div>${o.pick?`<button class="btn sm" style="margin-top:6px;width:100%" data-take="${k}">Take ${esc(o.pickLabel[i])}</button>`:''}</div>`;
-    SLOTS.forEach(s=>{
-      const L=ids.filter(id=>G[PL[id].gid].slot===s.k).sort((a,b)=>new Date(G[PL[a].gid].date)-new Date(G[PL[b].gid].date) || PL[a].gid.localeCompare(PL[b].gid) || PL[b].proj-PL[a].proj);
-      if(!L.length) return;
+    rGroups(ids).forEach(s=>{
+      const L=s.ids;
       const st=live ? L.reduce((x,id)=>x+(PL[id].pts||0),0) : L.reduce((x,id)=>x+PL[id].proj,0);
       h+=`<div class="rslot"><span>${s.n}</span><span>${fmt(st)}</span></div>`;
       L.forEach(id=>{ const p=PL[id], g=G[p.gid];
