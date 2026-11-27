@@ -153,6 +153,17 @@
   .posc{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:5px 6px 5px 10px;background:#fff}
   .posc b{font-size:13px;min-width:34px} .posc.zero{opacity:.55}
   .rp.locked{box-shadow:inset 3px 0 0 var(--ink)}
+  .rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+  .lb{background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:var(--sh);margin-bottom:12px;overflow:hidden;position:sticky;top:8px;z-index:5}
+  .lbr{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid var(--soft)}
+  .lbr:first-child{border-top:0} .lbr .nm{font-weight:800} .lbr .pt{font-size:24px;font-weight:850;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
+  .lbr .sub{font-size:11.5px;color:var(--mute)} .lbr .bar{height:6px;border-radius:3px;background:var(--soft);margin-top:4px;overflow:hidden} .lbr .bar i{display:block;height:100%}
+  .lbr .rk{font-weight:850;color:var(--mute)}
+  .feed{padding:8px 0;border-top:1px solid var(--soft)} .feed:first-child{border-top:0}
+  .feed .fl{display:flex;justify-content:space-between;gap:8px;font-size:12px} .feed .ft{font-weight:800} .feed .fw{color:var(--mute)}
+  .feed .fx{font-size:13px;margin-top:2px} .feed .fp2{font-size:12.5px;font-weight:700;margin-top:2px}
+  .wl{display:inline-block;font-size:11px;color:#4b5563;background:var(--soft);border-radius:4px;padding:1px 5px;margin:3px 3px 0 0;white-space:nowrap}
+  .views{font-size:12px;color:var(--mute);text-align:right;margin:-6px 2px 10px}
   .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
   .ubar{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0 0;font-size:13px}
   .ubar a,.ubar button{color:var(--ink);font-weight:700;text-decoration:none;background:none;border:0;padding:0;cursor:pointer;font-size:13px}
@@ -340,7 +351,7 @@ function freshState(preset){
   preset = preset || 'classic';
   const P = PRESETS[preset];
   const games={}; GAMES.forEach(g=>games[g.id]={on:true});
-  const st = { allGames:true, games, preset, cfg:Object.assign({}, P.cfg), cap:P.cap||0, slots:null, slotsManual:false, excl:[], lock:[], seed:0, qd:0.75, opp:null, wager:'', wnote:'' };
+  const st = { k:2, allGames:true, games, preset, cfg:Object.assign({}, P.cfg), cap:P.cap||0, slots:null, slotsManual:false, excl:[], lock:[], seed:0, qd:0.75, opp:null, wager:'', wnote:'' };
   st.slots = autoSlots(st);
   return st;
 }
@@ -356,6 +367,15 @@ function autoSlots(st){
   L.forEach(s=>out[s.k]=base);
   L.slice().sort((a,b)=>GAMES.filter(g=>g.slot===b.k).length-GAMES.filter(g=>g.slot===a.k).length).forEach(s=>{ if(extra>0){ out[s.k]++; extra--; } });
   return out;
+}
+// 3-4 way needs 3-4 of the same position per slot; if a small slot (e.g. one SNF game) can't supply that, shift spots to bigger slots
+function fitSlots(st){
+  if(st.slotsManual) { return; }
+  st.slots=autoSlots(st);
+  for(let t=0;t<15;t++){ const r=choosePairs(st); if(!r.err || /add up/.test(r.err)) return;
+    const L=liveSlots(st).map(x=>({k:x.k, g:GAMES.filter(g=>g.slot===x.k).length})); if(L.length<2) return;
+    const from=L.filter(x=>st.slots[x.k]>0).sort((a,b)=>st.slots[b.k]/b.g-st.slots[a.k]/a.g)[0], to=L.slice().sort((a,b)=>b.g-a.g)[0];
+    if(!from || from.k===to.k) return; st.slots[from.k]--; st.slots[to.k]++; }
 }
 const slotTotal = st => SLOTS.reduce((a,s)=>a+(st.slots[s.k]||0),0);
 
@@ -380,13 +400,14 @@ function cands(st, spot, slot, used){
 // then take the best available pairs. Each pair = one player for each roster, so both sides always
 // have identical positions and identical counts per time slot.
 function choosePairs(st){
+  const K=st.k||2;
   const spots=POSLIST.filter(k=>st.cfg[k]>0).sort((a,b)=>(a==='FLEX')-(b==='FLEX'));
   const SL=SLOTS.map(s=>s.k), cap0=SL.map(k=>st.slots[k]||0);
   if(slotTotal(st)!==rosterSize(st.cfg)) return {err:`Time slots add up to ${slotTotal(st)} but the roster has ${rosterSize(st.cfg)} spots.`};
   // value of taking c pairs of `spot` from slot j (pairs = adjacent players, best first)
   const val={}, minPairs={};
-  spots.forEach(sp=>SL.forEach((k,j)=>{ const L=cands(st,sp,k); const v=[0]; for(let c=1;2*c<=L.length;c++) v.push(v[c-1]+L[2*c-2].proj+L[2*c-1].proj); val[sp+j]=v;
-    const locked=L.filter(p=>st.lock.includes(p.id)).length; minPairs[sp+j]=Math.ceil(locked/2); }));
+  spots.forEach(sp=>SL.forEach((k,j)=>{ const L=cands(st,sp,k); const v=[0]; for(let c=1;K*c<=L.length;c++){ let add=0; for(let q=0;q<K;q++) add+=L[K*(c-1)+q].proj; v.push(v[c-1]+add); } val[sp+j]=v;
+    const locked=L.filter(p=>st.lock.includes(p.id)).length; minPairs[sp+j]=Math.ceil(locked/K); }));
   const key=c=>c.join(','); let memo=new Map();
   function best(i, caps){
     if(i===spots.length) return caps.every(c=>c===0) ? {v:0, x:[]} : null;
@@ -404,10 +425,10 @@ function choosePairs(st){
   if(!plan) return {err:'Not enough healthy players for that roster in those games and time slots — add games, move a spot to another time slot, or loosen the roster.'};
   const used=new Set(), pairs=[];
   spots.forEach((sp,i)=>SL.forEach((k,j)=>{ const c=plan.x[i][j]; if(!c) return; const L=cands(st,sp,k,used);
-    if(sp!=='FLEX'){ const T=L.slice(0,2*c); for(let q=0;q+1<T.length;q+=2){ pairs.push({spot:sp, slot:k, a:T[q].id, b:T[q+1].id}); used.add(T[q].id); used.add(T[q+1].id); } return; }
-    // flex: pair players of the same actual position so both sides still match (an RB with an RB, a WR with a WR)
+    if(sp!=='FLEX'){ const T=L.slice(0,K*c); for(let q=0;q+K-1<T.length;q+=K){ const ids=T.slice(q,q+K).map(p=>p.id); pairs.push({spot:sp, slot:k, ids, a:ids[0], b:ids[1]}); ids.forEach(id=>used.add(id)); } return; }
+    // flex: group players of the same actual position so every roster still matches (RBs with RBs, WRs with WRs)
     const wait={}; let made=0;
-    for(const p of L){ if(made>=c) break; if(wait[p.pos]){ pairs.push({spot:p.pos, slot:k, a:wait[p.pos].id, b:p.id}); used.add(wait[p.pos].id); used.add(p.id); delete wait[p.pos]; made++; } else wait[p.pos]=p; }
+    for(const p of L){ if(made>=c) break; (wait[p.pos]=wait[p.pos]||[]).push(p); if(wait[p.pos].length===K){ const ids=wait[p.pos].map(x=>x.id); pairs.push({spot:p.pos, slot:k, ids, a:ids[0], b:ids[1]}); ids.forEach(id=>used.add(id)); delete wait[p.pos]; made++; } }
   }));
   // a backup for each position + time slot, used if someone is ruled out before kickoff
   const alt={}; SL.forEach(k=>['QB','RB','WR','TE','K','DST'].forEach(ps=>{ if(!pairs.some(p=>p.slot===k && (p.spot===ps || (p.spot==='FLEX'&&FLEXOK.has(ps))))) return;
@@ -433,11 +454,133 @@ function splitPairs(pairs, st){
   const A=[],B=[]; P.forEach((pr,i)=>{ const [a,b]= pick[1]>>i&1 ? [pr[1],pr[0]] : pr; A.push(a.id); B.push(b.id); });
   return {A,B,cost:pick[0], options:pool.length};
 }
+// 3-4 rosters: each group of K same-position players gets one player per roster; search for the fairest deal.
+function splitGroups(groups, st){
+  const K=st.k, qd=st.qd, Gs=groups.map(g=>g.ids.map(id=>PL[id])), n=Gs.length, r=rng(1234);
+  const cost=perm=>{
+    const tot=Array(K).fill(0), sl={}, gm={}, qq=Array(K).fill(0);
+    Gs.forEach((g,i)=>g.forEach((p,j)=>{ const ro=perm[i][j], v=effVal(p,qd), k=G[p.gid].slot; tot[ro]+=v; (sl[k]=sl[k]||Array(K).fill(0))[ro]+=v; (gm[p.gid]=gm[p.gid]||Array(K).fill(0))[ro]++; if(p.inj!=='ACTIVE') qq[ro]++; }));
+    const rg=a=>Math.max(...a)-Math.min(...a);
+    return 5*rg(tot) + Object.values(sl).reduce((s,a)=>s+1.6*rg(a),0) + Object.values(gm).reduce((s,a)=>s+0.4*rg(a),0) + 2.5*rg(qq);
+  };
+  const sols=[];
+  for(let t=0;t<30;t++){
+    let perm=Gs.map((g,i)=>{ const p=[...Array(K).keys()]; if(t===0) return i%2?p.reverse():p; for(let a=K-1;a>0;a--){ const b=Math.floor(r()*(a+1)); [p[a],p[b]]=[p[b],p[a]]; } return p; });
+    let c=cost(perm);
+    for(let it=0; it<1500; it++){ const i=Math.floor(r()*n), a=Math.floor(r()*K), b=Math.floor(r()*K); if(a===b) continue;
+      [perm[i][a],perm[i][b]]=[perm[i][b],perm[i][a]]; const c2=cost(perm); if(c2<=c) c=c2; else [perm[i][a],perm[i][b]]=[perm[i][b],perm[i][a]]; }
+    const key=perm.map(p=>p.join('')).join('|'); if(!sols.some(s=>s.key===key)) sols.push({c, perm:perm.map(p=>p.slice()), key});
+  }
+  sols.sort((a,b)=>a.c-b.c);
+  const pool=sols.filter(s=>s.c<=sols[0].c+2).slice(0,8), pick=pool[st.seed % pool.length];
+  const R=Array.from({length:K},()=>[]); Gs.forEach((g,i)=>g.forEach((p,j)=>R[pick.perm[i][j]].push(p.id)));
+  return {R, cost:pick.c, options:pool.length};
+}
 function buildRosters(st){
   const ch=choosePairs(st); if(ch.err) return ch;
-  const sp=splitPairs(ch.pairs, st);
-  return Object.assign(sp, {alt:ch.alt, pairs:ch.pairs});
+  if((st.k||2)===2){ const sp=splitPairs(ch.pairs, st); return Object.assign(sp, {R:[sp.A,sp.B], alt:ch.alt, pairs:ch.pairs}); }
+  const sp=splitGroups(ch.pairs, st); return Object.assign(sp, {A:sp.R[0], B:sp.R[1], alt:ch.alt, pairs:ch.pairs});
 }
+
+/* ============================== multi-roster helpers ============================== */
+const RC = ['#1d4ed8','#c2410c','#15803d','#7c3aed'];          // roster colors: blue, orange, green, purple
+const RT = ['#eef3fe','#fdf2eb','#ecfdf3','#f4efff'];
+function rosterOne(ids, i, o){
+  o=o||{}; const live=o.mode==='live', swaps=o.swaps||{};
+  const total = live ? ids.reduce((s,id)=>s+(PL[id].pts||0),0) : ids.reduce((s,id)=>s+PL[id].proj,0);
+  const pc=['QB','RB','WR','TE','K','DST'].map(ps=>[ps==='DST'?'D':ps, ids.filter(id=>PL[id].pos===ps).length]).filter(x=>x[1]).map(x=>`${x[1]} ${x[0]}`).join(' · ');
+  let h=`<div class="rost" style="border-color:${RC[i]}33"><div class="hd" style="border-top:4px solid ${RC[i]};background:${RT[i]}"><b style="color:${RC[i]}">${esc(o.name||('Roster '+(i+1)))}</b><div class="tot">${fmt(total)} <small>${live?'pts':'proj'}</small></div><div class="poscnt">${pc}</div>${o.take?`<button class="btn sm" style="margin-top:6px;width:100%" data-seat="${i}">Take roster ${i+1}</button>`:''}${o.taken?`<div class="muted" style="margin-top:4px">✓ ${esc(o.taken)}</div>`:''}</div>`;
+  SLOTS.forEach(s=>{
+    const L=ids.filter(id=>G[PL[id].gid].slot===s.k).sort((a,b)=>new Date(G[PL[a].gid].date)-new Date(G[PL[b].gid].date) || PL[a].gid.localeCompare(PL[b].gid) || PL[b].proj-PL[a].proj);
+    if(!L.length) return;
+    const st=live ? L.reduce((x,id)=>x+(PL[id].pts||0),0) : L.reduce((x,id)=>x+PL[id].proj,0);
+    h+=`<div class="rslot"><span>${s.n}</span><span>${fmt(st)}</span></div>`;
+    L.forEach(id=>{ const p=PL[id], g=G[p.gid], vs = p.team===g.home.abbr ? 'vs '+g.away.abbr : '@ '+g.home.abbr;
+      const cls = !live ? '' : g.state==='in' ? 'live' : g.state==='post' ? 'done' : '';
+      const val = live && g.state!=='pre' ? `${fmt(p.pts)}<small>proj ${fmt(p.proj)}</small>` : `<span class="isproj">${fmt(p.proj)}</span>`;
+      const meta = live && g.state==='in' ? `${p.pos} · ${vs} · ${esc(g.detail)}` : live && g.state==='post' ? `${p.pos} · ${vs} · Final` : `${p.pos} · ${vs}`;
+      h+=`<div class="rp ${cls}" ${o.edit?'data-edit':'data-pl'}="${id}"><img src="${headshot(p)}" alt="" loading="lazy"><div style="min-width:0"><div class="nm">${o.edit&&S&&S.lock.includes(id)?'🔒 ':''}${esc(shortName(p))}${stTag(p.inj)}</div><div class="meta">${swaps[id]?'↪ in for '+esc(shortName(PL[swaps[id]]))+' (out) · ':''}${meta}</div></div><div class="fp ${live&&g.state!=='pre'?'':'isproj'}">${val}</div></div>`; });
+  });
+  return h+'</div>';
+}
+function rosterGrid(R, o){ o=o||{}; return `<div class="rgrid">${R.map((ids,i)=>rosterOne(ids,i,Object.assign({}, o, {name:(o.names||[])[i], take:o.take&&o.take[i], taken:(o.taken||[])[i]}))).join('')}</div>`; }
+function effectiveR(Mx){
+  const R=Mx.R.map(r=>r.slice()), used=new Set(R.flat()), swaps={};
+  R.forEach((ids,i)=>{ R[i]=ids.map(id=>{ const p=PL[id]; if(!p) return id; const g=G[p.gid]; if(!g || g.state!=='pre' || !GONE.has(p.inj)) return id;
+    const alt=Mx.alt&&Mx.alt[p.pos+'|'+g.slot]; if(alt && PL[alt] && !used.has(alt) && !GONE.has(PL[alt].inj)){ used.add(alt); swaps[alt]=id; return alt; } return id; }); });
+  return {R, swaps};
+}
+// Win chances for any number of rosters: each roster's final total ~ normal(live projection, its variance), simulated.
+function winProbsK(R, q){
+  if(R.length===2){ const p=winProbA({A:R[0],B:R[1]}, q); return [p,1-p]; }
+  const mu=R.map(ids=>ids.reduce((s,id)=>s+liveProj(PL[id],q),0));
+  const vr=R.map(ids=>{ let v=0; ids.forEach(id=>{ const p=PL[id]; v+=sdOf(p)**2*fracLeft(G[p.gid]); });
+    GAMES.filter(g=>g.state==='in').forEach(g=>{ const drives=Math.max(1,11*fracLeft(g)); [g.home.abbr,g.away.abbr].forEach(t=>{ if(ids.some(id=>PL[id].team===t && PL[id].pos!=='K' && PL[id].pos!=='DST')) v+=drives*30; }); });
+    return v*0.85; });
+  const done=R.flat().every(id=>G[PL[id].gid].state==='post');
+  if(done){ const top=Math.max(...mu), w=mu.filter(x=>x===top).length; return mu.map(x=>x===top?1/w:0); }
+  const r=rng(7), N=4000, wins=Array(R.length).fill(0);
+  const gauss=()=>{ let u=0,v=0; while(!u) u=r(); while(!v) v=r(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); };
+  for(let t=0;t<N;t++){ let best=-1e9, bi=0; mu.forEach((m,i)=>{ const x=m+Math.sqrt(vr[i])*gauss(); if(x>best){ best=x; bi=i; } }); wins[bi]++; }
+  return wins.map(w=>Math.min(0.99,Math.max(0.01,w/N)));
+}
+
+/* ============================== big plays (ESPN play-by-play) ============================== */
+const PBP={}, PBPT={};
+async function loadPbp(gids){
+  await Promise.all(gids.map(async id=>{ const g=G[id]; if(!g || g.state==='pre') return; if(g.state==='post' && PBP[id] && PBPT[id]>0) return;
+    try{ PBP[id]=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event='+id).then(r=>r.json()); PBPT[id]=Date.now(); }catch(e){} }));
+}
+const pbpName = p => { const n=p.name.replace(/ (Jr\.|Sr\.|II|III|IV)$/,''), parts=n.split(' '); return parts[0][0]+'.'+parts.slice(1).join(' '); };
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+function bigPlays(R){
+  const owner={}; R.forEach((ids,i)=>ids.forEach(id=>owner[id]=i));
+  const out=[];
+  Object.entries(PBP).forEach(([gid,j])=>{
+    const g=G[gid]; if(!g) return;
+    const ours=Object.keys(owner).map(id=>PL[id]).filter(p=>p && p.gid===gid); if(!ours.length) return;
+    const drives=[...((j.drives&&j.drives.previous)||[]), ...((j.drives&&j.drives.current)?[j.drives.current]:[])];
+    drives.forEach(d=>{ const off=d.team&&d.team.abbreviation;
+      (d.plays||[]).forEach(pl=>{
+        const t=(pl.text||'').replace(/^.*?reported in as eligible\.?\s*/i,'');
+        if(!t || /No Play|NULLIFIED|Timeout|END QUARTER|END GAME|Two-Minute/i.test(t) || /Kickoff|Punt/i.test(pl.type&&pl.type.text||'')) return;
+        const y=+((t.match(/for (-?\d+) yards?/)||t.match(/(\d+) Yd/i)||[0,0])[1]);
+        const isTD=/TOUCHDOWN/.test(t), isInt=/INTERCEPTED/.test(t), isFum=/FUMBLES/.test(t), isFG=/field goal is GOOD/i.test(t), isSack=/sacked/.test(t), isPass=/ pass /.test(t);
+        ours.forEach(p=>{
+          let pts=0, tag='';
+          if(p.pos==='DST'){ if(off && off!==p.team){ if(isInt){ pts=2; tag='🛡️ INT'; } else if(isFum && /RECOVERED by/.test(t) && !new RegExp('RECOVERED by '+off).test(t)){ pts=2; tag='🛡️ Fumble'; } else if(isSack){ pts=1; tag='💥 Sack'; } if(isTD && (isInt||isFum)){ pts+=6; tag='🛡️ Defensive TD'; } } }
+          else if(p.pos==='K'){ if(isFG && t.includes(pbpName(p))){ const d2=+((t.match(/(\d+) yard field goal/i)||[0,0])[1]); pts= d2>=50?5:d2>=40?4:3; tag=`🦵 ${d2||''}-yd FG`; } }
+          else { const nm=pbpName(p); if(!t.includes(nm)) return;
+            const asPasser=isPass && new RegExp(reEsc(nm)+' pass').test(t);
+            if(isTD){ pts= asPasser ? 4+Math.max(0,y)/25 : 6+Math.max(0,y)/10+(isPass?1:0); tag= asPasser?'🎯 TD pass':'🏈 TD'; }
+            else if(isInt && asPasser){ pts=-2; tag='⚠️ INT'; }
+            else if(isFum && new RegExp(reEsc(nm)+' FUMBLES').test(t)){ pts=-2; tag='⚠️ Fumble'; }
+            else if(Math.abs(y)>=20 && !isSack){ pts= asPasser ? y/25 : y/10+(isPass?1:0); tag=`↗ ${y}-yd ${isPass?(asPasser?'pass':'catch'):'run'}`; }
+          }
+          if(!tag) return;
+          let txt=t.replace(/^\([^)]*\)\s*/,'').replace(/\s*\([^)]*\)/g,'').replace(/\s+/g,' ');
+          const m=/TOUCHDOWN/.test(txt) ? txt.match(/^.*?TOUCHDOWN/) : txt.match(/^.*?(is GOOD|INTERCEPTED by [A-Z]\.[A-Za-z'\-]+|FUMBLES|for -?\d+ yards?|sacked[^,]*)/);
+          txt=(m?m[0]:txt).replace(/,\s*$/,''); if(txt.length>90) txt=txt.slice(0,88)+'…';
+          const per=(pl.period&&pl.period.number)||1, clk=(pl.clock&&pl.clock.displayValue)||'', cs=clk.split(':');
+          out.push({gid, id:p.id, r:owner[p.id], pts, tag, txt, when:`${per>4?'OT':'Q'+per} ${clk}`, order: new Date(g.date).getTime()/1000 + per*1000 + (900-((+cs[0]||0)*60+(+cs[1]||0))), key:gid+'|'+(pl.id||pl.sequenceNumber||t.slice(0,30))+'|'+p.id});
+        });
+      });
+    });
+  });
+  const seen=new Set(); return out.filter(x=>!seen.has(x.key)&&seen.add(x.key)).sort((a,b)=>b.order-a.order);
+}
+function feedHtml(R, names){
+  const L=bigPlays(R).slice(0,20);
+  if(!L.length) return `<div class="muted">Touchdowns, long plays, turnovers and field goals by players in this matchup show up here as they happen.</div>`;
+  return L.map(x=>`<div class="feed"><div class="fl"><span class="ft">${x.tag}</span><span class="fw">${esc(G[x.gid].short)} · ${esc(x.when)}</span></div>
+    <div class="fx">${esc(x.txt)}</div><div class="fp2" style="color:${RC[x.r]}">${esc(shortName(PL[x.id]))} · ${esc(names[x.r]||'Roster '+(x.r+1))} <b>${x.pts>=0?'+':''}${fmt(x.pts)}</b></div></div>`).join('');
+}
+function watchLine(R, slot){
+  const ids=R.flat(), gs=GAMES.filter(g=>g.slot===slot && ids.some(id=>PL[id].gid===g.id));
+  return gs.map(g=>`<span class="wl">${esc(g.short)} <b>${esc((g.tv||'').split('/')[0])}</b> ·${ids.filter(id=>PL[id].gid===g.id).length}</span>`).join(' ');
+}
+async function logHit(id, ev){ try{ const k='ss-hit-'+id+'-'+ev; const last=+(sessionStorage.getItem(k)||0); if(Date.now()-last<20000) return; sessionStorage.setItem(k, Date.now());
+  api({action:'ssHit', id, key:ME?ME.key:'', tz:Intl.DateTimeFormat().resolvedOptions().timeZone, ev, dev:(/iPhone|Android.*Mobile|Mobile Safari/i.test(navigator.userAgent)?'phone':/iPad|Android|Tablet/i.test(navigator.userAgent)?'tablet':'desktop')}).catch(()=>{}); }catch(e){} }
 
 /* ============================== chart: points by time slot ============================== */
 // Two stacked columns per time slot (one per roster), one segment per player.
@@ -482,11 +625,32 @@ function slotChart(A, B, o){
   return `<div class="chartcard" style="margin:10px 0"><h3>${live?'Points by time slot':'Projected points by time slot'}</h3>${svg}<div class="row" style="gap:14px;font-size:12px;margin-top:4px"><span><i class="sw" style="background:var(--A)"></i>${esc(names[0])}</span><span><i class="sw" style="background:var(--B)"></i>${esc(names[1])}</span></div></div>`;
 }
 
+function slotChartK(R, o){
+  o=o||{}; const live=!!o.live, names=o.names||R.map((_,i)=>'Roster '+(i+1)), K=R.length;
+  const used=SLOTS.filter(s=>R.flat().some(id=>G[PL[id].gid].slot===s.k)); if(!used.length) return '';
+  const val=id=>{ const p=PL[id], g=G[p.gid]; if(!live || g.state==='pre') return {done:0, left: live?liveProj(p):p.proj};
+    if(g.state==='post') return {done:Math.max(0,p.pts||0), left:0}; return {done:Math.max(0,p.pts||0), left:Math.max(0,p.proj*fracLeft(g))}; };
+  const W=600, H=170, top=20, L=30, Rm=10, gw=(W-L-Rm)/used.length, bw=Math.min(54,(gw*0.86)/K);
+  const data=used.map(s=>R.map(ids=>ids.filter(id=>G[PL[id].gid].slot===s.k).map(id=>({id,...val(id)})).sort((a,b)=>(b.done+b.left)-(a.done+a.left))));
+  const sum=L2=>L2.reduce((x,r)=>x+r.done+r.left,0), ymax=Math.max(10,...data.flat().map(sum))*1.14, y=v=>top+H-(v/ymax)*H;
+  let svg=`<svg viewBox="0 0 ${W} ${top+H+34}">`;
+  for(let t=0;t<=4;t++){ const gy=top+H-t/4*H; svg+=`<line x1="${L}" x2="${W-Rm}" y1="${gy}" y2="${gy}" stroke="#ebe7df"/><text x="${L-5}" y="${gy+3.5}" text-anchor="end" font-size="9" fill="#8a8f98">${Math.round(ymax*t/4)}</text>`; }
+  const run=Array(K).fill(0);
+  data.forEach((cols,si)=>{ const x0=L+gw*si+(gw-bw*K-(K-1)*3)/2;
+    cols.forEach((L2,i)=>{ const x=x0+i*(bw+3); let acc=0;
+      L2.forEach(r=>{ [['done',1],['left',live?0.38:1]].forEach(([part,op])=>{ const v=r[part]; if(v<=0.05) return; const y1=y(acc+v);
+        svg+=`<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5,y(acc)-y1).toFixed(1)}" fill="${RC[i]}" opacity="${op*0.92}" stroke="#fff" stroke-width=".8"><title>${esc(PL[r.id].name)}: ${fmt(v)}</title></rect>`; acc+=v; }); });
+      run[i]+=acc; svg+=`<text x="${(x+bw/2).toFixed(1)}" y="${(y(acc)-4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="800" fill="${RC[i]}">${fmt(acc)}</text>`; });
+    svg+=`<text x="${L+gw*si+gw/2}" y="${top+H+14}" text-anchor="middle" font-size="11" font-weight="750" fill="#2b2f36">${used[si].n}</text><text x="${L+gw*si+gw/2}" y="${top+H+27}" text-anchor="middle" font-size="9.5" fill="#6c7078">after: ${run.map(fmt).join('–')}</text>`; });
+  svg+='</svg>';
+  return `<div class="chartcard" style="margin:10px 0"><h3>${live?'Points by time slot':'Projected points by time slot'}</h3>${svg}<div class="row" style="gap:12px;font-size:12px;margin-top:4px">${names.map((n,i)=>`<span><i class="sw" style="background:${RC[i]}"></i>${esc(n)}</span>`).join('')}</div>${live?'<div class="muted" style="font-size:11px">Solid = scored · faded = projection still to come</div>':''}</div>`;
+}
+
 /* ============================== builder UI ============================== */
 function stepper(attr, val, label){ return `<span class="stepper"><button data-${attr}="-1" aria-label="fewer ${label}">−</button><span>${val}</span><button data-${attr}="1" aria-label="more ${label}">+</button></span>`; }
 function renderBuilder(){
   if(!S) S = freshState('classic');
-  if(!S.slotsManual) S.slots = autoSlots(S);
+  if(!S.slotsManual) fitSlots(S);
   const app=$('#app'); let h=mineCard();
   // 1 · games
   const onCount=GAMES.filter(g=>gameOn(S,g.id)).length;
@@ -518,6 +682,7 @@ function renderBuilder(){
     ${placed!==n?`<div class="note" style="margin-top:10px"><b>${n} roster spots, ${placed} time-slot spots.</b> ${placed>n?`<button class="btn sm" id="fillflex" style="margin:6px 6px 0 0">Add ${placed-n} Flex spot${placed-n>1?'s':''}</button>`:''}<button class="btn ghost sm" id="slotauto2" style="margin-top:6px">Spread ${n} across the time slots</button></div>`:''}</div>`;
   // 4 · rosters
   h += `<div class="card"><div class="step"><b>4</b><h2 style="margin:0">Balanced rosters</h2></div>`;
+  h += `<div class="row" style="margin-bottom:10px"><span class="muted">Players in this matchup</span>${[2,3,4].map(k=>`<button class="pill ${S.k===k?'on':''}" data-k="${k}">${k===2?'Head-to-head':k+'-way'}</button>`).join('')}</div>`;
   let res=null;
   if(!n) h += `<div class="muted">Add at least one roster spot.</div></div>`;
   else if(!LS.length) h += `<div class="muted">Pick at least one game that hasn't started.</div></div>`;
@@ -528,10 +693,10 @@ function renderBuilder(){
       h += `<div class="row" style="margin-bottom:8px"><button class="btn ghost sm" id="rebal">↻ Rebalance${res.options>1?` (${res.options} fair splits)`:''}</button>
         <label class="muted">Questionable counts as <select id="qd">${[0.5,0.6,0.75,0.9,1].map(v=>`<option value="${v}" ${S.qd===v?'selected':''}>${Math.round(v*100)}%</option>`).join('')}</select></label></div>
         <div class="muted" style="font-size:12px;margin-bottom:6px">Tap a player to swap him out or lock him in.</div>`;
-      h += slotChart(res.A, res.B, {names:['Roster 1','Roster 2']});
-      h += rosterCols(res.A, res.B, {names:['Roster 1','Roster 2'], mode:'preview', edit:true});
-      h += `<div class="bal"><span><b>Balanced: ${fmt(eff(res.A))} vs ${fmt(eff(res.B))}</b> (questionable players discounted)</span><span>Raw ESPN projection ${fmt(tot(res.A))} vs ${fmt(tot(res.B))}</span>` +
-        LS.map(s=>{ const f=ids=>ids.filter(id=>G[PL[id].gid].slot===s.k); return f(res.A).length?`<span>${s.n}: ${fmt(eff(f(res.A)))}–${fmt(eff(f(res.B)))}</span>`:''; }).join('') + `</div>`;
+      if(S.k===2){ h += slotChart(res.A, res.B, {names:['Roster 1','Roster 2']}); h += rosterCols(res.A, res.B, {names:['Roster 1','Roster 2'], mode:'preview', edit:true}); }
+      else { h += slotChartK(res.R, {names:res.R.map((_,i)=>'Roster '+(i+1))}); h += rosterGrid(res.R, {mode:'preview', edit:true}); }
+      h += `<div class="bal"><span><b>Balanced: ${res.R.map(r=>fmt(eff(r))).join(' vs ')}</b> (questionable players discounted)</span><span>Raw ESPN projection ${res.R.map(r=>fmt(tot(r))).join(' vs ')}</span>` +
+        LS.map(s=>{ const f=ids=>ids.filter(id=>G[PL[id].gid].slot===s.k); return f(res.R[0]).length?`<span>${s.n}: ${res.R.map(r=>fmt(eff(f(r)))).join('–')}</span>`:''; }).join('') + `</div>`;
       if(S.excl.length||S.lock.length) h += `<div class="chips" style="margin-top:8px">${S.lock.map(id=>`<button class="pill" data-unlock="${id}">🔒 ${esc(shortName(PL[id]))} ✕</button>`).join('')}${S.excl.map(id=>`<button class="pill" data-unexcl="${id}">🚫 ${esc(shortName(PL[id]))} ✕</button>`).join('')}</div>`;
       h += `</div>`;
     }
@@ -540,9 +705,10 @@ function renderBuilder(){
   if(res && !res.err){
     h += `<div class="card"><div class="step"><b>5</b><h2 style="margin:0">Send it</h2></div>
       <div class="muted" style="margin-bottom:10px">You built it, so your opponent picks which roster they want. You get the other one.</div>
-      <div class="field"><label>Opponent</label><input type="text" id="oppq" placeholder="Search a username, name or phone number" autocapitalize="none"><div id="oppres"></div>
+      ${S.k>2?`<div class="note" style="margin-top:0">${S.k}-way matchup: send the link to your group. Each person takes a roster, and you get the last one left.</div>`:''}
+      <div class="field" ${S.k>2?'style="display:none"':''}><label>Opponent</label><input type="text" id="oppq" placeholder="Search a username, name or phone number" autocapitalize="none"><div id="oppres"></div>
         <div class="muted" style="font-size:12px;margin-top:4px" id="oppsel">${S.opp?`Sending to <b>${esc(S.opp.name)}</b>${S.opp.handle?' (@'+esc(S.opp.handle)+')':''} · <a href="#" id="oppclr">change</a>`:'Leave blank to send an open link anyone can accept.'}</div></div>
-      <div class="field"><label>Wager (optional)</label><div class="wager"><span class="cur">$</span><input type="number" id="wager" min="0" step="1" inputmode="decimal" placeholder="0" value="${S.wager||''}" style="max-width:110px"><input type="text" id="wnote" placeholder="or a side bet, e.g. loser buys wings" value="${esc(S.wnote||'')}"></div></div>
+      <div class="field"><label>Wager (optional${S.k>2?' · per person, winner takes the pot':''})</label><div class="wager"><span class="cur">$</span><input type="number" id="wager" min="0" step="1" inputmode="decimal" placeholder="0" value="${S.wager||''}" style="max-width:110px"><input type="text" id="wnote" placeholder="or a side bet, e.g. loser buys wings" value="${esc(S.wnote||'')}"></div></div>
       <button class="btn" id="mk" style="width:100%">Create matchup</button>
       <div id="linkout"></div></div>`;
   }
@@ -579,6 +745,7 @@ function wireBuilder(){
   document.querySelectorAll('[data-unexcl]').forEach(b=>b.onclick=()=>keep(()=>{ S.excl=S.excl.filter(x=>x!==b.dataset.unexcl); }));
   document.querySelectorAll('#app .rp[data-edit]').forEach(r=>r.onclick=()=>playerMenu(r.dataset.edit));
   const rb=$('#rebal'); if(rb) rb.onclick=()=>keep(()=>{ S.seed++; toast('New balanced split'); });
+  document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>keep(()=>{ S.k=+b.dataset.k; S.seed=0; if(S.k>2) S.opp=null; fitSlots(S); }));
   const qd=$('#qd'); if(qd) qd.onchange=()=>keep(()=>{ S.qd=+qd.value; });
   // opponent search
   const oq=$('#oppq'); let ot=null;
@@ -596,13 +763,13 @@ function wireBuilder(){
     keepFields();
     if(!ME){ const u=await signIn('Sign in so this matchup and its bet show up on your My bets page.'); if(!u) return; }
     const res=S._res, P=PRESETS[S.preset];
-    const data={v:3, d:DATE, w:WEEK, m:S.preset, mn:(S.preset==='custom'?'Custom':P.n), cfg:S.cfg, q:S.qd, A:res.A, B:res.B, alt:res.alt, t:Date.now()};
+    const data={v:3, k:S.k, d:DATE, w:WEEK, m:S.preset, mn:(S.preset==='custom'?'Custom':P.n), cfg:S.cfg, q:S.qd, A:res.A, B:res.B, R:res.R, alt:res.alt, t:Date.now()};
     mk.disabled=true; mk.textContent='Saving…';
     try{
       const r=await api({action:'ssCreate', key:ME.key, data, date:DATE, oppKey:S.opp?S.opp.key:'', wager:+S.wager||0, note:S.wnote||''});
       if(!r.ok) throw new Error(r.error||'Could not save');
       const url=location.origin+location.pathname+'#id='+r.id;
-      const who=S.opp?S.opp.name:'your opponent';
+      const who=S.k>2?'your group':S.opp?S.opp.name:'your opponent';
       $('#linkout').innerHTML = shareBox(url, `Send this to ${who}. When they pick a roster it saves automatically — you'll see it live on your My bets page. Building more? Each matchup gets its own link.`) + `<div class="row" style="margin-top:10px"><button class="btn ghost" style="flex:1" id="another">Build another</button><a class="btn" style="flex:1;display:grid;place-items:center;text-decoration:none" href="#bets">My bets →</a></div>`;
       $('#another').onclick=()=>{ S=freshState('classic'); renderBuilder(); window.scrollTo(0,0); };
       wireShare(); mk.textContent='Created ✓';
@@ -659,16 +826,85 @@ function rosterCols(A, B, o){
 function toM(m){
   const d=m.data||{}, nameOf=k=> k===m.byKey ? m.byName : k===m.oppKey ? m.oppName : '';
   return Object.assign({}, d, { id:m.id, by:m.byName, byKey:m.byKey, oppKey:m.oppKey, oppName:m.oppName, wager:m.wager, note:m.note, status:m.status, result:m.result,
-    settledAt:m.settledAt, settledBy:m.settledBy, kA:m.sideA, kB:m.sideB, nA:nameOf(m.sideA), nB:nameOf(m.sideB), date:m.date });
+    settledAt:m.settledAt, settledBy:m.settledBy, kA:m.sideA, kB:m.sideB, nA:nameOf(m.sideA), nB:nameOf(m.sideB), date:m.date,
+    k:(d.k||2), R:(d.R||[d.A,d.B]), seats:m.seats||{}, paid:m.paid||{}, views:m.views, viewers:m.viewers });
 }
+const seatNames = Mx => Mx.R.map((_,i)=> (Mx.seats[i]&&Mx.seats[i].name) || 'Roster '+(i+1));
 const money = n => '$'+(Math.round(n*100)/100).toLocaleString(undefined,{minimumFractionDigits: n%1?2:0, maximumFractionDigits:2});
 const stakeText = Mx => [Mx.wager>0?money(Mx.wager):'', Mx.note||''].filter(Boolean).join(' · ');
 async function openSaved(id){
   const r=await api({action:'ssGet', id}); if(!r.ok) throw new Error(r.error||'Matchup not found');
   M=toM(r.m);
-  await loadLive([...new Set([...M.A,...M.B,...Object.values(M.alt||{})])]);
+  await loadLive([...new Set([...(M.R||[M.A,M.B]).flat(),...Object.values(M.alt||{})])]);
   if(M.status==='cancelled'){ $('#app').innerHTML='<div class="card">This matchup was cancelled. <a href="'+location.pathname+'#">Build a new one</a></div>'; return; }
+  logHit(M.id,'open');
+  if(M.k>2){ if(M.status==='open') renderChooseMulti(); else renderLiveMulti(); return; }
   if(M.status==='open') renderChooseSaved(); else renderLive();
+}
+function renderChooseMulti(){
+  const app=$('#app'), mineB = ME && ME.key===M.byKey, seated = ME && Object.values(M.seats).some(s=>s&&s.key===ME.key), stake=stakeText(M);
+  const open=M.R.map((_,i)=>!M.seats[i]);
+  $('#title').textContent = mineB ? 'Waiting on your group' : seated ? "You're in — waiting on the others" : 'Pick your roster';
+  $('#subtitle').textContent = `${M.by}'s ${M.k}-way ${M.mn||''} matchup. Every roster has the same positions and matching projections. ${M.by} gets the last roster nobody takes.`;
+  app.innerHTML = (stake?`<div class="betstrip">💵 ${M.wager>0?`${money(M.wager)} each · pot ${money(M.wager*M.k)}`:''}${M.note?' · '+esc(M.note):''}</div>`:'') +
+    `<div class="card">${shareBox(location.href, `${Object.keys(M.seats).length} of ${M.k-1} spots taken. Share this link with the group.`)}<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="recheck">↻ Check again</button>${mineB?'<button class="btn ghost sm" id="cancelm">Cancel matchup</button>':''}${!mineB&&!seated?'<button class="btn sm" id="flip">🪙 Flip for it</button>':''}</div></div>` +
+    slotChartK(M.R, {names:seatNames(M)}) +
+    rosterGrid(M.R, {mode:'preview', take: open.map(o=>o && !mineB && !seated), taken:M.R.map((_,i)=>M.seats[i]?M.seats[i].name:'')});
+  wireShare(); wirePlayerTaps();
+  $('#recheck').onclick=()=>location.reload();
+  const cm=$('#cancelm'); if(cm) cm.onclick=async()=>{ const r=await api({action:'ssCancel', id:M.id, key:ME.key}); if(r.ok){ toast('Cancelled'); location.hash='#bets'; } else toast(r.error); };
+  if(mineB||seated) setTimeout(async()=>{ try{ const r=await api({action:'ssGet', id:M.id}); if(r.ok && JSON.stringify(r.m.seats)!==JSON.stringify(M.seats)) location.reload(); }catch(e){} }, 30000);
+  const take=async seat=>{
+    if(!ME){ const u=await signIn(`Sign in to take a roster${M.wager>0?' and put in '+money(M.wager):''}.`); if(!u) return; }
+    const r=await api({action:'ssPick', id:M.id, key:ME.key, seat});
+    if(!r.ok){ toast(r.error||'Could not save'); if(r.m){ M=toM(r.m); if(M.status==='open') renderChooseMulti(); else renderLiveMulti(); } return; }
+    M=toM(r.m); toast(`You're roster ${seat+1}!`); if(M.status==='open') renderChooseMulti(); else renderLiveMulti(); window.scrollTo(0,0);
+  };
+  document.querySelectorAll('[data-seat]').forEach(b=>b.onclick=()=>take(+b.dataset.seat));
+  const fl=$('#flip'); if(fl) fl.onclick=()=>{ const o=open.map((x,i)=>x?i:-1).filter(i=>i>=0); const seat=o[Math.floor(Math.random()*o.length)]; toast(`🪙 Roster ${seat+1}`); setTimeout(()=>take(seat), 600); };
+}
+function renderLiveMulti(){
+  const app=$('#app'), names=seatNames(M);
+  $('#title').textContent = names.join(' vs ');
+  $('#subtitle').textContent = (M.mn?M.mn+' · ':'') + `${M.k}-way showdown · official ESPN Fantasy points`;
+  app.innerHTML = `<div class="lb" id="lb"></div>
+    <div class="views" id="views"></div>
+    ${stakeText(M)?`<div class="betstrip">💵 ${M.wager>0?`${money(M.wager)} each · winner takes ${money(M.wager*M.k)}`:''}${M.note?' · '+esc(M.note):''}</div>`:''}
+    <div class="slots" id="slots"></div>
+    <div class="chartcard"><h3>⚡ Big plays</h3><div id="feed"></div></div>
+    <div id="slotchart"></div>
+    <div id="rosters"></div>
+    <div class="card"><div class="muted" style="margin-bottom:6px">Share this scoreboard</div>${shareBox(location.href,'Anyone with this link sees the same live matchup.')}<div class="row" style="margin-top:10px"><a class="btn ghost" style="flex:1;display:grid;place-items:center;text-decoration:none" href="${location.pathname}#">Build another</a><a class="btn" style="flex:1;display:grid;place-items:center;text-decoration:none" href="#bets">My bets →</a></div></div>`;
+  wireShare();
+  paintLiveMulti(); refreshMulti();
+}
+async function refreshMulti(manual){
+  try{ await loadGames(); const ids=[...new Set([...(M.R||[M.A,M.B]).flat(),...Object.values(M.alt||{})])]; await loadLive(ids);
+    await loadPbp([...new Set(M.R.flat().map(id=>PL[id]&&PL[id].gid).filter(Boolean))]); lastRefresh=Date.now(); paintLiveMulti(); if(manual) logHit(M.id,'refresh'); }catch(e){ console.warn(e); }
+  const anyLive=GAMES.some(g=>g.state==='in'); clearTimeout(timer); timer=setTimeout(refreshMulti, anyLive?30000:180000);
+}
+function paintLiveMulti(){
+  const E=effectiveR(M), R=E.R, names=seatNames(M); if(!R.flat().every(id=>PL[id])) return;
+  const pts=R.map(ids=>ids.reduce((s,id)=>s+(PL[id].pts||0),0)), lp=R.map(ids=>ids.reduce((s,id)=>s+liveProj(PL[id]),0));
+  const started=R.flat().some(id=>G[PL[id].gid].state!=='pre'), done=R.flat().every(id=>G[PL[id].gid].state==='post');
+  const wp=winProbsK(R, M.q), show=started?pts:lp, order=R.map((_,i)=>i).sort((a,b)=>show[b]-show[a]);
+  $('#lb').innerHTML = `<div class="lbr" style="background:#fbfaf7;grid-template-columns:1fr auto"><span class="muted" style="font-weight:700">${done?'Final':started?'Live':'Projected'} · win chance</span><button class="rf" id="rfBtn" aria-label="Refresh scores"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button></div>` +
+    order.map((i,rank)=>`<div class="lbr"><span class="rk">${done&&rank===0?'🏆':rank+1}</span><div><div class="nm" style="color:${RC[i]}">${esc(names[i])}${ME&&M.seats[i]&&M.seats[i].key===ME.key?' (you)':''}</div>
+      <div class="sub">${started?`Live proj ${fmt(lp[i])} · `:''}${R[i].filter(id=>G[PL[id].gid].state!=='post').length} still to play · ${Math.round(wp[i]*100)}% to win</div><div class="bar"><i style="width:${(wp[i]*100).toFixed(1)}%;background:${RC[i]}"></i></div></div>
+      <div class="pt" style="${started?'':'color:#8a8f98'}">${fmt(show[i])}</div></div>`).join('');
+  const rb=$('#rfBtn'); rb.onclick=async()=>{ if(rb.classList.contains('spin')) return; rb.classList.add('spin'); try{ await refreshMulti(true); } finally { setTimeout(()=>rb&&rb.classList.remove('spin'),300); } };
+  $('#views').textContent = M.views ? `👀 ${M.views} view${M.views===1?'':'s'}${M.viewers>1?` · ${M.viewers} people`:''}` : '';
+  $('#slots').style.gridTemplateColumns=`repeat(${SLOTS.filter(s=>R.flat().some(id=>G[PL[id].gid].slot===s.k)).length},1fr)`;
+  $('#slots').innerHTML = SLOTS.map(s=>{ const f=ids=>ids.filter(id=>G[PL[id].gid].slot===s.k); if(!R.some(r=>f(r).length)) return '';
+    const gs=GAMES.filter(g=>g.slot===s.k && R.flat().some(id=>PL[id].gid===g.id));
+    const st = gs.some(g=>g.state==='in') ? '<span><i class="live-dot"></i>Live</span>' : gs.every(g=>g.state==='post') ? '<span>Final</span>' : `<span>${kickLocal(gs[0].date)}</span>`;
+    const v=ids=> gs.some(g=>g.state!=='pre') ? f(ids).reduce((x,id)=>x+(PL[id].pts||0),0) : f(ids).reduce((x,id)=>x+liveProj(PL[id]),0);
+    return `<div class="slotc"><div class="t"><span>${s.n}</span>${st}</div><div class="v" style="flex-wrap:wrap;gap:6px">${R.map((r,i)=>`<span style="color:${RC[i]}">${fmt(v(r))}</span>`).join('')}</div><div>${watchLine(R,s.k)}</div></div>`; }).join('');
+  $('#feed').innerHTML = feedHtml(R, names);
+  $('#slotchart').innerHTML = slotChartK(R, {live:true, names});
+  $('#rosters').innerHTML = rosterGrid(R, {mode:'live', names, swaps:E.swaps});
+  wirePlayerTaps();
+  if(done && M.status==='set' && !paintLiveMulti._f){ paintLiveMulti._f=true; api({action:'ssFinal', id:M.id, scores:pts.map(x=>+x.toFixed(2))}).then(()=>{ M.status='final'; }).catch(()=>{}); }
 }
 function renderChooseSaved(){
   const app=$('#app'), mine = ME && ME.key===M.byKey, stake=stakeText(M);
@@ -676,6 +912,7 @@ function renderChooseSaved(){
   $('#subtitle').textContent = mine ? `${M.oppName||'Your opponent'} picks a roster — you get the other one. This page switches to the live scoreboard once they do.`
      : `${M.by} built ${M.mn?'a '+M.mn+' matchup':'this matchup'}${M.oppName?' for '+M.oppName:''}. Both rosters have the same positions and are balanced on ESPN projections. Pick one — ${M.by} gets the other.`;
   app.innerHTML = (stake?`<div class="betstrip">💵 On the line: ${esc(stake)}</div>`:'') +
+    (!mine ? `<div class="row" style="margin-bottom:10px"><button class="btn ghost" id="flip" style="flex:1">🪙 Can't decide? Flip for it</button></div>` : '') +
     (mine ? `<div class="card">${shareBox(location.href, 'Send this link to '+(M.oppName||'your opponent')+' if you haven\'t yet.')}<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="recheck">↻ Check again</button><button class="btn ghost sm" id="cancelm">Cancel matchup</button></div></div>` : '') +
     slotChart(M.A, M.B, {names:['Roster 1','Roster 2']}) +
     rosterCols(M.A, M.B, {names:['Roster 1','Roster 2'], mode:'preview', pick:!mine, pickLabel:['Roster 1','Roster 2']});
@@ -683,6 +920,7 @@ function renderChooseSaved(){
   const rc=$('#recheck'); if(rc) rc.onclick=()=>location.reload();
   const cm=$('#cancelm'); if(cm) cm.onclick=async()=>{ const r=await api({action:'ssCancel', id:M.id, key:ME.key}); if(r.ok){ toast('Cancelled'); location.hash='#bets'; } else toast(r.error); };
   if(mine) setTimeout(async()=>{ try{ const r=await api({action:'ssGet', id:M.id}); if(r.ok && r.m.status!=='open') location.reload(); }catch(e){} }, 30000);
+  const fl=$('#flip'); if(fl) fl.onclick=()=>{ const side=Math.random()<0.5?'A':'B'; toast(`🪙 ${side==='A'?'Roster 1':'Roster 2'}!`); setTimeout(()=>{ const b=document.querySelector(`[data-take="${side}"]`); b&&b.click(); }, 700); };
   document.querySelectorAll('[data-take]').forEach(b=>b.onclick=async()=>{
     if(!ME){ const u=await signIn(`Sign in to take this roster${M.wager>0?' and lock in the '+money(M.wager)+' bet':''}.`); if(!u) return; }
     if(ME.key===M.byKey){ toast("You built this one — your opponent picks"); return; }
@@ -741,14 +979,16 @@ function renderLive(){
     <div class="odds"><div><span>Spread now</span><b id="oSp">—</b></div><div><span>Proj. spread</span><b id="oPs">—</b></div><div><span>Still to play</span><b id="oLeft">—</b></div></div>
   </div>
   ${stakeText(M)?`<div class="betstrip">💵 On the line: ${esc(stakeText(M))}${M.result&&M.result.winner&&M.result.winner!=='tie'?' · '+esc(M.result.winner==='A'?M.nA:M.nB)+' won':''}${M.settledAt?' · Paid ✓':''}</div>`:''}
+  <div class="views" id="views"></div>
   <div class="slots" id="slots"></div>
+  <div class="chartcard"><h3>⚡ Big plays</h3><div id="feed"></div></div>
   <div id="slotchart"></div>
   <div class="chartcard"><h3>Win probability over the day</h3><div id="wpchart"></div></div>
   <div id="rosters"></div>
   <div class="chartcard"><h3>Over / under projection</h3><div id="vschart"></div></div>
   <div class="card"><div class="muted" style="margin-bottom:6px">Share this scoreboard</div>${shareBox(location.href,'Anyone with this link sees the same live matchup.')}<div class="row" style="margin-top:10px"><a class="btn ghost" style="flex:1;display:grid;place-items:center;text-decoration:none" href="${location.pathname}#">Build another</a><a class="btn" style="flex:1;display:grid;place-items:center;text-decoration:none" href="#bets">My bets →</a></div></div>`;
   wireShare();
-  $('#rfBtn').onclick=async()=>{ const b=$('#rfBtn'); if(b.classList.contains('spin')) return; b.classList.add('spin'); try{ await refreshLive(); } finally { setTimeout(()=>b.classList.remove('spin'),300); } };
+  $('#rfBtn').onclick=async()=>{ const b=$('#rfBtn'); if(b.classList.contains('spin')) return; b.classList.add('spin'); try{ await refreshLive(); if(M.id) logHit(M.id,'refresh'); } finally { setTimeout(()=>b.classList.remove('spin'),300); } };
   setInterval(()=>{ if(!lastRefresh) return; const s=Math.round((Date.now()-lastRefresh)/1000); const el=$('#rfAgo'); if(el) el.textContent = s<10?'just now':s<60?s+'s ago':Math.floor(s/60)+'m ago'; }, 5000);
   paintLive();
   refreshLive();
@@ -756,8 +996,9 @@ function renderLive(){
 async function refreshLive(){
   try{
     await loadGames();
-    const ids=[...new Set([...M.A,...M.B,...Object.values(M.alt||{})])];
+    const ids=[...new Set([...(M.R||[M.A,M.B]).flat(),...Object.values(M.alt||{})])];
     await loadLive(ids);
+    await loadPbp([...new Set((M.R||[M.A,M.B]).flat().map(id=>PL[id]&&PL[id].gid).filter(Boolean))]);
     lastRefresh=Date.now();
     paintLive();
   }catch(e){ console.warn(e); }
@@ -790,7 +1031,9 @@ function paintLive(){
     const gs=GAMES.filter(g=>g.slot===s.k && [...f('A'),...f('B')].some(id=>PL[id].gid===g.id));
     const st = gs.some(g=>g.state==='in') ? '<span><i class="live-dot"></i>Live</span>' : gs.every(g=>g.state==='post') ? '<span>Final</span>' : `<span>${kickLocal(gs[0].date)}</span>`;
     const v=k=> gs.some(g=>g.state!=='pre') ? f(k).reduce((x,id)=>x+(PL[id].pts||0),0) : f(k).reduce((x,id)=>x+liveProj(PL[id]),0);
-    return `<div class="slotc"><div class="t"><span>${s.n}</span>${st}</div><div class="v"><span class="a">${fmt(v('A'))}</span><span class="b">${fmt(v('B'))}</span></div></div>`; }).join('');
+    return `<div class="slotc"><div class="t"><span>${s.n}</span>${st}</div><div class="v"><span class="a">${fmt(v('A'))}</span><span class="b">${fmt(v('B'))}</span></div><div>${watchLine([R.A,R.B], s.k)}</div></div>`; }).join('');
+  $('#feed').innerHTML = feedHtml([R.A,R.B], [M.nA, M.nB]);
+  $('#views').textContent = M.views ? `👀 ${M.views} view${M.views===1?'':'s'}${M.viewers>1?` · ${M.viewers} people`:''}` : '';
   $('#rosters').innerHTML = rosterCols(R.A, R.B, {names:[M.nA, M.nB], mode:'live', swaps:R.swaps});
   wirePlayerTaps();
   // win-probability history (kept on this device)
@@ -840,6 +1083,41 @@ function wirePlayerTaps(){
 }
 
 /* ============================== my bets ============================== */
+function multiRow(m){
+  const Mx=toM(m), names=seatNames(Mx), seat=Object.keys(Mx.seats).map(Number).find(i=>Mx.seats[i]&&Mx.seats[i].key===ME.key);
+  const r={multi:true, m, Mx, k:Mx.k, names, seat, stake:m.wager||0, note:m.note, debts:[]};
+  if(m.status==='open'){ r.state='wait'; return r; }
+  let scores=null, winners=null;
+  if(m.result && m.result.scores){ scores=m.result.scores; winners=m.result.winners; r.state='final'; }
+  else if(m.date===DATE && Mx.R.flat().every(id=>PL[id])){
+    const E=effectiveR(Mx); scores=E.R.map(ids=>ids.reduce((s,id)=>s+(PL[id].pts||0),0));
+    const started=E.R.flat().some(id=>G[PL[id].gid].state!=='pre'), done=E.R.flat().every(id=>G[PL[id].gid].state==='post');
+    const wp=winProbsK(E.R, Mx.q); if(seat!=null) r.p=wp[seat];
+    r.state = done ? 'final' : started ? 'live' : 'pre';
+    if(done){ const top=Math.max(...scores); winners=scores.map((v,i)=>v===top?i:-1).filter(i=>i>=0); }
+  } else r.state='pre';
+  r.scores=scores;
+  if(r.state==='final' && winners && seat!=null){
+    r.rank=1+scores.filter(v=>v>scores[seat]).length; r.won=winners.length===1 && seat===winners[0];
+    if(r.stake && winners.length===1){ const w=winners[0];
+      if(seat===w) Mx.R.forEach((_,i)=>{ if(i!==w && Mx.seats[i]) r.debts.push({key:Mx.seats[i].key, name:Mx.seats[i].name, amt:r.stake, paid:!!Mx.paid[Mx.seats[i].key], loser:Mx.seats[i].key}); });
+      else if(Mx.seats[w]) r.debts.push({key:Mx.seats[w].key, name:Mx.seats[w].name, amt:-r.stake, paid:!!Mx.paid[ME.key], loser:ME.key}); }
+  }
+  return r;
+}
+function multiCard(r){
+  const url=location.pathname+'#id='+r.m.id, stake = r.stake ? `${money(r.stake)} each · pot ${money(r.stake*r.k)}` : (r.note||'Bragging rights');
+  let tag='', line='', bar='', act='';
+  const others=r.names.filter((_,i)=>i!==r.seat).join(', ');
+  if(r.state==='wait'){ tag='<span class="tag wait">Waiting</span>'; line=`${Object.keys(r.Mx.seats).length} of ${r.k-1} spots taken`; }
+  else if(r.state==='pre'){ tag='<span class="tag pre">Upcoming</span>'; line = r.p!=null?`Your chance to win: <b>${Math.round(r.p*100)}%</b> (even would be ${Math.round(100/r.k)}%)`:'Kicks off soon'; }
+  else if(r.state==='live'){ tag='<span class="tag live">Live</span>'; line=`${(r.scores||[]).map((v,i)=>`<span style="color:${RC[i]}">${i===r.seat?'<b>':''}${fmt(v)}${i===r.seat?'</b>':''}</span>`).join(' · ')} · chance to win <b>${Math.round((r.p||0)*100)}%</b>`; }
+  else { tag='<span class="tag final">Final</span>'; line = r.won ? `🏆 You won` : r.rank ? `You finished #${r.rank}` : 'Final';
+    r.debts.forEach(d=>{ line += d.paid ? ` · ${esc(d.name)} <b>paid ✓</b>` : d.amt>0 ? ` · <b class="pos">${esc(d.name)} owes you ${money(d.amt)}</b>` : ` · <b class="neg">You owe ${esc(d.name)} ${money(-d.amt)}</b>`;
+      act += `<button class="btn ghost sm" data-settle="${r.m.id}" data-loser="${d.loser}" data-undo="${d.paid?1:0}">${d.paid?'Undo':'Mark paid'}${r.debts.length>1?' · '+esc(d.name):''}</button>`; }); }
+  if(r.p!=null && r.state!=='final') bar=`<div class="mini"><i style="width:${(r.p*100).toFixed(1)}%;background:${RC[r.seat]||'var(--A)'}"></i></div>`;
+  return `<div class="bet"><div class="top"><b>${tag}${r.k}-way vs ${esc(others||'(open)')}</b><span class="amt">${esc(stake)}</span></div><div class="line">${line}</div>${bar}<div class="row" style="margin-top:8px"><a class="btn ghost sm" style="display:grid;place-items:center;text-decoration:none" href="${url}">Open</a>${act}</div></div>`;
+}
 async function renderBets(){
   $('#title').textContent='My bets';
   $('#subtitle').textContent='Every matchup you built or joined, your live chances, and who owes who.';
@@ -849,9 +1127,10 @@ async function renderBets(){
   let list=[];
   try{ const r=await api({action:'ssMine', key:ME.key}); if(!r.ok) throw new Error(r.error); list=r.list.filter(m=>m.status!=='cancelled'); }
   catch(e){ app.innerHTML=`<div class="card">Couldn't load your bets. <button class="btn sm" onclick="renderBets()">Try again</button></div>`; return; }
-  const ids=[...new Set(list.filter(m=>m.date===DATE).flatMap(m=>[...(m.data.A||[]),...(m.data.B||[]),...Object.values(m.data.alt||{})]))];
+  const ids=[...new Set(list.filter(m=>m.date===DATE).flatMap(m=>[...(m.data.R?m.data.R.flat():[...(m.data.A||[]),...(m.data.B||[])]),...Object.values(m.data.alt||{})]))];
   try{ await loadLive(ids); }catch(e){}
   const rows=list.map(m=>{
+    if((m.k||2)>2) return multiRow(m);
     const Mx=toM(m), side = m.sideA===ME.key?'A' : m.sideB===ME.key?'B' : null, other = side==='A'?'B':'A';
     const oppName = m.byKey===ME.key ? (m.oppName||'') : m.byName, oppKey = m.byKey===ME.key ? m.oppKey : m.byKey;
     const r={m, Mx, side, oppName, oppKey, stake:m.wager||0, note:m.note};
@@ -870,7 +1149,9 @@ async function renderBets(){
   });
   // ledger: settled bets drop out; ties push
   let owed=0, owe=0, ev=0; const people={};
-  rows.forEach(r=>{ if(!r.stake || !r.oppName) return; const key=r.oppKey||r.oppName; people[key]=people[key]||{name:r.oppName, net:0, open:0};
+  rows.forEach(r=>{ if(r.multi){ (r.debts||[]).forEach(d=>{ const key=d.key; people[key]=people[key]||{name:d.name, net:0, open:0}; if(!d.paid){ people[key].net+=d.amt; if(d.amt>0) owed+=d.amt; else owe-=d.amt; } });
+      if((r.state==='live'||r.state==='pre') && r.p!=null && r.stake){ ev+=r.stake*(r.k*r.p-1); } return; }
+    if(!r.stake || !r.oppName) return; const key=r.oppKey||r.oppName; people[key]=people[key]||{name:r.oppName, net:0, open:0};
     if(r.state==='final' && r.win!==0.5 && !r.m.settledAt){ const v = r.win ? r.stake : -r.stake; people[key].net+=v; if(v>0) owed+=v; else owe-=v; }
     if((r.state==='live'||r.state==='pre') && r.p!=null){ const e=r.stake*(2*r.p-1); ev+=e; people[key].open+=e; } });
   const sign=v=> v>0.004?'pos':v<-0.004?'neg':'';
@@ -881,6 +1162,7 @@ async function renderBets(){
   const order={live:0,pre:1,wait:2,final:3};
   rows.sort((a,b)=>order[a.state]-order[b.state]);
   rows.forEach(r=>{
+    if(r.multi){ h+=multiCard(r); return; }
     const url=location.pathname+'#id='+r.m.id, stake=[r.stake?money(r.stake):'', r.note].filter(Boolean).join(' · ') || 'Bragging rights';
     let tag='', line='', bar='', act='';
     if(r.state==='wait'){ tag='<span class="tag wait">Waiting</span>'; line = r.m.byKey===ME.key ? `Waiting for ${esc(r.m.oppName||'someone')} to pick a roster` : `${esc(r.m.byName)} sent you this — pick a roster`; }
@@ -896,7 +1178,7 @@ async function renderBets(){
   });
   h+=`<div class="muted" style="margin:6px 2px 0">Chances use the same live model as the scoreboard. "Expected" is each bet times your edge — e.g. a $10 bet at 70% is worth about +$4 right now.</div>`;
   app.innerHTML=h;
-  document.querySelectorAll('[data-settle]').forEach(b=>b.onclick=async()=>{ b.disabled=true; const r=await api({action:'ssSettle', id:b.dataset.settle, key:ME.key, undo:b.dataset.undo==='1'}); if(r.ok){ toast(b.dataset.undo==='1'?'Marked unpaid':'Marked paid'); renderBets(); } else { toast(r.error); b.disabled=false; } });
+  document.querySelectorAll('[data-settle]').forEach(b=>b.onclick=async()=>{ b.disabled=true; const r=await api({action:'ssSettle', id:b.dataset.settle, key:ME.key, undo:b.dataset.undo==='1', loser:b.dataset.loser||undefined}); if(r.ok){ toast(b.dataset.undo==='1'?'Marked unpaid':'Marked paid'); renderBets(); } else { toast(r.error); b.disabled=false; } });
   clearTimeout(renderBets._t); if(rows.some(r=>r.state==='live')) renderBets._t=setTimeout(()=>{ if(location.hash==='#bets') loadGames().then(renderBets); }, 60000);
 }
 
@@ -911,7 +1193,7 @@ async function boot(){
     else if(ih){ await openSaved(ih[1]); }
     else if(mh){
       M = b64d(mh[1]);
-      await loadLive([...new Set([...M.A,...M.B,...Object.values(M.alt||{})])]);
+      await loadLive([...new Set([...(M.R||[M.A,M.B]).flat(),...Object.values(M.alt||{})])]);
       if(M.nA && M.nB) renderLive(); else renderChoose();
     } else {
       await loadPlayers();
