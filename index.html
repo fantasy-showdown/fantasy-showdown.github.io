@@ -146,6 +146,7 @@
   .modes{display:flex;flex-wrap:wrap;gap:6px}
   .mode{min-height:0;height:auto;line-height:1.25;margin:0;border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink);white-space:nowrap}
   .mode.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .mode.dis{opacity:.38;cursor:not-allowed;text-decoration:line-through}
   .modedesc{margin-top:10px;font-size:13px;color:var(--mute);line-height:1.45} .modedesc b{color:var(--ink);font-weight:600}
   .tweak{margin-top:8px;font-size:13px} .tweak summary{cursor:pointer;color:var(--mute);font-weight:600}
   .posgrid{display:flex;flex-wrap:wrap;gap:6px}
@@ -332,15 +333,23 @@ const POSLBL = {QB:'QB',RB:'RB',WR:'WR',TE:'TE',FLEX:'Flex',K:'K',DST:'D/ST'};
 const FLEXOK = new Set(['RB','WR','TE']);
 const PRESETS = {
   classic:  {n:'Classic',      e:'🏈', d:'A standard fantasy lineup',                 cfg:{QB:1,RB:2,WR:3,TE:1,K:1,DST:1}},
-  stars:    {n:'Stars Only',   e:'⭐', d:'Just the big names, no kickers or D',       cfg:{QB:2,RB:2,WR:3,TE:1}},
-  track:    {n:'Track Meet',   e:'🏃', d:'Running backs only — every carry counts',   cfg:{RB:4}},
-  shootout: {n:'WR Shootout',  e:'🎯', d:'Deep balls and catches',                    cfg:{WR:4,TE:1}},
-  qbduel:   {n:'QB Duel',      e:'🔫', d:'Gunslingers — every throw matters',         cfg:{QB:3}},
+  stars:    {n:'Stars Only',   e:'⭐', d:'Just the big names, no kickers or D',       cfg:{QB:3,RB:4,WR:4,TE:1}},
+  track:    {n:'Track Meet',   e:'🏃', d:'Running backs only — every carry counts',   cfg:{RB:1}},
+  shootout: {n:'WR Shootout',  e:'🎯', d:'Deep balls and catches',                    cfg:{WR:5,TE:1}},
+  qbduel:   {n:'QB Duel',      e:'🔫', d:'Gunslingers and their top targets — every throw matters', cfg:{QB:2,WR:1}},
   redzone:  {n:'Red Zone',     e:'🚨', d:'Goal-line guys — all about touchdowns',     cfg:{RB:2,WR:1,TE:2}},
-  trench:   {n:'Trench War',   e:'🛡️', d:'Kickers and defenses — sacks, picks, 50-yarders', cfg:{K:2,DST:2}},
-  sleepers: {n:'Sleepers',     e:'💤', d:'Underdogs only — nobody projected over 12', cfg:{FLEX:5}, cap:12},
-  custom:   {n:'Custom',       e:'🛠️', d:'Set every spot yourself',                   cfg:{QB:1,RB:2,WR:2,TE:1}},
+  trench:   {n:'Trench War',   e:'🛡️', d:'Kickers and defenses — sacks, picks, 50-yarders', cfg:{K:1,DST:1}},
+  sleepers: {n:'Sleepers',     e:'💤', d:'Underdogs only — nobody projected over 12', cfg:{FLEX:1}, cap:12},
+  custom:   {n:'Custom',       e:'🛠️', d:'Set every spot yourself',                   cfg:{QB:2,RB:3,WR:4,TE:1,K:1,DST:1}},
 };
+// Modes are a position mix; the roster grows to fill PER_SLOT players in every time slot.
+const PER_SLOT = 4;
+function modeCfg(key, total){
+  const w=PRESETS[key].cfg, ks=POSLIST.filter(k=>w[k]), W=ks.reduce((a,k)=>a+w[k],0), out={};
+  let used=0; const rem=ks.map(k=>{ const x=total*w[k]/W; out[k]=Math.floor(x); used+=out[k]; return [x-out[k],k]; });
+  rem.sort((a,b)=>b[0]-a[0]).forEach(([,k])=>{ if(used<total){ out[k]++; used++; } });
+  return out;
+}
 const rosterSize = cfg => POSLIST.reduce((a,k)=>a+(cfg[k]||0),0);
 const cfgText = cfg => POSLIST.filter(k=>cfg[k]).map(k=>`${cfg[k]} ${POSLBL[k]}`).join(' · ');
 
@@ -350,12 +359,12 @@ function freshState(preset){
   preset = preset || 'classic';
   const P = PRESETS[preset];
   const games={}; GAMES.forEach(g=>games[g.id]={on:true});
-  const st = { k:2, allGames:true, games, preset, cfg:Object.assign({}, P.cfg), cap:P.cap||0, slots:null, slotsManual:false, excl:[], lock:[], seed:0, qd:0.75, opp:null, wager:'', wnote:'' };
-  st.slots = autoSlots(st);
+  const st = { k:2, allGames:true, games, preset, cfg:{}, cap:P.cap||0, slots:null, slotsManual:false, excl:[], lock:[], seed:0, qd:0.75, opp:null, wager:'', wnote:'' };
+  fitSlots(st);
   return st;
 }
 function setPreset(st, key){
-  const P=PRESETS[key]; st.preset=key; st.cfg=Object.assign({}, P.cfg); st.cap=P.cap||0; if(!st.slotsManual) st.slots=autoSlots(st); st.seed=0;
+  const P=PRESETS[key]; st.preset=key; st.cap=P.cap||0; st.seed=0; if(key==='custom') st.cfg=Object.assign({}, P.cfg); fitSlots(st);
 }
 const liveSlots = st => SLOTS.filter(s=>GAMES.some(g=>g.slot===s.k && (st.allGames || st.games[g.id].on) && g.state==='pre'));
 function autoSlots(st){
@@ -367,14 +376,35 @@ function autoSlots(st){
   L.slice().sort((a,b)=>GAMES.filter(g=>g.slot===b.k).length-GAMES.filter(g=>g.slot===a.k).length).forEach(s=>{ if(extra>0){ out[s.k]++; extra--; } });
   return out;
 }
-// 3-4 way needs 3-4 of the same position per slot; if a small slot (e.g. one SNF game) can't supply that, shift spots to bigger slots
+// Non-custom modes: PER_SLOT players in every live slot (more if the user bumps a slot), roster sized to match.
 function fitSlots(st){
-  if(st.slotsManual) { return; }
-  st.slots=autoSlots(st);
-  for(let t=0;t<15;t++){ const r=choosePairs(st); if(!r.err || /add up/.test(r.err)) return;
-    const L=liveSlots(st).map(x=>({k:x.k, g:GAMES.filter(g=>g.slot===x.k).length})); if(L.length<2) return;
-    const from=L.filter(x=>st.slots[x.k]>0).sort((a,b)=>st.slots[b.k]/b.g-st.slots[a.k]/a.g)[0], to=L.slice().sort((a,b)=>b.g-a.g)[0];
-    if(!from || from.k===to.k) return; st.slots[from.k]--; st.slots[to.k]++; }
+  const L=liveSlots(st);
+  if(st.preset!=='custom'){
+    const manual=st.slotsManual && st.slots;
+    if(!manual){ st.slots={early:0,late:0,night:0}; L.forEach(s=>st.slots[s.k]=PER_SLOT); }
+    SLOTS.forEach(s=>{ if(!L.some(x=>x.k===s.k)) st.slots[s.k]=0; });
+    st.cfg=modeCfg(st.preset, slotTotal(st));
+    // a slot with only one game (e.g. SNF) can't always supply 4 a side; move the shortfall to the busiest slot
+    if(!manual && L.length>1){
+      const ng=k=>GAMES.filter(g=>g.slot===k && gameOn(st,g.id) && g.state==='pre').length;
+      const byGames=L.map(x=>x.k).sort((a,b)=>ng(a)-ng(b)), big=byGames[byGames.length-1];
+      for(let t=0;t<12 && choosePairs(st).err;t++){
+        const from=byGames.find(k=>k!==big && ng(k)===1 && st.slots[k]>1); if(!from) break;
+        st.slots[from]--; st.slots[big]++;
+      }
+    }
+    return;
+  }
+  if(!st.slotsManual) st.slots=autoSlots(st);
+}
+// which modes can fill PER_SLOT per time slot with the current games and player count
+let _modeOkKey='', _modeOk={};
+function modeOk(st){
+  const key=JSON.stringify([st.allGames, st.allGames?0:Object.keys(st.games).filter(g=>st.games[g].on), st.k, st.excl, st.lock, st.slotsManual?st.slots:0, Object.keys(PL).length]);
+  if(key===_modeOkKey) return _modeOk;
+  _modeOk={}; Object.keys(PRESETS).forEach(k=>{ if(k==='custom'){ _modeOk[k]=true; return; }
+    const t=Object.assign({}, st, {preset:k, cap:PRESETS[k].cap||0, slots:st.slotsManual?Object.assign({},st.slots):null}); fitSlots(t); _modeOk[k]=!choosePairs(t).err; });
+  _modeOkKey=key; return _modeOk;
 }
 const slotTotal = st => SLOTS.reduce((a,s)=>a+(st.slots[s.k]||0),0);
 
@@ -649,7 +679,7 @@ function slotChartK(R, o){
 function stepper(attr, val, label){ return `<span class="stepper"><button data-${attr}="-1" aria-label="fewer ${label}">−</button><span>${val}</span><button data-${attr}="1" aria-label="more ${label}">+</button></span>`; }
 function renderBuilder(){
   if(!S) S = freshState('classic');
-  if(!S.slotsManual) fitSlots(S);
+  fitSlots(S);
   const app=$('#app'); let h=mineCard();
   // 1 · games
   const onCount=GAMES.filter(g=>gameOn(S,g.id)).length;
@@ -669,7 +699,9 @@ function renderBuilder(){
   // 2 · game mode
   const PM=PRESETS[S.preset]||PRESETS.custom;
   h += `<div class="card"><div class="step"><b>2</b><h2 style="margin:0">Game mode</h2></div><div class="modes">` +
-    Object.entries(PRESETS).map(([k,p])=>`<button class="mode ${S.preset===k?'on':''}" data-preset="${k}">${p.e} ${p.n}</button>`).join('') + `</div>
+    (()=>{ const ok=modeOk(S); const bad=Object.keys(PRESETS).filter(k=>!ok[k]);
+      return Object.entries(PRESETS).map(([k,p])=>`<button class="mode ${S.preset===k?'on':''} ${ok[k]?'':'dis'}" ${ok[k]?`data-preset="${k}"`:'disabled'} title="${ok[k]?'':'Not enough players in these games'}">${p.e} ${p.n}</button>`).join('') +
+        (bad.length?`</div><div class="muted" style="font-size:12px;margin-top:6px">Grayed out: these games don't have enough of those players${S.k>2?' with '+S.k+' rosters':''}. Add games or drop a time slot.</div><div>`:''); })() + `</div>
     <div class="modedesc">${esc(PM.d)}<div><b>${cfgText(S.cfg)}</b>${S.cap?` · max ${S.cap} proj each`:''} · ${n} per roster</div></div>
     <details class="tweak" id="tweak" ${S.preset==='custom'||S._tw?'open':''}><summary>Customize lineup</summary>
     <div class="posgrid" style="margin-top:8px">` +
@@ -678,9 +710,9 @@ function renderBuilder(){
     <div class="row" style="margin-top:8px"><span class="muted">Max projection per player</span>${stepper('cap', S.cap?S.cap:'Off', 'cap')}</div></details></div>`;
   // 3 · time slots
   h += `<div class="card"><div class="step"><b>3</b><h2 style="margin:0">Players per time slot</h2></div>
-    <div class="muted" style="margin-bottom:6px">Set from your game mode so nobody's done by 4 PM. Adjust if you like.</div><div class="posgrid">` +
+    <div class="muted" style="margin-bottom:6px">${PER_SLOT} in every window so there's always someone to watch (fewer only in a one-game window like Sunday night when there aren't enough players). Add more if you like.</div><div class="posgrid">` +
     LS.map(s=>`<div class="posc"><b>${({early:'Early',late:'Late',night:'Night'})[s.k]||s.n}</b>${stepper('slot-'+s.k, S.slots[s.k]||0, s.n)}</div>`).join('') + `</div>
-    <div class="muted" style="margin-top:6px">${placed} players per roster${S.slotsManual?' · <a href="#" id="slotauto">match the roster</a>':''}</div>
+    <div class="muted" style="margin-top:6px">${placed} players per roster${S.slotsManual?` · <a href="#" id="slotauto">${S.preset==='custom'?'match the roster':'reset to '+PER_SLOT+' each'}</a>`:''}</div>
     ${placed!==n?`<div class="note" style="margin-top:10px"><b>${n} roster spots, ${placed} time-slot spots.</b> ${placed>n?`<button class="btn sm" id="fillflex" style="margin:6px 6px 0 0">Add ${placed-n} Flex spot${placed-n>1?'s':''}</button>`:''}<button class="btn ghost sm" id="slotauto2" style="margin-top:6px">Spread ${n} across the time slots</button></div>`:''}</div>`;
   // 4 · rosters
   h += `<div class="card"><div class="step"><b>4</b><h2 style="margin:0">Balanced rosters</h2></div>`;
@@ -740,7 +772,7 @@ function wireBuilder(){
   POSLIST.forEach(k=>document.querySelectorAll(`[data-pos-${k}]`).forEach(b=>b.onclick=()=>keep(()=>{
     S.cfg[k]=Math.max(0,Math.min(8,(S.cfg[k]||0)+ +b.getAttribute('data-pos-'+k))); if(S.preset!=='custom'){ const keepCap=S.cap; S.preset='custom'; S.cap=keepCap; } })));
   document.querySelectorAll('[data-cap]').forEach(b=>b.onclick=()=>keep(()=>{ const d=+b.dataset.cap; S.cap = !S.cap ? (d>0?12:0) : (S.cap+2*d<6 ? 0 : Math.min(30,S.cap+2*d)); }));
-  SLOTS.forEach(s=>document.querySelectorAll(`[data-slot-${s.k}]`).forEach(b=>b.onclick=()=>keep(()=>{ S.slots[s.k]=Math.max(0,(S.slots[s.k]||0)+ +b.getAttribute('data-slot-'+s.k)); S.slotsManual=true; })));
+  SLOTS.forEach(s=>document.querySelectorAll(`[data-slot-${s.k}]`).forEach(b=>b.onclick=()=>keep(()=>{ S.slots[s.k]=Math.max(S.preset==='custom'?0:1,Math.min(10,(S.slots[s.k]||0)+ +b.getAttribute('data-slot-'+s.k))); S.slotsManual=true; })));
   const sa=$('#slotauto'); if(sa) sa.onclick=e=>{ e.preventDefault(); keep(()=>{ S.slotsManual=false; }); };
   const sa2=$('#slotauto2'); if(sa2) sa2.onclick=()=>keep(()=>{ S.slotsManual=false; });
   const ff=$('#fillflex'); if(ff) ff.onclick=()=>keep(()=>{ S.cfg.FLEX=(S.cfg.FLEX||0)+(slotTotal(S)-rosterSize(S.cfg)); S.preset='custom'; });
