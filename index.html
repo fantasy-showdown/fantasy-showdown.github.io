@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sunday Showdown</title>
+<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin><link rel="preconnect" href="https://site.api.espn.com" crossorigin><link rel="preconnect" href="https://lm-api-reads.fantasy.espn.com" crossorigin>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏈</text></svg>">
 <style>
   :root{
@@ -248,8 +249,22 @@ let GAMES = [], G = {}, TEAM = {}, PL = {}, LOADED=false;
 function slotOf(dateStr){ const h = new Date(dateStr).getUTCHours(); return h>=23 || h<6 ? 'night' : h>=20 ? 'late' : 'early'; }
 function clockSecs(st){ const c=(st.displayClock||'').match(/(\d+):(\d+)/); if(c) return +c[1]*60 + +c[2]; const m=(st.type&&st.type.shortDetail||'').match(/(\d+):(\d+)/); return m ? +m[1]*60 + +m[2] : 0; }
 function fracLeft(g){ if(!g || g.state==='pre') return 1; if(g.state==='post') return 0; const per=g.period||1; if(per>4) return 0.02; const left=((4-per)*900 + Math.min(900,g.clock||0))/3600; return Math.max(0.01, Math.min(1, left)); }
+// Last-visit cache: pages paint instantly from this device's saved copy, then refresh from ESPN/Google.
+const C = {
+  get(k){ try{ const x=JSON.parse(localStorage.getItem('ss-c-'+k)||'null'); return x ? x.v : null; }catch(e){ return null; } },
+  set(k,v){ const val=JSON.stringify({t:Date.now(), v});
+    try{ localStorage.setItem('ss-c-'+k, val); }catch(e){ try{ Object.keys(localStorage).filter(x=>x.startsWith('ss-c-')).forEach(x=>localStorage.removeItem(x)); localStorage.setItem('ss-c-'+k, val); }catch(e2){} } }
+};
+const PRE = {};  // requests started early at boot, used once
+const take = (k, f) => { const p=PRE[k]; delete PRE[k]; return p || f(); };
+const savePL = () => C.set('pl'+DATE+'-'+WEEK, PL);
+function restoreCache(){ const sb=C.get('sb'+DATE); if(!sb) return false; gamesFrom(sb); const pl=C.get('pl'+DATE+'-'+WEEK); if(pl) Object.assign(PL, pl); return true; }
 async function loadGames(){
   const sb = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=${DATE}`).then(r=>r.json());
+  C.set('sb'+DATE, {events:(sb.events||[]).map(e=>({id:e.id, date:e.date, status:e.status, competitions:[{status:e.competitions[0].status, broadcasts:e.competitions[0].broadcasts, competitors:e.competitions[0].competitors.map(c=>({homeAway:c.homeAway, score:c.score, team:{id:c.team.id, abbreviation:c.team.abbreviation, shortDisplayName:c.team.shortDisplayName}}))}]}))});
+  gamesFrom(sb);
+}
+function gamesFrom(sb){
   GAMES = (sb.events||[]).map(e=>{
     const c=e.competitions[0], home=c.competitors.find(x=>x.homeAway==='home'), away=c.competitors.find(x=>x.homeAway==='away');
     const st=e.status||c.status||{};
@@ -281,11 +296,11 @@ function absorb(j){
 }
 async function loadPlayers(){
   const filter = {players:{filterProTeamIds:{value:Object.keys(TEAM).map(Number)}, filterSlotIds:{value:[0,2,4,6,16,17]}, sortPercOwned:{sortAsc:false,sortPriority:1}, limit:900}};
-  absorb(await kona(filter));
+  absorb(await kona(filter)); savePL();
 }
 async function loadLive(ids){
   if(!ids.length) return;
-  absorb(await kona({players:{filterIds:{value:ids.map(Number)}}}));
+  absorb(await kona({players:{filterIds:{value:ids.map(Number)}}})); savePL();
 }
 
 /* ============================== backend + sign-in ============================== */
@@ -800,7 +815,7 @@ function playerMenu(id){
   m.querySelector('#pm_l').onclick=()=>{ S.lock = locked ? S.lock.filter(x=>x!==id) : [...S.lock, id]; redo(); };
 }
 function wireBuilder(){
-  const y=()=>window.scrollY, keep=f=>{ const s=y(); f(); renderBuilder(); window.scrollTo(0,s); };
+  const y=()=>window.scrollY, keep=f=>{ const s=y(); S._touched=true; f(); renderBuilder(); window.scrollTo(0,s); };
   document.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>keep(()=>{ S.allGames = b.dataset.all==='1'; if(!S.allGames && GAMES.every(g=>S.games[g.id].on)) GAMES.forEach(g=>S.games[g.id].on = g.slot==='night'); }));
   document.querySelectorAll('[data-gon]').forEach(b=>b.onchange=()=>keep(()=>{ S.games[b.dataset.gon].on=b.checked; }));
   document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>keep(()=>setPreset(S, b.dataset.preset)));
@@ -923,14 +938,27 @@ document.addEventListener('click', async e=>{ const b=e.target.closest('[data-ca
 });
 const stakeText = Mx => [Mx.wager>0?money(Mx.wager):'', Mx.note||''].filter(Boolean).join(' · ');
 async function openSaved(id){
-  const r=await api({action:'ssGet', id}); if(!r.ok) throw new Error(r.error||'Matchup not found');
-  M=toM(r.m);
+  const cached=C.get('m-'+id), have=x=>x && toM(x).R.flat().every(pid=>PL[pid]);
+  if(cached && GAMES.length && have(cached)){
+    M=toM(cached); routeSaved();
+    take('m-'+id, ()=>api({action:'ssGet', id})).then(async r=>{ if(!r.ok) return; C.set('m-'+id, r.m);
+      const sig=x=>JSON.stringify([x.status, x.seats, x.sideA, x.sideB, x.calloff, x.result]);
+      if(sig(r.m)!==sig(cached)){ M=toM(r.m); await loadLive([...new Set([...M.R.flat(),...Object.values(M.alt||{})])]); routeSaved(); }
+      else { M.views=r.m.views; M.viewers=r.m.viewers; M.wp=r.m.wp||M.wp; }
+    }).catch(()=>{});
+    return;
+  }
+  const r=await take('m-'+id, ()=>api({action:'ssGet', id})); if(!r.ok) throw new Error(r.error||'Matchup not found');
+  C.set('m-'+id, r.m); M=toM(r.m);
   await loadLive([...new Set([...(M.R||[M.A,M.B]).flat(),...Object.values(M.alt||{})])]);
+  routeSaved();
+}
+function routeSaved(){
   if(M.status==='cancelled' || M.status==='declined'){
     const why = M.status==='declined' ? `${esc(M.oppName||'Your opponent')} declined this matchup.` : Object.keys(M.calloff||{}).length ? 'This matchup was called off by agreement. No money is owed.' : 'This matchup was cancelled.';
     $('#title').textContent = M.status==='declined' ? 'Declined' : 'Called off'; $('#subtitle').textContent='';
     $('#app').innerHTML='<div class="card">'+why+' <a href="'+location.pathname+'#">Build a new one</a></div>'; return; }
-  logHit(M.id,'open');
+  if(!routeSaved._hit){ routeSaved._hit=1; logHit(M.id,'open'); }
   if(M.k>2){ if(M.status==='open') renderChooseMulti(); else renderLiveMulti(); return; }
   if(M.status==='open') renderChooseSaved(); else renderLive();
 }
@@ -1337,17 +1365,18 @@ function multiCard(r){
   if(r.wp && r.state!=='final') bar=`<div class="mini">${r.wp.map((p,i)=>`<i style="width:${(p*100).toFixed(1)}%;background:${RC[i]};${i===r.seat?'':'opacity:.45'}"></i>`).join('')}</div><div class="minilbl">${r.wp.map((p,i)=>`<span style="color:${RC[i]}">${i===r.seat?'<b>':''}${esc(r.names[i])} ${Math.round(p*100)}%${i===r.seat?'</b>':''}</span>`).join('')}</div>`;
   return `<div class="bet"><div class="top"><b>${tag}${r.k}-way vs ${esc(others||'(open)')}</b><span class="amt">${esc(stake)}</span></div><div class="line">${line}</div>${bar}<div class="row" style="margin-top:8px"><a class="btn ghost sm" style="display:grid;place-items:center;text-decoration:none" href="${url}">Open</a>${act}</div></div>`;
 }
-async function renderBets(){
+async function renderBets(fromCache){
   $('#title').textContent='My bets';
   $('#subtitle').textContent='Every matchup you built or joined, your live chances, and who owes who.';
   const app=$('#app');
   if(!ME){ app.innerHTML=`<div class="card"><div class="muted" style="margin-bottom:10px">Sign in with your username or phone number to see your matchups and bets.</div><button class="btn" id="bsi">Sign in</button></div>`; $('#bsi').onclick=()=>signIn().then(u=>{ if(u) renderBets(); }); return; }
-  app.innerHTML='<div class="loading">Loading your matchups…</div>';
   let list=[];
-  try{ const r=await api({action:'ssMine', key:ME.key}); if(!r.ok) throw new Error(r.error); list=r.list.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key)); }
-  catch(e){ app.innerHTML=`<div class="card">Couldn't load your bets. <button class="btn sm" onclick="renderBets()">Try again</button></div>`; return; }
+  if(fromCache){ const c=C.get('mine-'+ME.key); if(!c) return false; list=c.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key)); }
+  else try{ if(!app.querySelector('.bet,.sum')) app.innerHTML='<div class="loading">Loading your matchups…</div>';
+    const r=await take('mine', ()=>api({action:'ssMine', key:ME.key})); if(!r.ok) throw new Error(r.error); C.set('mine-'+ME.key, r.list); list=r.list.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key)); }
+  catch(e){ if(app.querySelector('.bet,.sum')) return; app.innerHTML=`<div class="card">Couldn't load your bets. <button class="btn sm" onclick="renderBets()">Try again</button></div>`; return; }
   const ids=[...new Set(list.filter(m=>m.date===DATE).flatMap(m=>[...(m.data.R?m.data.R.flat():[...(m.data.A||[]),...(m.data.B||[])]),...Object.values(m.data.alt||{})]))];
-  try{ await loadLive(ids); }catch(e){}
+  if(!fromCache){ try{ await loadLive(ids); }catch(e){} }
   const rows=list.map(m=>{
     if((m.k||2)>2) return multiRow(m);
     const Mx=toM(m), side = m.sideA===ME.key?'A' : m.sideB===ME.key?'B' : null, other = side==='A'?'B':'A';
@@ -1412,19 +1441,26 @@ async function renderBets(){
 /* ============================== boot ============================== */
 async function boot(){
   try{
-    await loadGames();
-    if(!GAMES.length){ $('#app').innerHTML='<div class="card">No games found for this date.</div>'; return; }
+    const warm = restoreCache();
+    { const m0=location.hash.match(/id=([A-Za-z0-9]+)/); if(m0) PRE['m-'+m0[1]]=api({action:'ssGet', id:m0[1]}); if(location.hash==='#bets' && ME) PRE.mine=api({action:'ssMine', key:ME.key}); }
+    const fresh = loadGames();                       // always refresh ESPN in the background
+    if(!warm) await fresh; else fresh.catch(()=>{});
+    if(!GAMES.length){ await fresh; if(!GAMES.length){ $('#app').innerHTML='<div class="card">No games found for this date.</div>'; return; } }
     renderUserBar();
     const ih = location.hash.match(/id=([A-Za-z0-9]+)/), mh = location.hash.match(/m=([^&]+)/);
-    if(location.hash==='#bets'){ await renderBets(); }
+    if(location.hash==='#bets'){ if(warm && ME) await renderBets(true); await fresh.catch(()=>{}); await renderBets(); }
     else if(ih){ await openSaved(ih[1]); }
     else if(mh){
+      await fresh.catch(()=>{});
       M = b64d(mh[1]);
       await loadLive([...new Set([...(M.R||[M.A,M.B]).flat(),...Object.values(M.alt||{})])]);
       if(M.nA && M.nB) renderLive(); else renderChoose();
     } else {
-      await loadPlayers();
-      LOADED=true; renderBuilder();
+      const cachedPlayers = Object.values(PL).filter(p=>p.proj>0).length > 150;
+      if(warm && cachedPlayers){
+        LOADED=true; renderBuilder();
+        fresh.then(()=>loadPlayers()).then(()=>{ if(location.hash && location.hash!=='#') return; if(!S || !S._touched){ const y=scrollY; renderBuilder(); scrollTo(0,y); } }).catch(()=>{});
+      } else { await fresh; await loadPlayers(); LOADED=true; renderBuilder(); }
     }
   }catch(e){ console.error(e); $('#app').innerHTML=`<div class="card">Couldn't load this page right now. <button class="btn sm" onclick="location.reload()">Try again</button><div class="muted">${esc(e.message)}</div></div>`; }
 }
