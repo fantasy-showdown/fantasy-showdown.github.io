@@ -42,6 +42,7 @@
   
 
   /* games */
+  .calloff{display:flex;align-items:center;gap:10px;justify-content:space-between;background:#fbfaf7;border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin:8px 0;font-size:13px;color:var(--mute)} .calloff.on{background:#fff7ed;border-color:#fed7aa;color:#7c2d12}
   .sorttg{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin:6px 0 8px;font-size:12px;color:var(--mute)} .sorttg span{margin-right:4px}
   .sorttg button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer;color:var(--ink)} .sorttg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
   .slothd{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:12px 0 6px}
@@ -886,16 +887,38 @@ function toM(m){
   const d=m.data||{}, nameOf=k=> k===m.byKey ? m.byName : k===m.oppKey ? m.oppName : '';
   return Object.assign({}, d, { id:m.id, by:m.byName, byKey:m.byKey, oppKey:m.oppKey, oppName:m.oppName, wager:m.wager, note:m.note, status:m.status, result:m.result,
     settledAt:m.settledAt, settledBy:m.settledBy, kA:m.sideA, kB:m.sideB, nA:nameOf(m.sideA), nB:nameOf(m.sideB), date:m.date,
-    k:(d.k||2), R:(d.R||[d.A,d.B]), seats:m.seats||{}, paid:m.paid||{}, views:m.views, viewers:m.viewers, wp:m.wp||[] });
+    k:(d.k||2), R:(d.R||[d.A,d.B]), seats:m.seats||{}, paid:m.paid||{}, views:m.views, viewers:m.viewers, wp:m.wp||[], calloff:m.calloff||{} });
 }
 const seatNames = Mx => Mx.R.map((_,i)=> (Mx.seats[i]&&Mx.seats[i].name) || 'Roster '+(i+1));
 const money = n => '$'+(Math.round(n*100)/100).toLocaleString(undefined,{minimumFractionDigits: n%1?2:0, maximumFractionDigits:2});
+// Everyone in a set matchup, as [{key,name}]
+const playersOf = Mx => Mx.k>2 ? Object.values(Mx.seats).filter((x,i,a)=>x && a.findIndex(y=>y&&y.key===x.key)===i)
+  : [{key:Mx.kA, name:Mx.nA}, {key:Mx.kB, name:Mx.nB}].filter(x=>x.key);
+const kicked = Mx => Mx.R.flat().some(id=>PL[id] && G[PL[id].gid] && G[PL[id].gid].state!=='pre');
+// "Call it off" strip: before kickoff any player can ask; once everyone agrees the matchup is cancelled, nothing owed.
+function callOffHtml(Mx){
+  if(!ME || Mx.status!=='set' || kicked(Mx)) return '';
+  const P=playersOf(Mx); if(!P.some(p=>p.key===ME.key)) return '';
+  const asked=Object.keys(Mx.calloff||{}), mine=asked.includes(ME.key), others=P.filter(p=>p.key!==ME.key && asked.includes(p.key));
+  if(!asked.length) return `<div class="calloff"><span>Change of plans? Either of you can call it off until kickoff.</span><button class="btn ghost sm" data-calloff="${Mx.id}">Call it off</button></div>`;
+  if(mine) return `<div class="calloff on"><span>You asked to call this off — waiting on ${esc(P.filter(p=>!asked.includes(p.key)).map(p=>p.name).join(', ')||'the others')}.</span><button class="btn ghost sm" data-calloff="${Mx.id}" data-undo="1">Undo</button></div>`;
+  return `<div class="calloff on"><span><b>${esc(others.map(p=>p.name).join(', '))}</b> wants to call this off. No money changes hands if you agree.</span><button class="btn sm" data-calloff="${Mx.id}">Agree</button></div>`;
+}
+document.addEventListener('click', async e=>{ const b=e.target.closest('[data-calloff]'); if(!b) return;
+  b.disabled=true; const r=await api({action:'ssCallOff', id:b.dataset.calloff, key:ME.key, undo:b.dataset.undo==='1'});
+  if(!r.ok){ toast(r.error||'Could not save'); b.disabled=false; return; }
+  toast(r.m.status==='cancelled' ? 'Called off — no bet' : b.dataset.undo ? 'Request withdrawn' : 'Asked to call it off');
+  setTimeout(()=>location.reload(), 700);
+});
 const stakeText = Mx => [Mx.wager>0?money(Mx.wager):'', Mx.note||''].filter(Boolean).join(' · ');
 async function openSaved(id){
   const r=await api({action:'ssGet', id}); if(!r.ok) throw new Error(r.error||'Matchup not found');
   M=toM(r.m);
   await loadLive([...new Set([...(M.R||[M.A,M.B]).flat(),...Object.values(M.alt||{})])]);
-  if(M.status==='cancelled'){ $('#app').innerHTML='<div class="card">This matchup was cancelled. <a href="'+location.pathname+'#">Build a new one</a></div>'; return; }
+  if(M.status==='cancelled' || M.status==='declined'){
+    const why = M.status==='declined' ? `${esc(M.oppName||'Your opponent')} declined this matchup.` : Object.keys(M.calloff||{}).length ? 'This matchup was called off by agreement. No money is owed.' : 'This matchup was cancelled.';
+    $('#title').textContent = M.status==='declined' ? 'Declined' : 'Called off'; $('#subtitle').textContent='';
+    $('#app').innerHTML='<div class="card">'+why+' <a href="'+location.pathname+'#">Build a new one</a></div>'; return; }
   logHit(M.id,'open');
   if(M.k>2){ if(M.status==='open') renderChooseMulti(); else renderLiveMulti(); return; }
   if(M.status==='open') renderChooseSaved(); else renderLive();
@@ -927,6 +950,7 @@ function renderLiveMulti(){
   $('#title').textContent = names.join(' vs ');
   $('#subtitle').textContent = (M.mn?M.mn+' · ':'') + `${M.k}-way showdown · official ESPN Fantasy points`;
   app.innerHTML = `<div class="lb" id="lb"></div>
+    <div id="calloff"></div>
     <div class="views" id="views"></div>
     ${stakeText(M)?`<div class="betstrip">💵 ${M.wager>0?`${money(M.wager)} each · winner takes ${money(M.wager*M.k)}`:''}${M.note?' · '+esc(M.note):''}</div>`:''}
     <div class="slots" id="slots"></div>
@@ -963,6 +987,7 @@ function paintLiveMulti(){
     const v=ids=> gs.some(g=>g.state!=='pre') ? f(ids).reduce((x,id)=>x+(PL[id].pts||0),0) : f(ids).reduce((x,id)=>x+liveProj(PL[id]),0);
     return `<div class="slotc"><div class="t"><span>${s.n}</span>${st}</div><div class="v" style="flex-wrap:wrap;gap:6px">${R.map((r,i)=>`<span style="color:${RC[i]}">${fmt(v(r))}</span>`).join('')}</div><div>${watchLine(R,s.k)}</div></div>`; }).join('');
   $('#feed').innerHTML = feedHtml(R, names);
+  if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M);
   recordWP(wp, started);
   $('#wpchart').innerHTML = wpChart(wp, started, names);
   $('#buildchart').innerHTML = buildChart(R, names);
@@ -978,7 +1003,7 @@ function renderChooseSaved(){
   $('#subtitle').textContent = mine ? `${M.oppName||'Your opponent'} picks a roster — you get the other one. This page switches to the live scoreboard once they do.`
      : `${M.by} built ${M.mn?'a '+M.mn+' matchup':'this matchup'}${M.oppName?' for '+M.oppName:''}. Both rosters have the same positions and are balanced on ESPN projections. Pick one — ${M.by} gets the other.`;
   app.innerHTML = (stake?`<div class="betstrip">💵 On the line: ${esc(stake)}</div>`:'') +
-    (!mine ? `<div class="row" style="margin-bottom:10px"><button class="btn ghost" id="flip" style="flex:1">🪙 Can't decide? Flip for it</button></div>` : '') +
+    (!mine ? `<div class="row" style="margin-bottom:10px"><button class="btn ghost" id="flip" style="flex:1">🪙 Can't decide? Flip for it</button>${ME&&M.oppKey===ME.key?'<button class="btn ghost" id="decline">Decline</button>':''}</div>` : '') +
     (mine ? `<div class="card">${shareBox(location.href, 'Send this link to '+(M.oppName||'your opponent')+' if you haven\'t yet.')}<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="recheck">↻ Check again</button><button class="btn ghost sm" id="cancelm">Cancel matchup</button></div></div>` : '') +
     slotChart(M.A, M.B, {names:['Roster 1','Roster 2']}) +
     rosterCols(M.A, M.B, {names:['Roster 1','Roster 2'], mode:'preview', pick:!mine, pickLabel:['Roster 1','Roster 2']});
@@ -986,6 +1011,8 @@ function renderChooseSaved(){
   const rc=$('#recheck'); if(rc) rc.onclick=()=>location.reload();
   const cm=$('#cancelm'); if(cm) cm.onclick=async()=>{ const r=await api({action:'ssCancel', id:M.id, key:ME.key}); if(r.ok){ toast('Cancelled'); location.hash='#bets'; } else toast(r.error); };
   if(mine) setTimeout(async()=>{ try{ const r=await api({action:'ssGet', id:M.id}); if(r.ok && r.m.status!=='open') location.reload(); }catch(e){} }, 30000);
+  const dc=$('#decline'); if(dc) dc.onclick=async()=>{ if(!dc.dataset.sure){ dc.dataset.sure=1; dc.textContent='Tap again to decline'; return; }
+    dc.disabled=true; const r=await api({action:'ssCancel', id:M.id, key:ME.key, decline:true}); if(r.ok){ toast('Declined'); location.hash='#bets'; } else { toast(r.error||'Could not decline'); dc.disabled=false; } };
   const fl=$('#flip'); if(fl) fl.onclick=()=>{ const side=Math.random()<0.5?'A':'B'; toast(`🪙 ${side==='A'?'Roster 1':'Roster 2'}!`); setTimeout(()=>{ const b=document.querySelector(`[data-take="${side}"]`); b&&b.click(); }, 700); };
   document.querySelectorAll('[data-take]').forEach(b=>b.onclick=async()=>{
     if(!ME){ const u=await signIn(`Sign in to take this roster${M.wager>0?' and lock in the '+money(M.wager)+' bet':''}.`); if(!u) return; }
@@ -1061,6 +1088,7 @@ function renderLive(){
     <div class="odds"><div><span>Spread now</span><b id="oSp">—</b></div><div><span>Proj. spread</span><b id="oPs">—</b></div><div><span>Still to play</span><b id="oLeft">—</b></div></div>
   </div>
   ${stakeText(M)?`<div class="betstrip">💵 On the line: ${esc(stakeText(M))}${M.result&&M.result.winner&&M.result.winner!=='tie'?' · '+esc(M.result.winner==='A'?M.nA:M.nB)+' won':''}${M.settledAt?' · Paid ✓':''}</div>`:''}
+  <div id="calloff"></div>
   <div class="views" id="views"></div>
   <div class="slots" id="slots"></div>
   <div class="chartcard"><h3>⚡ Big plays</h3><div id="feed"></div></div>
@@ -1116,6 +1144,7 @@ function paintLive(){
     const v=k=> gs.some(g=>g.state!=='pre') ? f(k).reduce((x,id)=>x+(PL[id].pts||0),0) : f(k).reduce((x,id)=>x+liveProj(PL[id]),0);
     return `<div class="slotc"><div class="t"><span>${s.n}</span>${st}</div><div class="v"><span class="a">${fmt(v('A'))}</span><span class="b">${fmt(v('B'))}</span></div><div>${watchLine([R.A,R.B], s.k)}</div></div>`; }).join('');
   $('#feed').innerHTML = feedHtml([R.A,R.B], [M.nA, M.nB]);
+  if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M);
   $('#views').textContent = M.views ? `👀 ${M.views} view${M.views===1?'':'s'}${M.viewers>1?` · ${M.viewers} people`:''}` : '';
   $('#rosters').innerHTML = rosterCols(R.A, R.B, {names:[M.nA, M.nB], mode:'live', swaps:R.swaps});
   wirePlayerTaps();
@@ -1272,12 +1301,16 @@ function multiRow(m){
   }
   return r;
 }
+// small button for My bets rows that are set but not started
+function callOffBtn(Mx){ if(!ME || Mx.status!=='set' || kicked(Mx)) return ''; const asked=Object.keys(Mx.calloff||{}); if(!playersOf(Mx).some(p=>p.key===ME.key)) return '';
+  if(asked.includes(ME.key)) return `<button class="btn ghost sm" data-calloff="${Mx.id}" data-undo="1">Call-off asked · undo</button>`;
+  return `<button class="btn ${asked.length?'':'ghost '}sm" data-calloff="${Mx.id}">${asked.length?'Agree to call off':'Call it off'}</button>`; }
 function multiCard(r){
   const url=location.pathname+'#id='+r.m.id, stake = r.stake ? `${money(r.stake)} each · pot ${money(r.stake*r.k)}` : (r.note||'Bragging rights');
   let tag='', line='', bar='', act='';
   const others=r.names.filter((_,i)=>i!==r.seat).join(', ');
-  if(r.state==='wait'){ tag='<span class="tag wait">Waiting</span>'; line=`${Object.keys(r.Mx.seats).length} of ${r.k-1} spots taken`; }
-  else if(r.state==='pre'){ tag='<span class="tag pre">Upcoming</span>'; line = r.p!=null?`Your chance to win: <b>${Math.round(r.p*100)}%</b> (even would be ${Math.round(100/r.k)}%)`:'Kicks off soon'; }
+  if(r.state==='wait'){ tag='<span class="tag wait">Waiting</span>'; line=`${Object.keys(r.Mx.seats).length} of ${r.k-1} spots taken`; if(r.m.byKey===ME.key) act=`<button class="btn ghost sm" data-cancel="${r.m.id}">Cancel</button>`; }
+  else if(r.state==='pre'){ tag='<span class="tag pre">Upcoming</span>'; line = r.p!=null?`Your chance to win: <b>${Math.round(r.p*100)}%</b> (even would be ${Math.round(100/r.k)}%)`:'Kicks off soon'; act = callOffBtn(r.Mx); }
   else if(r.state==='live'){ tag='<span class="tag live">Live</span>'; line=`${(r.scores||[]).map((v,i)=>`<span style="color:${RC[i]}">${i===r.seat?'<b>':''}${fmt(v)}${i===r.seat?'</b>':''}</span>`).join(' · ')} · chance to win <b>${Math.round((r.p||0)*100)}%</b>`; }
   else { tag='<span class="tag final">Final</span>'; line = r.won ? `🏆 You won` : r.rank ? `You finished #${r.rank}` : 'Final';
     r.debts.forEach(d=>{ line += d.paid ? ` · ${esc(d.name)} <b>paid ✓</b>` : d.amt>0 ? ` · <b class="pos">${esc(d.name)} owes you ${money(d.amt)}</b>` : ` · <b class="neg">You owe ${esc(d.name)} ${money(-d.amt)}</b>`;
@@ -1292,7 +1325,7 @@ async function renderBets(){
   if(!ME){ app.innerHTML=`<div class="card"><div class="muted" style="margin-bottom:10px">Sign in with your username or phone number to see your matchups and bets.</div><button class="btn" id="bsi">Sign in</button></div>`; $('#bsi').onclick=()=>signIn().then(u=>{ if(u) renderBets(); }); return; }
   app.innerHTML='<div class="loading">Loading your matchups…</div>';
   let list=[];
-  try{ const r=await api({action:'ssMine', key:ME.key}); if(!r.ok) throw new Error(r.error); list=r.list.filter(m=>m.status!=='cancelled'); }
+  try{ const r=await api({action:'ssMine', key:ME.key}); if(!r.ok) throw new Error(r.error); list=r.list.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key)); }
   catch(e){ app.innerHTML=`<div class="card">Couldn't load your bets. <button class="btn sm" onclick="renderBets()">Try again</button></div>`; return; }
   const ids=[...new Set(list.filter(m=>m.date===DATE).flatMap(m=>[...(m.data.R?m.data.R.flat():[...(m.data.A||[]),...(m.data.B||[])]),...Object.values(m.data.alt||{})]))];
   try{ await loadLive(ids); }catch(e){}
@@ -1302,6 +1335,7 @@ async function renderBets(){
     const oppName = m.byKey===ME.key ? (m.oppName||'') : m.byName, oppKey = m.byKey===ME.key ? m.oppKey : m.byKey;
     const r={m, Mx, side, oppName, oppKey, stake:m.wager||0, note:m.note};
     if(m.status==='open'){ r.state='wait'; return r; }
+    if(m.status==='declined'){ r.state='declined'; return r; }
     const have = m.date===DATE && [...Mx.A,...Mx.B].every(id=>PL[id]);
     if(m.result && m.result.winner){ r.state='final'; r.my=side==='A'?m.result.a:m.result.b; r.their=side==='A'?m.result.b:m.result.a; r.win = m.result.winner==='tie' ? 0.5 : (m.result.winner===side?1:0); }
     else if(have){
@@ -1326,14 +1360,16 @@ async function renderBets(){
   const P=Object.values(people);
   if(P.length) h+=`<div class="card"><h2>By person</h2><table class="people">${P.map(x=>`<tr><td><b>${esc(x.name)}</b>${Math.abs(x.open)>0.004?`<div class="muted" style="font-size:12px">Live bets expected ${x.open>=0?'+':'−'}${money(Math.abs(x.open))}</div>`:''}</td><td class="${sign(x.net)}">${Math.abs(x.net)<0.005?'Square':x.net>0?'Owes you '+money(x.net):'You owe '+money(-x.net)}</td></tr>`).join('')}</table></div>`;
   if(!rows.length) h+=`<div class="card"><div class="muted">No matchups yet.</div><a class="btn" style="display:grid;place-items:center;text-decoration:none;margin-top:10px" href="${location.pathname}#">Build your first matchup</a></div>`;
-  const order={live:0,pre:1,wait:2,final:3};
+  const order={live:0,pre:1,wait:2,declined:3,final:4};
   rows.sort((a,b)=>order[a.state]-order[b.state]);
   rows.forEach(r=>{
     if(r.multi){ h+=multiCard(r); return; }
     const url=location.pathname+'#id='+r.m.id, stake=[r.stake?money(r.stake):'', r.note].filter(Boolean).join(' · ') || 'Bragging rights';
     let tag='', line='', bar='', act='';
-    if(r.state==='wait'){ tag='<span class="tag wait">Waiting</span>'; line = r.m.byKey===ME.key ? `Waiting for ${esc(r.m.oppName||'someone')} to pick a roster` : `${esc(r.m.byName)} sent you this — pick a roster`; }
-    else if(r.state==='pre'){ tag='<span class="tag pre">Upcoming</span>'; line = r.p!=null ? `Your chance to win: <b>${Math.round(r.p*100)}%</b>` : 'Kicks off soon'; }
+    if(r.state==='wait'){ tag='<span class="tag wait">Waiting</span>'; line = r.m.byKey===ME.key ? `Waiting for ${esc(r.m.oppName||'someone')} to pick a roster` : `${esc(r.m.byName)} sent you this — pick a roster`;
+      act = r.m.byKey===ME.key ? `<button class="btn ghost sm" data-cancel="${r.m.id}">Cancel</button>` : r.m.oppKey===ME.key ? `<button class="btn ghost sm" data-decline="${r.m.id}">Decline</button>` : ''; }
+    else if(r.state==='declined'){ tag='<span class="tag final">Declined</span>'; line=`${esc(r.m.oppName||'They')} passed on this one`; act=`<button class="btn ghost sm" data-cancel="${r.m.id}" data-hide="1">Remove</button>`; }
+    else if(r.state==='pre'){ tag='<span class="tag pre">Upcoming</span>'; line = r.p!=null ? `Your chance to win: <b>${Math.round(r.p*100)}%</b>` : 'Kicks off soon'; act = callOffBtn(r.Mx); }
     else if(r.state==='live'){ tag='<span class="tag live">Live</span>'; line=`You <b>${fmt(r.my)}</b> – ${fmt(r.their)} ${esc(r.oppName)} · chance to win <b>${Math.round(r.p*100)}%</b>`; }
     else { tag='<span class="tag final">Final</span>'; const res = r.win===1?'You won':r.win===0?'You lost':'Tie';
       line = `${res} ${r.my!=null?fmt(r.my)+' – '+fmt(r.their):''}`;
@@ -1345,6 +1381,11 @@ async function renderBets(){
   });
   h+=`<div class="muted" style="margin:6px 2px 0">Chances use the same live model as the scoreboard. "Expected" is each bet times your edge — e.g. a $10 bet at 70% is worth about +$4 right now.</div>`;
   app.innerHTML=h;
+  document.querySelectorAll('[data-cancel],[data-decline]').forEach(b=>b.onclick=async()=>{
+    if(!b.dataset.sure && !b.dataset.hide){ b.dataset.sure=1; b.textContent='Tap again to '+(b.dataset.decline?'decline':'cancel'); return; }
+    b.disabled=true; const id=b.dataset.cancel||b.dataset.decline;
+    const r=await api({action:'ssCancel', id, key:ME.key, decline:!!b.dataset.decline, hide:!!b.dataset.hide});
+    if(r.ok){ toast(b.dataset.hide?'Removed':b.dataset.decline?'Declined':'Cancelled'); renderBets(); } else { toast(r.error||'Could not update'); b.disabled=false; } });
   document.querySelectorAll('[data-settle]').forEach(b=>b.onclick=async()=>{ b.disabled=true; const r=await api({action:'ssSettle', id:b.dataset.settle, key:ME.key, undo:b.dataset.undo==='1', loser:b.dataset.loser||undefined}); if(r.ok){ toast(b.dataset.undo==='1'?'Marked unpaid':'Marked paid'); renderBets(); } else { toast(r.error); b.disabled=false; } });
   clearTimeout(renderBets._t); if(rows.some(r=>r.state==='live')) renderBets._t=setTimeout(()=>{ if(location.hash==='#bets') loadGames().then(renderBets); }, 60000);
 }
