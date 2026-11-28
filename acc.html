@@ -51,8 +51,12 @@ const DATE='20261128', SEATS=60;
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const toast=m=>{ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('on'),2200); };
 async function api(b){ const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}); return r.json(); }
-let ME=null; try{ ME=JSON.parse(localStorage.getItem('ss-user')||'null'); }catch(e){}
-const setMe=u=>{ ME=u; try{ localStorage.setItem('ss-user', JSON.stringify(u)); }catch(e){} };
+// Several people can pick on one phone ("pass the phone"): everyone added here is remembered on this device.
+const LS=(k,d)=>{ try{ return JSON.parse(localStorage.getItem(k)||'null')??d; }catch(e){ return d; } }, SS=(k,v)=>{ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
+let PLAYERS=LS('acc-players', []); { const su=LS('ss-user', null); if(su && !PLAYERS.some(p=>p.key===su.key)) PLAYERS.unshift(su); }
+let ME=PLAYERS.find(p=>p.key===LS('acc-me',''))||PLAYERS[0]||null;
+const setMe=u=>{ ME=u; if(!PLAYERS.some(p=>p.key===u.key)) PLAYERS.push(u); SS('acc-players', PLAYERS); SS('acc-me', u.key); if(!LS('ss-user',null)) SS('ss-user', u); };
+let ADDING=false;
 
 let GAMES=[], POOL=null, ENTRIES={}, MINE={}, TB='', DIRTY=false, timer=null;
 const poolId=()=>(location.hash.match(/p=([A-Za-z0-9]+)/)||[])[1];
@@ -109,7 +113,9 @@ function render(){
         const t=p===g.home.id?g.home:g.away, w=winner(g); return `<td class="${w?(w===p?'ok':'bad'):''}">${esc(t.abbr)}</td>`; }).join('')}</tr>`).join('')+`</table></div></div>`;
   }
   // my picks
-  h+=`<div class="card"><b>${myE?'Your picks':'Make your picks'}</b> <span class="muted">· tap a team · each game locks at kickoff</span>${ME?'':signInHtml()}`;
+  h+=`<div class="card"><b>${ME?esc(ME.name)+'’s picks':'Make your picks'}</b> <span class="muted">· tap a team · each game locks at kickoff</span>`;
+  if(PLAYERS.length) h+=`<div class="row" style="margin:10px 0 4px"><span class="muted">Picking:</span>${PLAYERS.map(p=>`<button class="btn ${ME&&p.key===ME.key?'':'ghost'}" style="padding:7px 12px" data-who="${p.key}">${esc(p.name)}</button>`).join('')}<button class="btn ghost" style="padding:7px 12px" id="addp">+ Add player</button></div>`;
+  if(!ME || ADDING) h+=signInHtml(true);
   h+=GAMES.map(g=>{ const L=locked(g), w=winner(g), p=MINE[g.id];
     const tm=t=>{ const on=p===t.id, cls=on?(w?(w===t.id?' ok':' bad'):''):''; return `<button class="tm${on?' pick':''}${cls}" data-g="${g.id}" data-t="${t.id}" ${L?'disabled':''}>${t.logo?`<img src="${esc(t.logo)}" alt="">`:''}<div><div class="nm">${t.rank&&t.rank<26?`<span class="muted">${t.rank}</span> `:''}${esc(t.name)}</div><div class="rec">${esc(t.rec)}</div></div>${g.state!=='pre'?`<span class="sc">${esc(t.score)}</span>`:''}</button>`; };
     return `<div class="game"><div class="ghd"><span>${g.state==='pre'?`${esc(kick(g))}${g.tv?' · '+esc(g.tv):''}`:esc(g.detail)}</span><span>${L&&g.state==='pre'?'🔒 Locked':esc(g.line)}</span></div><div class="teams">${tm(g.away)}${tm(g.home)}</div></div>`; }).join('');
@@ -121,16 +127,24 @@ function render(){
   document.querySelectorAll('.tm[data-g]').forEach(b=>b.onclick=()=>{ MINE[b.dataset.g]=b.dataset.t; DIRTY=true; render(); });
   const tb=$('#tb'); if(tb) tb.oninput=()=>{ TB=tb.value.replace(/\D/g,'').slice(0,3); DIRTY=true; const s=$('#save'); if(s) s.textContent='Save my picks'; };
   const sv=$('#save'); if(sv) sv.onclick=savePicks;
+  document.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{ if(DIRTY){ toast('Save '+ME.name+'’s picks first'); return; } switchTo(b.dataset.who); ADDING=false; render(); scrollTo(0, document.querySelector('[data-who]').getBoundingClientRect().top+scrollY-80); });
+  const ad=$('#addp'); if(ad) ad.onclick=()=>{ if(DIRTY){ toast('Save '+ME.name+'’s picks first'); return; } ADDING=!ADDING; render(); };
   wireSignIn();
 }
 function gamesPreview(){ return `<div class="card"><b>Today's games</b>${GAMES.map(g=>`<div class="muted" style="margin-top:6px">${esc(g.away.name)} @ ${esc(g.home.name)} · ${esc(kick(g))}${g.tv?' · '+esc(g.tv):''}</div>`).join('')}</div>`; }
-function signInHtml(){ if(ME) return '';
+function signInHtml(force){ if(ME && !force) return '';
+  if(ME) return `<div class="card" style="background:#fbfaf7"><b>Add a player on this phone</b><div class="muted">Just a name is fine. Username is optional (use one if they already have a Showdown login).</div>
+    <div class="row" style="margin-top:8px"><input id="nm" placeholder="Name"><input id="un" placeholder="Username (optional)" autocapitalize="none"><button class="btn" id="go">Add</button></div></div>`;
   return `<div class="card" style="background:#fbfaf7"><b>Who are you?</b><div class="muted">Same login as Sunday Showdown. New? Pick a username.</div>
     <div class="row" style="margin-top:8px"><input id="nm" placeholder="Your name"><input id="un" placeholder="Username" autocapitalize="none"><button class="btn" id="go">Continue</button></div></div>`; }
 function wireSignIn(){ const go=$('#go'); if(!go) return; go.onclick=async()=>{
-  const name=$('#nm').value.trim(), handle=$('#un').value.trim(); if(!handle){ toast('Add a username'); return; }
+  const name=$('#nm').value.trim(); let handle=$('#un').value.trim();
+  if(!handle && ME && name) handle=name.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12)+Math.floor(100+Math.random()*900);
+  if(!handle){ toast('Add a username'); return; }
   go.disabled=true; let r=await api({action:'ssUser', handle}); if(!r.ok && r.notFound){ if(!name){ toast('New here? Add your name too'); go.disabled=false; return; } r=await api({action:'ssUser', handle, name, create:true}); }
-  if(!r.ok){ toast(r.error||'Could not sign in'); go.disabled=false; return; } setMe(r.user); toast('Hi '+r.user.name); if(poolId()) await loadPool().catch(()=>{}); render(); }; }
+  if(!r.ok){ toast(r.error||'Could not sign in'); go.disabled=false; return; } setMe(r.user); ADDING=false; switchTo(r.user.key); toast(r.user.name+' is picking'); if(poolId()) await loadPool().catch(()=>{}); render(); }; }
+function switchTo(key){ const p=PLAYERS.find(x=>x.key===key); if(!p) return; ME=p; SS('acc-me', key); DIRTY=false;
+  const e=ENTRIES[key]; MINE=e?{...e.picks}:{}; TB=e?e.tb:''; }
 
 async function makePool(){
   if(!ME){ toast('Sign in first'); return; }
@@ -158,7 +172,7 @@ async function savePicks(){
     const prev=(ENTRIES[ME.key]||{}).raw;
     if(key!==prev){ const r=await api({action:'ssSettle', id:poolId(), key:ME.key, loser:key}); if(!r.ok) throw new Error(r.error);
       if(prev) await api({action:'ssSettle', id:poolId(), key:ME.key, loser:prev, undo:true}); }
-    DIRTY=false; await loadPool(); render(); toast('Picks saved');
+    DIRTY=false; await loadPool(); render(); toast(ME.name+'’s picks saved'+(PLAYERS.length>1?' — tap the next name to pass the phone':''));
   }catch(e){ toast(e.message||'Could not save'); sv.disabled=false; sv.textContent='Save my picks'; }
 }
 async function refresh(){ try{ await loadGames(); if(poolId() && !DIRTY) await loadPool(); if(!DIRTY) render(); }catch(e){} clearTimeout(timer); timer=setTimeout(refresh, 60000); }
