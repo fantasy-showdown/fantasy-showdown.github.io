@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ACC Pick'em</title>
+<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://site.api.espn.com" crossorigin>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏈</text></svg>">
+<style>
+  :root{--ink:#15171b;--mute:#6b7280;--line:#e5e1d8;--bg:#f6f4f0;--card:#fff;--win:#15803d;--lose:#b91c1c;--acc:#013ca6}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:14px 14px 60px}
+  h1{font-size:24px;margin:6px 0 2px;letter-spacing:-.3px} .sub{color:var(--mute);font-size:13px;margin-bottom:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0}
+  .muted{color:var(--mute);font-size:13px} .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .btn{border:0;background:var(--ink);color:#fff;border-radius:10px;padding:10px 14px;font-weight:700;font-size:14px;cursor:pointer}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)} .btn:disabled{opacity:.5}
+  input{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px;width:100%}
+  .game{border:1px solid var(--line);border-radius:12px;margin:8px 0;overflow:hidden;background:#fff}
+  .ghd{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mute);padding:6px 10px;background:#fbfaf7;border-bottom:1px solid var(--line)}
+  .teams{display:grid;grid-template-columns:1fr 1fr}
+  .tm{display:flex;align-items:center;gap:8px;padding:10px;border:0;background:#fff;text-align:left;cursor:pointer;font:inherit;color:inherit;min-height:56px}
+  .tm+.tm{border-left:1px solid var(--line)} .tm img{width:30px;height:30px;object-fit:contain}
+  .tm .nm{font-weight:800;font-size:14px} .tm .rec{font-size:11px;color:var(--mute)} .tm .sc{margin-left:auto;font-weight:800;font-size:18px}
+  .tm.pick{background:#eef3ff;box-shadow:inset 0 0 0 2px var(--acc)} .tm.pick.ok{background:#ecfdf3;box-shadow:inset 0 0 0 2px var(--win)} .tm.pick.bad{background:#fef2f2;box-shadow:inset 0 0 0 2px var(--lose)}
+  .tm:disabled{cursor:default}
+  .lb{width:100%;border-collapse:collapse;font-size:14px} .lb td{padding:7px 4px;border-bottom:1px solid var(--line)} .lb td:last-child{text-align:right;font-weight:800}
+  .lb tr.me td{background:#eef3ff}
+  .grid{overflow-x:auto} .grid table{border-collapse:collapse;font-size:12px;white-space:nowrap} .grid th,.grid td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:center}
+  .grid th:first-child,.grid td:first-child{text-align:left;position:sticky;left:0;background:#fff;font-weight:700}
+  .ok{color:var(--win);font-weight:800} .bad{color:var(--lose);text-decoration:line-through} .hid{color:#b6b9bf}
+  .share{display:flex;gap:6px} .share input{font-size:13px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:999px;font-size:14px;opacity:0;transition:.2s;pointer-events:none}
+  .toast.on{opacity:1}
+  .savebar{position:sticky;bottom:10px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🏈 ACC Pick'em</h1>
+  <div class="sub" id="sub">Rivalry Saturday · pick the winner of every ACC game</div>
+  <div id="app"><div class="card muted">Loading games…</div></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+/* Runs on the Sunday Showdown backend with no backend changes:
+   a pool is a 60-seat "matchup" row (data.type = 'pickem'); joining takes a seat; each player's picks are saved
+   as a key in that row's "paid" map: "<userKey>|<gameId:teamId,...>|<tiebreak>". */
+const API='https://script.google.com/macros/s/AKfycbw291jSa__VD-orVzM4vcQQDzOPGuzUPRddy5-43gK5JPCsNSIb4aTOEb3eKtslRogk/exec';
+const DATE='20261128', SEATS=60;
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast=m=>{ const t=$('#toast'); t.textContent=m; t.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(()=>t.classList.remove('on'),2200); };
+async function api(b){ const r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}); return r.json(); }
+let ME=null; try{ ME=JSON.parse(localStorage.getItem('ss-user')||'null'); }catch(e){}
+const setMe=u=>{ ME=u; try{ localStorage.setItem('ss-user', JSON.stringify(u)); }catch(e){} };
+
+let GAMES=[], POOL=null, ENTRIES={}, MINE={}, TB='', DIRTY=false, timer=null;
+const poolId=()=>(location.hash.match(/p=([A-Za-z0-9]+)/)||[])[1];
+
+async function loadGames(){
+  const j=await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates=${DATE}&groups=1&limit=100`).then(r=>r.json());
+  GAMES=(j.events||[]).map(e=>{ const c=e.competitions[0], st=e.status||{}, t=st.type||{};
+    const side=x=>({id:String(x.team.id), abbr:x.team.abbreviation, name:x.team.shortDisplayName||x.team.displayName, logo:x.team.logo, score:x.score, rank:(x.curatedRank||{}).current, rec:((x.records||[])[0]||{}).summary||'', win:!!x.winner, acc:String(x.team.conferenceId)==='1'});
+    const home=c.competitors.find(x=>x.homeAway==='home'), away=c.competitors.find(x=>x.homeAway==='away');
+    return { id:String(e.id), date:e.date, tbd:c.timeValid===false, state:t.state||'pre', detail:t.shortDetail||'', away:side(away), home:side(home),
+      tv:((c.broadcasts||[])[0]||{}).names?.join('/')||'', line:((c.odds||[])[0]||{}).details||'' };
+  }).sort((a,b)=>new Date(a.date)-new Date(b.date)||a.id.localeCompare(b.id));
+}
+// a game locks at kickoff (or as soon as ESPN shows it under way)
+const locked=g=>g.state!=='pre' || (!g.tbd && Date.now()>=new Date(g.date).getTime());
+const winner=g=>g.state==='post' ? (g.home.win?g.home.id:g.away.win?g.away.id:null) : null;
+const kick=g=>g.tbd?'Time TBA':new Date(g.date).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+
+function parseEntries(m){
+  const out={}, names={};
+  Object.values(m.seats||{}).forEach(s=>{ if(s) names[s.key]=s.name; });
+  Object.entries(m.paid||{}).forEach(([k,v])=>{ const [uk,ps,tb]=k.split('|'); if(!names[uk]) return;
+    const at=Date.parse((v&&v.at)||0)||0; if(out[uk] && out[uk].at>at) return;
+    const picks={}; (ps||'').split(',').filter(Boolean).forEach(x=>{ const [g,t]=x.split(':'); picks[g]=t; });
+    out[uk]={key:uk, name:names[uk], picks, tb:tb||'', raw:k, at}; });
+  Object.keys(names).forEach(uk=>{ if(!out[uk]) out[uk]={key:uk, name:names[uk], picks:{}, tb:'', raw:null, at:0}; });
+  return out;
+}
+async function loadPool(){ const r=await api({action:'ssGet', id:poolId()}); if(!r.ok) throw new Error(r.error||'Pool not found');
+  POOL=r.m; ENTRIES=parseEntries(POOL);
+  if(ME && ENTRIES[ME.key] && !DIRTY){ MINE={...ENTRIES[ME.key].picks}; TB=ENTRIES[ME.key].tb; } }
+
+function score(e){ let w=0,l=0,open=0; GAMES.forEach(g=>{ const p=e.picks[g.id], win=winner(g); if(!p){ if(!win) open++; return; } if(win) (p===win?w++:l++); else open++; }); return {w,l,open}; }
+
+function render(){
+  const pid=poolId(), app=$('#app');
+  if(!pid){
+    app.innerHTML=`<div class="card"><b>Start today's pool</b><p class="muted">Creates a pick'em for the ${GAMES.length} games with an ACC team today and gives you a link to text your friends.</p>
+      ${signInHtml()}<button class="btn" id="mkpool">Start the pool</button></div>${gamesPreview()}`;
+    wireSignIn(); $('#mkpool').onclick=makePool; return;
+  }
+  const lastG=GAMES.filter(g=>!g.tbd).slice(-1)[0]||GAMES[GAMES.length-1];
+  const allLocked=GAMES.every(locked), myE=ME&&ENTRIES[ME.key];
+  let h=`<div class="card share"><input readonly id="shurl" value="${esc(location.href)}"><button class="btn ghost" id="copy">Copy link</button></div>`;
+  // leaderboard
+  const rows=Object.values(ENTRIES).map(e=>({e, s:score(e)})).sort((a,b)=>b.s.w-a.s.w || a.s.l-b.s.l || a.e.name.localeCompare(b.e.name));
+  if(rows.length){
+    const done=GAMES.filter(g=>g.state==='post').length;
+    h+=`<div class="card"><b>Standings</b> <span class="muted">· ${done} of ${GAMES.length} games final</span><table class="lb">`+
+      rows.map((r,i)=>`<tr class="${ME&&r.e.key===ME.key?'me':''}"><td>${i+1}. ${esc(r.e.name)}<div class="muted">${r.s.w}-${r.s.l}${r.s.open?` · ${r.s.open} to play`:''}${r.e.tb&&lastG&&locked(lastG)?` · tiebreak ${esc(r.e.tb)}`:''}</div></td><td>${r.s.w}</td></tr>`).join('')+`</table></div>`;
+    // everyone's picks: shown once a game has kicked off
+    h+=`<div class="card"><b>Everyone's picks</b> <span class="muted">· hidden until kickoff</span><div class="grid"><table><tr><th></th>${GAMES.map(g=>`<th>${esc(g.away.abbr)}<br>@${esc(g.home.abbr)}</th>`).join('')}</tr>`+
+      rows.map(r=>`<tr><td>${esc(r.e.name)}</td>${GAMES.map(g=>{ const p=r.e.picks[g.id]; if(!p) return '<td class="hid">–</td>'; if(!locked(g) && !(ME&&r.e.key===ME.key)) return '<td class="hid">🔒</td>';
+        const t=p===g.home.id?g.home:g.away, w=winner(g); return `<td class="${w?(w===p?'ok':'bad'):''}">${esc(t.abbr)}</td>`; }).join('')}</tr>`).join('')+`</table></div></div>`;
+  }
+  // my picks
+  h+=`<div class="card"><b>${myE?'Your picks':'Make your picks'}</b> <span class="muted">· tap a team · each game locks at kickoff</span>${ME?'':signInHtml()}`;
+  h+=GAMES.map(g=>{ const L=locked(g), w=winner(g), p=MINE[g.id];
+    const tm=t=>{ const on=p===t.id, cls=on?(w?(w===t.id?' ok':' bad'):''):''; return `<button class="tm${on?' pick':''}${cls}" data-g="${g.id}" data-t="${t.id}" ${L?'disabled':''}>${t.logo?`<img src="${esc(t.logo)}" alt="">`:''}<div><div class="nm">${t.rank&&t.rank<26?`<span class="muted">${t.rank}</span> `:''}${esc(t.name)}</div><div class="rec">${esc(t.rec)}</div></div>${g.state!=='pre'?`<span class="sc">${esc(t.score)}</span>`:''}</button>`; };
+    return `<div class="game"><div class="ghd"><span>${g.state==='pre'?`${esc(kick(g))}${g.tv?' · '+esc(g.tv):''}`:esc(g.detail)}</span><span>${L&&g.state==='pre'?'🔒 Locked':esc(g.line)}</span></div><div class="teams">${tm(g.away)}${tm(g.home)}</div></div>`; }).join('');
+  h+=`<div style="margin-top:10px"><div class="muted">Tiebreaker: total points in ${lastG?esc(lastG.away.abbr+' @ '+lastG.home.abbr):'the last game'}</div><input id="tb" inputmode="numeric" placeholder="e.g. 51" value="${esc(TB)}" ${lastG&&locked(lastG)?'disabled':''}></div>`;
+  if(!allLocked) h+=`<div class="savebar"><button class="btn" id="save" style="width:100%">${DIRTY?'Save my picks':myE&&myE.raw?'Saved ✓':'Save my picks'}</button></div>`;
+  h+=`</div>`;
+  app.innerHTML=h;
+  $('#copy').onclick=()=>{ navigator.clipboard?.writeText(location.href); toast('Link copied'); };
+  document.querySelectorAll('.tm[data-g]').forEach(b=>b.onclick=()=>{ MINE[b.dataset.g]=b.dataset.t; DIRTY=true; render(); });
+  const tb=$('#tb'); if(tb) tb.oninput=()=>{ TB=tb.value.replace(/\D/g,'').slice(0,3); DIRTY=true; const s=$('#save'); if(s) s.textContent='Save my picks'; };
+  const sv=$('#save'); if(sv) sv.onclick=savePicks;
+  wireSignIn();
+}
+function gamesPreview(){ return `<div class="card"><b>Today's games</b>${GAMES.map(g=>`<div class="muted" style="margin-top:6px">${esc(g.away.name)} @ ${esc(g.home.name)} · ${esc(kick(g))}${g.tv?' · '+esc(g.tv):''}</div>`).join('')}</div>`; }
+function signInHtml(){ if(ME) return '';
+  return `<div class="card" style="background:#fbfaf7"><b>Who are you?</b><div class="muted">Same login as Sunday Showdown. New? Pick a username.</div>
+    <div class="row" style="margin-top:8px"><input id="nm" placeholder="Your name"><input id="un" placeholder="Username" autocapitalize="none"><button class="btn" id="go">Continue</button></div></div>`; }
+function wireSignIn(){ const go=$('#go'); if(!go) return; go.onclick=async()=>{
+  const name=$('#nm').value.trim(), handle=$('#un').value.trim(); if(!handle){ toast('Add a username'); return; }
+  go.disabled=true; let r=await api({action:'ssUser', handle}); if(!r.ok && r.notFound){ if(!name){ toast('New here? Add your name too'); go.disabled=false; return; } r=await api({action:'ssUser', handle, name, create:true}); }
+  if(!r.ok){ toast(r.error||'Could not sign in'); go.disabled=false; return; } setMe(r.user); toast('Hi '+r.user.name); if(poolId()) await loadPool().catch(()=>{}); render(); }; }
+
+async function makePool(){
+  if(!ME){ toast('Sign in first'); return; }
+  const b=$('#mkpool'); b.disabled=true; b.textContent='Creating…';
+  // the pool is owned by a small helper account so every real player (you included) can join it
+  const o=await api({action:'ssUser', create:true, name:"ACC Pick'em pool", handle:'accpool'+Math.random().toString(36).slice(2,8)});
+  if(!o.ok){ toast(o.error||'Could not create'); b.disabled=false; return; }
+  const r=await api({action:'ssCreate', key:o.user.key, date:DATE, data:{type:'pickem', k:SEATS, event:'acc-'+DATE, games:GAMES.map(g=>g.id)}, wager:0, note:"ACC Pick'em"});
+  if(!r.ok){ toast(r.error||'Could not create'); b.disabled=false; return; }
+  location.hash='p='+r.id; await loadPool(); render(); toast('Pool ready — make your picks, then share the link');
+}
+async function savePicks(){
+  if(!ME){ toast('Sign in first'); return; }
+  const sv=$('#save'); sv.disabled=true; sv.textContent='Saving…';
+  try{
+    await loadPool();
+    if(!Object.values(POOL.seats||{}).some(s=>s&&s.key===ME.key)){   // join: take the first open seat
+      const taken=new Set(Object.keys(POOL.seats||{}).map(Number)); let ok=false;
+      for(let i=0;i<SEATS && !ok;i++){ if(taken.has(i)) continue; const r=await api({action:'ssPick', id:poolId(), key:ME.key, seat:i}); if(r.ok){ ok=true; POOL=r.m; } else if(!/taken/i.test(r.error||'')) throw new Error(r.error); }
+      if(!ok) throw new Error('The pool is full');
+    }
+    // never let a pick on a locked game change
+    const old=(ENTRIES[ME.key]||{}).picks||{}; GAMES.forEach(g=>{ if(locked(g)){ if(old[g.id]) MINE[g.id]=old[g.id]; else delete MINE[g.id]; } });
+    const key=`${ME.key}|${GAMES.filter(g=>MINE[g.id]).map(g=>g.id+':'+MINE[g.id]).join(',')}|${TB}`;
+    const prev=(ENTRIES[ME.key]||{}).raw;
+    if(key!==prev){ const r=await api({action:'ssSettle', id:poolId(), key:ME.key, loser:key}); if(!r.ok) throw new Error(r.error);
+      if(prev) await api({action:'ssSettle', id:poolId(), key:ME.key, loser:prev, undo:true}); }
+    DIRTY=false; await loadPool(); render(); toast('Picks saved');
+  }catch(e){ toast(e.message||'Could not save'); sv.disabled=false; sv.textContent='Save my picks'; }
+}
+async function refresh(){ try{ await loadGames(); if(poolId() && !DIRTY) await loadPool(); if(!DIRTY) render(); }catch(e){} clearTimeout(timer); timer=setTimeout(refresh, 60000); }
+(async()=>{
+  try{ await loadGames(); if(!GAMES.length){ $('#app').innerHTML='<div class="card">No ACC games found for today.</div>'; return; }
+    if(poolId()) await loadPool(); render(); timer=setTimeout(refresh, 60000);
+  }catch(e){ $('#app').innerHTML=`<div class="card">Couldn't load right now. <button class="btn ghost" onclick="location.reload()">Try again</button><div class="muted">${esc(e.message)}</div></div>`; }
+})();
+window.addEventListener('hashchange', ()=>location.reload());
+</script>
+</body>
+</html>

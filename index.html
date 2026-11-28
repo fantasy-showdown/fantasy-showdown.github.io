@@ -1371,9 +1371,9 @@ async function renderBets(fromCache){
   const app=$('#app');
   if(!ME){ app.innerHTML=`<div class="card"><div class="muted" style="margin-bottom:10px">Sign in with your username or phone number to see your matchups and bets.</div><button class="btn" id="bsi">Sign in</button></div>`; $('#bsi').onclick=()=>signIn().then(u=>{ if(u) renderBets(); }); return; }
   let list=[];
-  if(fromCache){ const c=C.get('mine-'+ME.key); if(!c) return false; list=c.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key)); }
+  if(fromCache){ const c=C.get('mine-'+ME.key); if(!c) return false; list=c.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key) && !(m.data && m.data.type==='pickem')); }
   else try{ if(!app.querySelector('.bet,.sum')) app.innerHTML='<div class="loading">Loading your matchups…</div>';
-    const r=await take('mine', ()=>api({action:'ssMine', key:ME.key})); if(!r.ok) throw new Error(r.error); C.set('mine-'+ME.key, r.list); list=r.list.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key)); }
+    const r=await take('mine', ()=>api({action:'ssMine', key:ME.key})); if(!r.ok) throw new Error(r.error); C.set('mine-'+ME.key, r.list); list=r.list.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key) && !(m.data && m.data.type==='pickem')); }
   catch(e){ if(app.querySelector('.bet,.sum')) return; app.innerHTML=`<div class="card">Couldn't load your bets. <button class="btn sm" onclick="renderBets()">Try again</button></div>`; return; }
   const ids=[...new Set(list.filter(m=>m.date===DATE).flatMap(m=>[...(m.data.R?m.data.R.flat():[...(m.data.A||[]),...(m.data.B||[])]),...Object.values(m.data.alt||{})]))];
   if(!fromCache){ try{ await loadLive(ids); }catch(e){} }
