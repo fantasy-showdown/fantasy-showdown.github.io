@@ -361,7 +361,7 @@ function freshState(preset){
   preset = preset || 'classic';
   const P = PRESETS[preset];
   const games={}; GAMES.forEach(g=>games[g.id]={on:true});
-  const st = { k:2, allGames:true, games, preset, cfg:{}, cap:P.cap||0, slots:null, slotsManual:false, excl:[], lock:[], seed:0, qd:0.75, opp:null, wager:'', wnote:'' };
+  const st = { k:2, allGames:true, games, preset, cfg:{}, cap:P.cap||0, slots:null, slotsManual:false, excl:[], lock:[], seed:0, qd:1, opp:null, wager:'', wnote:'' };
   fitSlots(st);
   return st;
 }
@@ -517,7 +517,7 @@ function buildRosters(st){
 const RC = ['#1d4ed8','#c2410c','#15803d','#7c3aed'];          // roster colors: blue, orange, green, purple
 const RT = ['#eef3fe','#fdf2eb','#ecfdf3','#f4efff'];
 // Roster order: by time slot (default) or by position; remembered per device.
-let RSORT = (()=>{ try{ return localStorage.getItem('ss-sort')||'time'; }catch(e){ return 'time'; } })();
+let RSORT = (()=>{ try{ return localStorage.getItem('ss-sort')||'pos'; }catch(e){ return 'pos'; } })();
 const POSNAME = {QB:'Quarterbacks', RB:'Running backs', WR:'Wide receivers', TE:'Tight ends', K:'Kickers', DST:'Defenses'};
 const byKick = (a,b)=>new Date(G[PL[a].gid].date)-new Date(G[PL[b].gid].date) || PL[a].gid.localeCompare(PL[b].gid) || PL[b].proj-PL[a].proj;
 function rGroups(ids){
@@ -753,7 +753,7 @@ function renderBuilder(){
         <div class="muted" style="font-size:12px;margin-bottom:6px">Tap a player to swap him out or lock him in.</div>`;
       if(S.k===2){ h += slotChart(res.A, res.B, {names:['Roster 1','Roster 2']}); h += rosterCols(res.A, res.B, {names:['Roster 1','Roster 2'], mode:'preview', edit:true}); }
       else { h += slotChartK(res.R, {names:res.R.map((_,i)=>'Roster '+(i+1))}); h += rosterGrid(res.R, {mode:'preview', edit:true}); }
-      h += `<div class="bal"><span><b>Balanced: ${res.R.map(r=>fmt(eff(r))).join(' vs ')}</b> (questionable players discounted)</span><span>Raw ESPN projection ${res.R.map(r=>fmt(tot(r))).join(' vs ')}</span>` +
+      h += `<div class="bal"><span><b>Balanced: ${res.R.map(r=>fmt(eff(r))).join(' vs ')}</b> (${S.qd<1?'questionable and doubtful':'doubtful'} players discounted)</span><span>Raw ESPN projection ${res.R.map(r=>fmt(tot(r))).join(' vs ')}</span>` +
         LS.map(s=>{ const f=ids=>ids.filter(id=>G[PL[id].gid].slot===s.k); return f(res.R[0]).length?`<span>${s.n}: ${res.R.map(r=>fmt(eff(f(r)))).join('–')}</span>`:''; }).join('') + `</div>`;
       if(S.excl.length||S.lock.length) h += `<div class="chips" style="margin-top:8px">${S.lock.map(id=>`<button class="pill" data-unlock="${id}">🔒 ${esc(shortName(PL[id]))} ✕</button>`).join('')}${S.excl.map(id=>`<button class="pill" data-unexcl="${id}">🚫 ${esc(shortName(PL[id]))} ✕</button>`).join('')}</div>`;
       h += `</div>`;
@@ -1018,7 +1018,7 @@ function renderChoose(){
 
 /* ============================== live scoreboard ============================== */
 const sdOf = p => p.pos==='QB' ? 0.42*p.proj : p.pos==='K' ? 4 : p.pos==='DST' ? 5.5 : 0.6*p.proj;
-const liveProj = (p, q) => { const g=G[p.gid]; if(!g||g.state==='pre') return GONE.has(p.inj) ? 0 : effVal(p, q || (M&&M.q) || 0.75); if(g.state==='post') return p.pts||0; return (p.pts||0) + p.proj*fracLeft(g); };
+const liveProj = (p, q) => { const g=G[p.gid]; if(!g||g.state==='pre') return GONE.has(p.inj) ? 0 : effVal(p, q || (M&&M.q) || 1); if(g.state==='post') return p.pts||0; return (p.pts||0) + p.proj*fracLeft(g); };
 function winProbA(R, q){
   const tot=k=>R[k].reduce((s,id)=>s+liveProj(PL[id], q),0), diff=tot('A')-tot('B');
   let v=0; ['A','B'].forEach(k=>R[k].forEach(id=>{ const p=PL[id]; v+=sdOf(p)**2*fracLeft(G[p.gid]); })); v*=0.85;
@@ -1097,8 +1097,8 @@ function paintLive(){
   $('#pA').textContent=fmt(started?a:lp('A')); $('#pB').textContent=fmt(started?b:lp('B'));
   ['#pA','#pB'].forEach(s=>$(s).style.color = started?'':'#8a8f98');
   const left=k=>R[k].filter(id=>G[PL[id].gid].state!=='post').length;
-  $('#lA').textContent = started ? `Live proj ${fmt(lp('A'))} · ${left('A')} still to play` : 'Projected · questionable players discounted';
-  $('#lB').textContent = started ? `Live proj ${fmt(lp('B'))} · ${left('B')} still to play` : 'Projected · questionable players discounted';
+  $('#lA').textContent = started ? `Live proj ${fmt(lp('A'))} · ${left('A')} still to play` : `Projected · ${(M.q||1)<1?'questionable and doubtful':'doubtful'} players discounted`;
+  $('#lB').textContent = started ? `Live proj ${fmt(lp('B'))} · ${left('B')} still to play` : `Projected · ${(M.q||1)<1?'questionable and doubtful':'doubtful'} players discounted`;
   $('#sA').classList.toggle('lead', started && a>b); $('#sB').classList.toggle('lead', started && b>a);
   $('#sA').classList.toggle('won', allDone && a>b); $('#sB').classList.toggle('won', allDone && b>a);
   if(allDone && M.id && M.status==='set' && !paintLive._final){ paintLive._final=true; api({action:'ssFinal', id:M.id, a:+a.toFixed(2), b:+b.toFixed(2)}).then(()=>{ M.status='final'; }).catch(()=>{}); }
