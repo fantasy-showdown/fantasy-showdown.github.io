@@ -1007,10 +1007,10 @@ function renderLiveMulti(){
     <div class="slots" id="slots"></div>
     <div class="chartcard"><h3>⚡ Big plays</h3><div id="feed"></div></div>
     <div class="chartcard"><h3>Win probability over the day</h3><div id="wpchart"></div></div>
+    <div class="chartcard"><h3>🌪️ Over / under projection</h3><div id="vschart"></div></div>
     <div class="chartcard"><h3>Points by player through the day</h3><div id="buildchart"></div></div>
     <div id="slotchart"></div>
     <div id="rosters"></div>
-    <div class="chartcard"><h3>Over / under projection</h3><div id="vschart"></div></div>
     <div class="card"><div class="muted" style="margin-bottom:6px">Share this scoreboard</div>${shareBox(location.href,'Anyone with this link sees the same live matchup.')}<div class="row" style="margin-top:10px"><a class="btn ghost" style="flex:1;display:grid;place-items:center;text-decoration:none" href="${location.pathname}#">Build another</a><a class="btn" style="flex:1;display:grid;place-items:center;text-decoration:none" href="#bets">My bets →</a></div></div>`;
   wireShare(); loadWPH();
   paintLiveMulti(); refreshMulti();
@@ -1144,10 +1144,10 @@ function renderLive(){
   <div class="slots" id="slots"></div>
   <div class="chartcard"><h3>⚡ Big plays</h3><div id="feed"></div></div>
   <div class="chartcard"><h3>Win probability over the day</h3><div id="wpchart"></div></div>
+  <div class="chartcard"><h3>🌪️ Over / under projection</h3><div id="vschart"></div></div>
   <div class="chartcard"><h3>Points by player through the day</h3><div id="buildchart"></div></div>
   <div id="slotchart"></div>
   <div id="rosters"></div>
-  <div class="chartcard"><h3>Over / under projection</h3><div id="vschart"></div></div>
   <div class="card"><div class="muted" style="margin-bottom:6px">Share this scoreboard</div>${shareBox(location.href,'Anyone with this link sees the same live matchup.')}<div class="row" style="margin-top:10px"><a class="btn ghost" style="flex:1;display:grid;place-items:center;text-decoration:none" href="${location.pathname}#">Build another</a><a class="btn" style="flex:1;display:grid;place-items:center;text-decoration:none" href="#bets">My bets →</a></div></div>`;
   wireShare();
   $('#rfBtn').onclick=async()=>{ const b=$('#rfBtn'); if(b.classList.contains('spin')) return; b.classList.add('spin'); try{ await refreshLive(); if(M.id) logHit(M.id,'refresh'); } finally { setTimeout(()=>b.classList.remove('spin'),300); } };
