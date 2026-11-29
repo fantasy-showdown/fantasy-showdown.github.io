@@ -1042,7 +1042,7 @@ function paintLiveMulti(){
   recordWP(wp, started);
   $('#wpchart').innerHTML = wpChart(wp, started, names);
   $('#buildchart').innerHTML = buildChart(R, names);
-  $('#vschart').innerHTML = vsChart(R);
+  $('#vschart').innerHTML = vsChart(R, names);
   $('#slotchart').innerHTML = slotChartK(R, {live:true, names});
   $('#rosters').innerHTML = rosterGrid(R, {mode:'live', names, swaps:E.swaps});
   wirePlayerTaps();
@@ -1202,7 +1202,7 @@ function paintLive(){
   recordWP([p,1-p], started);
   $('#wpchart').innerHTML = wpChart([p,1-p], started, [M.nA, M.nB]);
   $('#buildchart').innerHTML = buildChart([R.A,R.B], [M.nA, M.nB]);
-  $('#vschart').innerHTML = vsChart([R.A,R.B]);
+  $('#vschart').innerHTML = vsChart([R.A,R.B], [M.nA, M.nB]);
   $('#slotchart').innerHTML = slotChart(R.A, R.B, {live:true, names:[M.nA, M.nB]});
 }
 function wpChart(cur, started, names){
@@ -1313,18 +1313,44 @@ function buildChart(R, names){
   svg+=`<text x="0" y="${yb+30}" font-size="9.5" fill="#8a8f98">Stacked by player · dotted = ${K===2?'opponent’s total':'top rival’s total'} · rebuilt from ESPN play-by-play, matched to official points</text></svg>`;
   return svg;
 }
-function vsChart(R){
-  const rows=R.flatMap((r,k)=>r.map(id=>({p:PL[id],k}))).map(r=>{ const g=G[r.p.gid]; return {...r, st:g.state, d: g.state==='pre'?0 : liveProj(r.p)-r.p.proj}; }).filter(r=>r.st!=='pre').sort((a,b)=>b.d-a.d);
-  if(!rows.length) return '<div class="muted">Fills in once games kick off.</div>';
-  const W=600, lw=118, rowH=19, cx=lw+(W-lw)/2, half=(W-lw)/2-70, maxd=Math.max(6,...rows.map(r=>Math.abs(r.d)));
-  let s=`<svg viewBox="0 0 ${W} ${rows.length*rowH+24}">`;
-  s+=`<line x1="${cx}" x2="${cx}" y1="0" y2="${rows.length*rowH}" stroke="#15171b"/>`;
-  rows.forEach((r,i)=>{ const y=i*rowH, w=Math.abs(r.d)/maxd*half, x=r.d<0?cx-w:cx;
-    s+=`<text x="${lw-6}" y="${y+13}" text-anchor="end" font-size="11" font-weight="700" fill="${RC[r.k]}">${esc(shortName(r.p))}${r.st==='in'?' •':''}</text>`;
-    s+=`<rect x="${x.toFixed(1)}" y="${y+3}" width="${Math.max(1.5,w).toFixed(1)}" height="${rowH-6}" rx="2" fill="${RC[r.k]}" opacity="${r.st==='in'?.55:.9}"/>`;
-    s+=`<text x="${(r.d<0?x-4:x+Math.max(1.5,w)+4).toFixed(1)}" y="${y+13}" text-anchor="${r.d<0?'end':'start'}" font-size="10.5" font-weight="700" fill="${r.d>=0?'#15803d':'#b91c1c'}">${r.d>=0?'+':''}${fmt(r.d)}</text>`; });
-  s+=`<text x="0" y="${rows.length*rowH+18}" font-size="9.5" fill="#8a8f98">Final (or projected final) points minus ESPN's pre-game projection · • = still playing</text></svg>`;
-  return s;
+const pctNum = z => { const pc=normCdf(z)*100; return pc>=99.5 ? '99+' : pc<0.5 ? '<1' : String(Math.round(pc)); };
+function tailTxt(z){ const t=pctNum(z), n=parseInt(t.replace(/\D/g,''))||0;
+  const suf = /[+<]/.test(t) ? '' : (n%100>=11&&n%100<=13) ? 'th' : ({1:'st',2:'nd',3:'rd'}[n%10]||'th'); return `${t}${suf} pct`; }
+// Tornado: each player's points vs his ESPN projection (pace-adjusted while playing), on a σ / percentile axis.
+function vsChart(R, names){
+  names = names || (M ? (M.k>2 ? seatNames(M) : [M.nA, M.nB]) : R.map((_,i)=>'Roster '+(i+1)));
+  const all=R.flatMap((r,k)=>r.map(id=>({p:PL[id],k}))).filter(x=>x.p);
+  const SIG=Math.sqrt(all.reduce((a,x)=>a+Math.max(sdOf(x.p),1.2)**2,0)/Math.max(1,all.length)) || 7;
+  const rows=all.map(x=>{ const g=G[x.p.gid], st=g?g.state:'pre'; const d = st==='pre' ? 0 : liveProj(x.p)-x.p.proj; return {...x, st, d, z: st==='pre'?0:d/SIG}; });
+  const act=rows.filter(r=>r.st!=='pre').sort((a,b)=>b.d-a.d), wait=rows.filter(r=>r.st==='pre');
+  if(!act.length) return '<div class="muted">Fills in once games kick off.</div>';
+  const W=600, rh=21, lw=118, cx=lw+(W-lw)/2, half=(W-lw)/2-74, maxd=Math.max(4,3.15*SIG,...act.map(r=>Math.abs(r.d)));
+  let y=26, svg='';
+  svg+=`<text x="${lw}" y="12" font-size="10" fill="#b91c1c" font-weight="700">◀ Under</text><text x="${W}" y="12" text-anchor="end" font-size="10" fill="#15803d" font-weight="700">Over ▶</text>`;
+  act.forEach(r=>{ const w=Math.abs(r.d)/maxd*half, x=r.d<0?cx-w:cx;
+    svg+=`<text x="${lw-6}" y="${y+13}" text-anchor="end" font-size="11" font-weight="650" fill="${RC[r.k]}">${esc(shortName(r.p))}${r.st==='in'?' •':''}</text>`;
+    svg+=`<rect x="${x.toFixed(1)}" y="${y+3}" width="${Math.max(1.5,w).toFixed(1)}" height="${rh-6}" rx="2" fill="${RC[r.k]}" opacity="${r.st==='in'?.65:.95}"/>`;
+    const star=Math.abs(r.z)>=2?' ★':'', vt=(r.d>=0?'+':'')+fmt(r.d)+` (${tailTxt(r.z)})${star}`;
+    const estW=vt.length*5.9, inside=r.d>=0?(x+w+4+estW>W):(x-4-estW<lw);
+    if(inside) svg+=`<text x="${r.d<0?(x+4).toFixed(1):(x+w-4).toFixed(1)}" y="${y+13}" text-anchor="${r.d<0?'start':'end'}" font-size="10.5" font-weight="700" fill="#fff">${vt}</text>`;
+    else svg+=`<text x="${r.d<0?(x-4).toFixed(1):(x+Math.max(1.5,w)+4).toFixed(1)}" y="${y+13}" text-anchor="${r.d<0?'end':'start'}" font-size="10.5" font-weight="700" stroke="#fff" stroke-width="3" paint-order="stroke" fill="${r.d>=0?'#15803d':'#b91c1c'}">${vt}</text>`;
+    y+=rh; });
+  const axisY=y; let grid='';
+  [-3,-2,-1,1,2,3].forEach(m=>{ const x=cx+m*SIG/maxd*half, a=Math.abs(m), c=a===3?'#9f1239':a===2?'#6b7280':'#d1d5db';
+    grid+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="26" y2="${y}" stroke="${c}" stroke-width="${a===1?1:1.3}" stroke-dasharray="3 3" opacity="${a===1?.9:.85}"/>`; });
+  svg=`<line x1="${cx}" x2="${cx}" y1="26" y2="${axisY}" stroke="#15171b" stroke-width="1"/>`+grid+svg;
+  svg+=`<line x1="${cx-half}" x2="${cx+half}" y1="${y}" y2="${y}" stroke="#9ca3af" stroke-width="1"/>`;
+  [-3,-2,-1,0,1,2,3].forEach(m=>{ const x=(cx+m*SIG/maxd*half).toFixed(1), a=Math.abs(m), c=a===3?'#9f1239':a===2?'#4b5563':'#8a8f98';
+    svg+=`<line x1="${x}" x2="${x}" y1="${y}" y2="${y+4}" stroke="#9ca3af"/><text x="${x}" y="${y+14}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${c}">${m===0?'0':(m>0?'+':'−')+a+'σ'}</text><text x="${x}" y="${y+25}" text-anchor="middle" font-size="9" fill="${c}">${m===0?'50th':pctNum(m)}</text>`; });
+  svg+=`<text x="${cx-half-6}" y="${y+25}" text-anchor="end" font-size="9" fill="#8a8f98">pct</text>`; y+=30;
+  if(wait.length){ y+=6; const nm=wait.map(r=>shortName(r.p)); let line='Yet to play: ';
+    nm.forEach((n,i)=>{ const add=n+(i<nm.length-1?', ':''); if((line+add).length>70){ svg+=`<text x="0" y="${y+10}" font-size="10.5" fill="#8a8f98">${esc(line)}</text>`; y+=14; line=''; } line+=add; });
+    svg+=`<text x="0" y="${y+10}" font-size="10.5" fill="#8a8f98">${esc(line)}</text>`; y+=16; }
+  const sg=v=>(v>=0?'+':'')+fmt(v);
+  y+=8; svg+=`<text x="0" y="${y+10}" font-size="11" font-weight="800">${R.map((_,k)=>`<tspan fill="${RC[k]}">${esc(names[k])} ${sg(rows.filter(r=>r.k===k&&r.st!=='pre').reduce((a,r)=>a+r.d,0))}</tspan>`).join('<tspan fill="#8a8f98"> · </tspan>')}</text>`;
+  y+=16; svg+=`<text x="0" y="${y+10}" font-size="9.5" fill="#8a8f98">Points vs. pre-game ESPN projection · • = still playing (points so far + rest of projection)</text>`;
+  y+=13; svg+=`<text x="0" y="${y+10}" font-size="9.5" fill="#8a8f98">Percentile vs. a normal curve (1σ = ±${fmt(SIG)} pts) · <tspan fill="#6b7280">┆</tspan> ±2σ = middle 95% · <tspan fill="#9f1239">┆</tspan> ±3σ = middle 99.7% · ★ = outside 2σ</text>`;
+  return `<svg viewBox="0 0 ${W} ${y+16}">${svg}</svg>`;
 }
 function wirePlayerTaps(){
   document.querySelectorAll('[data-pl]').forEach(r=>r.onclick=()=>{ const p=PL[r.dataset.pl], g=G[p.gid];
