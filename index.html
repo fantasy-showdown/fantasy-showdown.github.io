@@ -180,6 +180,7 @@
   .feed summary::after{content:'›';color:var(--mute);font-size:16px;transition:transform .15s} .feed[open] summary::after{transform:rotate(90deg)}
   .feed .fdot{width:10px;height:10px;border-radius:50%;flex:0 0 10px} .feed .fn{font-weight:800}
   .feed .ftag{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .feed .fpts{margin-left:auto;font-weight:800;color:#15803d} .feed .fpts.neg{color:#b91c1c}
+  .fmore>summary{list-style:none;cursor:pointer;text-align:center;font-size:13px;font-weight:700;color:var(--mute);padding:8px 0;border-top:1px solid var(--soft)} .fmore>summary::-webkit-details-marker{display:none} .fmore[open]>summary{font-size:0;padding:0;border:0}
   .feed .fdet{font-size:13px;padding:0 0 10px 18px} .feed .fw{color:var(--mute);font-size:12px;margin-top:3px}
   .wl{display:inline-block;font-size:11px;color:#4b5563;background:var(--soft);border-radius:4px;padding:1px 5px;margin:3px 3px 0 0;white-space:nowrap}
   .views{font-size:12px;color:var(--mute);text-align:right;margin:-6px 2px 10px}
@@ -654,16 +655,18 @@ function bigPlays(R){
   const seen=new Set(); return out.filter(x=>!seen.has(x.key)&&seen.add(x.key)).sort((a,b)=>b.order-a.order);
 }
 function feedHtml(R, names){
-  const L=bigPlays(R).slice(0,20);
+  const L=bigPlays(R).slice(0,40);
   if(!L.length) return `<div class="muted">Touchdowns, long plays, turnovers and field goals by players in this matchup show up here as they happen.</div>`;
   // one line per play (roster color, player, points); tap to see the play
-  return L.map(x=>{ const k=x.gid+'|'+x.when+'|'+x.id; return `<details class="feed" data-fk="${esc(k)}" ${FEED_OPEN.has(k)?'open':''}><summary>
+  const one=x=>{ const k=x.gid+'|'+x.when+'|'+x.id; return `<details class="feed" data-fk="${esc(k)}" ${FEED_OPEN.has(k)?'open':''}><summary>
       <i class="fdot" style="background:${RC[x.r]}"></i><span class="fn" style="color:${RC[x.r]}">${esc(shortName(PL[x.id]))}</span>
       <span class="ftag">${x.tag}</span><b class="fpts ${x.pts<0?'neg':''}">${x.pts>=0?'+':''}${fmt(x.pts)}</b></summary>
-    <div class="fdet"><div>${esc(x.txt)}</div><div class="fw">${esc(names[x.r]||'Roster '+(x.r+1))} · ${esc(G[x.gid].short)} · ${esc(x.when)}</div></div></details>`; }).join('');
+    <div class="fdet"><div>${esc(x.txt)}</div><div class="fw">${esc(names[x.r]||'Roster '+(x.r+1))} · ${esc(G[x.gid].short)} · ${esc(x.when)}</div></div></details>`; };
+  // latest five; the rest behind "Show all"
+  return L.slice(0,5).map(one).join('') + (L.length>5 ? `<details class="fmore" ${FEED_OPEN.has('more')?'open':''} data-fk="more"><summary>Show all ${L.length} big plays</summary>${L.slice(5).map(one).join('')}</details>` : '');
 }
 const FEED_OPEN = new Set();
-document.addEventListener('toggle', e=>{ const d=e.target; if(d.matches && d.matches('details.feed')) d.open ? FEED_OPEN.add(d.dataset.fk) : FEED_OPEN.delete(d.dataset.fk); }, true);
+document.addEventListener('toggle', e=>{ const d=e.target; if(d.matches && d.matches('details.feed, details.fmore')) d.open ? FEED_OPEN.add(d.dataset.fk) : FEED_OPEN.delete(d.dataset.fk); }, true);
 function watchLine(R, slot){
   const ids=R.flat(), gs=GAMES.filter(g=>g.slot===slot && ids.some(id=>PL[id].gid===g.id));
   return gs.map(g=>`<span class="wl">${esc(g.short)} <b>${esc((g.tv||'').split('/')[0])}</b> ·${ids.filter(id=>PL[id].gid===g.id).length}</span>`).join(' ');
