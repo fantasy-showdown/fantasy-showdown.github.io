@@ -174,9 +174,13 @@
   .lbr:first-child{border-top:0} .lbr .nm{font-weight:800} .lbr .pt{font-size:24px;font-weight:850;font-variant-numeric:tabular-nums;text-align:right;line-height:1}
   .lbr .sub{font-size:11.5px;color:var(--mute)} .lbr .bar{height:6px;border-radius:3px;background:var(--soft);margin-top:4px;overflow:hidden} .lbr .bar i{display:block;height:100%}
   .lbr .rk{font-weight:850;color:var(--mute)}
-  .feed{padding:8px 0;border-top:1px solid var(--soft)} .feed:first-child{border-top:0}
-  .feed .fl{display:flex;justify-content:space-between;gap:8px;font-size:12px} .feed .ft{font-weight:800} .feed .fw{color:var(--mute)}
-  .feed .fx{font-size:13px;margin-top:2px} .feed .fp2{font-size:12.5px;font-weight:700;margin-top:2px}
+  .feed{border-top:1px solid var(--soft)} .feed:first-of-type{border-top:0}
+  .feed summary{display:flex;align-items:center;gap:8px;padding:8px 0;cursor:pointer;list-style:none;font-size:14px}
+  .feed summary::-webkit-details-marker{display:none}
+  .feed summary::after{content:'›';color:var(--mute);font-size:16px;transition:transform .15s} .feed[open] summary::after{transform:rotate(90deg)}
+  .feed .fdot{width:10px;height:10px;border-radius:50%;flex:0 0 10px} .feed .fn{font-weight:800}
+  .feed .ftag{color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .feed .fpts{margin-left:auto;font-weight:800;color:#15803d} .feed .fpts.neg{color:#b91c1c}
+  .feed .fdet{font-size:13px;padding:0 0 10px 18px} .feed .fw{color:var(--mute);font-size:12px;margin-top:3px}
   .wl{display:inline-block;font-size:11px;color:#4b5563;background:var(--soft);border-radius:4px;padding:1px 5px;margin:3px 3px 0 0;white-space:nowrap}
   .views{font-size:12px;color:var(--mute);text-align:right;margin:-6px 2px 10px}
   .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
@@ -652,9 +656,14 @@ function bigPlays(R){
 function feedHtml(R, names){
   const L=bigPlays(R).slice(0,20);
   if(!L.length) return `<div class="muted">Touchdowns, long plays, turnovers and field goals by players in this matchup show up here as they happen.</div>`;
-  return L.map(x=>`<div class="feed"><div class="fl"><span class="ft">${x.tag}</span><span class="fw">${esc(G[x.gid].short)} · ${esc(x.when)}</span></div>
-    <div class="fx">${esc(x.txt)}</div><div class="fp2" style="color:${RC[x.r]}">${esc(shortName(PL[x.id]))} · ${esc(names[x.r]||'Roster '+(x.r+1))} <b>${x.pts>=0?'+':''}${fmt(x.pts)}</b></div></div>`).join('');
+  // one line per play (roster color, player, points); tap to see the play
+  return L.map(x=>{ const k=x.gid+'|'+x.when+'|'+x.id; return `<details class="feed" data-fk="${esc(k)}" ${FEED_OPEN.has(k)?'open':''}><summary>
+      <i class="fdot" style="background:${RC[x.r]}"></i><span class="fn" style="color:${RC[x.r]}">${esc(shortName(PL[x.id]))}</span>
+      <span class="ftag">${x.tag}</span><b class="fpts ${x.pts<0?'neg':''}">${x.pts>=0?'+':''}${fmt(x.pts)}</b></summary>
+    <div class="fdet"><div>${esc(x.txt)}</div><div class="fw">${esc(names[x.r]||'Roster '+(x.r+1))} · ${esc(G[x.gid].short)} · ${esc(x.when)}</div></div></details>`; }).join('');
 }
+const FEED_OPEN = new Set();
+document.addEventListener('toggle', e=>{ const d=e.target; if(d.matches && d.matches('details.feed')) d.open ? FEED_OPEN.add(d.dataset.fk) : FEED_OPEN.delete(d.dataset.fk); }, true);
 function watchLine(R, slot){
   const ids=R.flat(), gs=GAMES.filter(g=>g.slot===slot && ids.some(id=>PL[id].gid===g.id));
   return gs.map(g=>`<span class="wl">${esc(g.short)} <b>${esc((g.tv||'').split('/')[0])}</b> ·${ids.filter(id=>PL[id].gid===g.id).length}</span>`).join(' ');
