@@ -599,6 +599,38 @@ function effectiveR(Mx){
 // Pre-game chances (everyone at full projection), used as the chart's starting point at kickoff.
 function preWP(R, q){ const saved=GAMES.map(g=>[g,g.state]); GAMES.forEach(g=>g.state='pre');
   try{ return winProbsK(R, q); } finally { saved.forEach(([g,st])=>g.state=st); } }
+// Rebuild the day's win-probability curve from ESPN play-by-play: every play carries a wall-clock time, so we
+// can replay each player's points and each game's clock at any moment, then score it with the same model.
+let WPS_KEY='', WPS=null;
+function wpSeries(R, q){
+  const ids=R.flat(), gids=[...new Set(ids.map(id=>PL[id] && PL[id].gid).filter(Boolean))];
+  const key=JSON.stringify([gids.map(g=>[G[g]&&G[g].state, PBPT[g]||0]), ids.map(id=>PL[id]&&PL[id].pts)]);
+  if(key===WPS_KEY && WPS) return WPS;
+  const W={};  // game -> [[wallclock ms, progress 0..1]]
+  gids.forEach(gid=>{ const j=PBP[gid]; if(!j || !j.drives) return;
+    const plays=[...(j.drives.previous||[]).flatMap(d=>d.plays||[]), ...((j.drives.current&&j.drives.current.plays)||[])];
+    const arr=[]; plays.forEach(pl=>{ const w=Date.parse(pl.wallclock||''); if(!w) return; const per=(pl.period&&pl.period.number)||1, cs=String(pl.clock&&pl.clock.displayValue||'15:00').split(':'), sec=(+cs[0])*60+(+cs[1]||0);
+      arr.push([w, Math.min(1,Math.max(0,((Math.min(per,4)-1)*900+(900-sec))/3600))]); });
+    arr.sort((a,b)=>a[0]-b[0]); for(let i=1;i<arr.length;i++) arr[i][1]=Math.max(arr[i][1],arr[i-1][1]); if(arr.length) W[gid]=arr; });
+  const progAt=(gid,t)=>{ const g=G[gid], k=new Date(g.date).getTime(); if(t<k) return null; const a=W[gid];
+    if(!a){ if(g.state==='pre') return null; return Math.min(g.state==='post'?1:1-fracLeft(g), (t-k)/(3.3*3600000)); }
+    if(t<a[0][0]) return 0; if(g.state==='post' && t>=a[a.length-1][0]) return 1;
+    let lo=0, hi=a.length-1; while(lo<hi){ const m=(lo+hi+1)>>1; if(a[m][0]<=t) lo=m; else hi=m-1; } return a[lo][1]; };
+  const TL=playerTimelines(ids), t0=Math.min(...gids.map(g=>new Date(G[g].date).getTime()));
+  const tEnd=Math.min(Date.now(), Math.max(...gids.map(g=>{ const a=W[g]; return G[g].state==='post'&&a ? a[a.length-1][0] : Date.now(); })));
+  const saveG=GAMES.map(g=>[g,g.state,g.period,g.clock]), saveP=ids.map(id=>[id,PL[id].pts]), out=[];
+  try{
+    for(let t=t0; t<=tEnd+1; t+=5*60000){
+      gids.forEach(gid=>{ const g=G[gid], pr=progAt(gid,t);
+        if(pr==null){ g.state='pre'; } else if(pr>=1 && G[gid]){ g.state='post'; } else { g.state='in'; const el=pr*3600, per=Math.min(4,Math.floor(el/900)+1); g.period=per; g.clock=Math.max(0,per*900-el); } });
+      ids.forEach(id=>{ const p=PL[id], g=G[p.gid], pr=progAt(p.gid,t), off=saveP.find(x=>x[0]===id)[1]||0;
+        p.pts = pr==null ? 0 : TL[id] ? valAt(TL[id], pr) : off*Math.min(1, pr/Math.max(0.01, 1-fracLeftSaved(saveG, p.gid))); });
+      out.push([t, winProbsK(R, q)]);
+    }
+  } finally { saveG.forEach(([g,st,pe,cl])=>{ g.state=st; g.period=pe; g.clock=cl; }); saveP.forEach(([id,v])=>PL[id].pts=v); }
+  WPS_KEY=key; WPS=out; return out;
+}
+function fracLeftSaved(saveG, gid){ const r=saveG.find(x=>x[0].id===gid); if(!r) return 0; return fracLeft({state:r[1], period:r[2], clock:r[3]}); }
 function winProbsK(R, q){
   if(R.length===2){ const p=winProbA({A:R[0],B:R[1]}, q); return [p,1-p]; }
   const mu=R.map(ids=>ids.reduce((s,id)=>s+liveProj(PL[id],q),0));
@@ -1049,7 +1081,7 @@ function paintLiveMulti(){
   $('#feed').innerHTML = feedHtml(R, names);
   if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M);
   recordWP(wp, started);
-  $('#wpchart').innerHTML = wpChart(wp, started, names, preWP(R));
+  $('#wpchart').innerHTML = wpChart(wp, started, names, preWP(R), started ? wpSeries(R) : null);
   $('#buildchart').innerHTML = buildChart(R, names);
   $('#vschart').innerHTML = vsChart(R, names);
   $('#slotchart').innerHTML = slotChartK(R, {live:true, names});
@@ -1209,17 +1241,17 @@ function paintLive(){
   $('#rosters').innerHTML = rosterCols(R.A, R.B, {names:[M.nA, M.nB], mode:'live', swaps:R.swaps});
   wirePlayerTaps();
   recordWP([p,1-p], started);
-  $('#wpchart').innerHTML = wpChart([p,1-p], started, [M.nA, M.nB], preWP([R.A,R.B]));
+  $('#wpchart').innerHTML = wpChart([p,1-p], started, [M.nA, M.nB], preWP([R.A,R.B]), started ? wpSeries([R.A,R.B]) : null);
   $('#buildchart').innerHTML = buildChart([R.A,R.B], [M.nA, M.nB]);
   $('#vschart').innerHTML = vsChart([R.A,R.B], [M.nA, M.nB]);
   $('#slotchart').innerHTML = slotChart(R.A, R.B, {live:true, names:[M.nA, M.nB]});
 }
-function wpChart(cur, started, names, pre){
+function wpChart(cur, started, names, pre, series){
   const K=cur.length, W=600,H=130,top=6, LW=K>2?96:0, PW=W-LW, t0=new Date(GAMES[0]?.date||Date.now()).getTime()-10*60000, t1=Math.max(...GAMES.map(g=>new Date(g.date).getTime()))+3.6*3600000;
   const X=t=>Math.min(PW,Math.max(0,(t-t0)/(t1-t0)*PW)), Y=v=>top+(1-v)*H;
   let s=`<svg viewBox="0 0 ${W} ${top+H+30}"><rect x="0" y="${top}" width="${PW}" height="${H}" fill="#f0ede7" rx="3"/>`;
   const tk=new Date(GAMES[0]?.date||Date.now()).getTime();
-  const pts=WPH.filter(x=>x[0]>=tk && x[1].length===K);
+  const pts=(series && series.length>2 ? series : WPH).filter(x=>x[0]>=tk && x[1].length===K);
   let ex=0;
   if(started){
     // start at the true pre-game odds at kickoff; stretches with no viewers are drawn as straight lines between points
@@ -1246,7 +1278,7 @@ function wpChart(cur, started, names, pre){
     const over=ord[ord.length-1].y-(top+H-2); if(over>0) ord.forEach(o=>o.y-=over);
     ord.forEach(o=>s+=`<text x="${PW+6}" y="${(o.y+4).toFixed(1)}" font-size="11" font-weight="800" fill="${RC[o.i]}">${esc(String(names[o.i]).slice(0,9))} ${Math.round(cur[o.i]*100)}%</text>`);
   } else if(started) s+=`<text x="${X(tk)+5}" y="${top+H-6}" font-size="11" font-weight="800" fill="#fff">${esc(names[0])} ${Math.round(cur[0]*100)}%</text><text x="${X(tk)+5}" y="${top+14}" font-size="11" font-weight="800" fill="#fff">${esc(names[1])} ${Math.round(cur[1]*100)}%</text>`;
-  s+=`<text x="0" y="${top+H+28}" font-size="9.5" fill="#8a8f98">${K===2?`Blue area = ${esc(names[0])}'s chance`:'Each line = that roster’s chance · dashed = even odds'} · saved for everyone in this matchup</text></svg>`;
+  s+=`<text x="0" y="${top+H+28}" font-size="9.5" fill="#8a8f98">${K===2?`Blue area = ${esc(names[0])}'s chance`:'Each line = that roster’s chance · dashed = even odds'} · ${series&&series.length>2?'rebuilt from ESPN play-by-play':'saved for everyone in this matchup'}</text></svg>`;
   return s;
 }
 // Lighter/darker steps of a roster color, so each player gets his own band.
