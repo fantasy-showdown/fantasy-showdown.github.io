@@ -596,6 +596,9 @@ function effectiveR(Mx){
   return {R, swaps};
 }
 // Win chances for any number of rosters: each roster's final total ~ normal(live projection, its variance), simulated.
+// Pre-game chances (everyone at full projection), used as the chart's starting point at kickoff.
+function preWP(R, q){ const saved=GAMES.map(g=>[g,g.state]); GAMES.forEach(g=>g.state='pre');
+  try{ return winProbsK(R, q); } finally { saved.forEach(([g,st])=>g.state=st); } }
 function winProbsK(R, q){
   if(R.length===2){ const p=winProbA({A:R[0],B:R[1]}, q); return [p,1-p]; }
   const mu=R.map(ids=>ids.reduce((s,id)=>s+liveProj(PL[id],q),0));
@@ -654,8 +657,11 @@ function bigPlays(R){
   });
   const seen=new Set(); return out.filter(x=>!seen.has(x.key)&&seen.add(x.key)).sort((a,b)=>b.order-a.order);
 }
+let FSORT = (()=>{ try{ return localStorage.getItem('ss-fsort')||'time'; }catch(e){ return 'time'; } })(), FEED_ARGS=null;
 function feedHtml(R, names){
-  const L=bigPlays(R).slice(0,40);
+  FEED_ARGS=[R, names];
+  let L=bigPlays(R).slice(0,40);
+  if(FSORT==='pts') L=L.slice().sort((a,b)=>Math.abs(b.pts)-Math.abs(a.pts));
   if(!L.length) return `<div class="muted">Touchdowns, long plays, turnovers and field goals by players in this matchup show up here as they happen.</div>`;
   // one line per play (roster color, player, points); tap to see the play
   const one=x=>{ const k=x.gid+'|'+x.when+'|'+x.id; return `<details class="feed" data-fk="${esc(k)}" ${FEED_OPEN.has(k)?'open':''}><summary>
@@ -663,9 +669,12 @@ function feedHtml(R, names){
       <span class="ftag">${x.tag}</span><b class="fpts ${x.pts<0?'neg':''}">${x.pts>=0?'+':''}${fmt(x.pts)}</b></summary>
     <div class="fdet"><div>${esc(x.txt)}</div><div class="fw">${esc(names[x.r]||'Roster '+(x.r+1))} · ${esc(G[x.gid].short)} · ${esc(x.when)}</div></div></details>`; };
   // latest five; the rest behind "Show all"
-  return L.slice(0,5).map(one).join('') + (L.length>5 ? `<details class="fmore" ${FEED_OPEN.has('more')?'open':''} data-fk="more"><summary>Show all ${L.length} big plays</summary>${L.slice(5).map(one).join('')}<button class="fless" onclick="const d=this.closest('details'); d.open=false; d.parentElement.scrollIntoView({block:'nearest'})">Show fewer ▲</button></details>` : '');
+  const tg=`<div class="sorttg" style="margin-top:-4px"><span>Sort</span><button class="${FSORT==='time'?'on':''}" data-fsort="time">Latest</button><button class="${FSORT==='pts'?'on':''}" data-fsort="pts">Biggest</button></div>`;
+  return tg + L.slice(0,5).map(one).join('') + (L.length>5 ? `<details class="fmore" ${FEED_OPEN.has('more')?'open':''} data-fk="more"><summary>Show all ${L.length} big plays</summary>${L.slice(5).map(one).join('')}<button class="fless" onclick="const d=this.closest('details'); d.open=false; d.parentElement.scrollIntoView({block:'nearest'})">Show fewer ▲</button></details>` : '');
 }
 const FEED_OPEN = new Set();
+document.addEventListener('click', e=>{ const b=e.target.closest('[data-fsort]'); if(!b) return; FSORT=b.dataset.fsort; try{ localStorage.setItem('ss-fsort',FSORT); }catch(x){}
+  const f=document.getElementById('feed'); if(f && FEED_ARGS) f.innerHTML=feedHtml(...FEED_ARGS); });
 document.addEventListener('toggle', e=>{ const d=e.target; if(d.matches && d.matches('details.feed, details.fmore')) d.open ? FEED_OPEN.add(d.dataset.fk) : FEED_OPEN.delete(d.dataset.fk); }, true);
 function watchLine(R, slot){
   const ids=R.flat(), gs=GAMES.filter(g=>g.slot===slot && ids.some(id=>PL[id].gid===g.id));
@@ -1040,7 +1049,7 @@ function paintLiveMulti(){
   $('#feed').innerHTML = feedHtml(R, names);
   if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M);
   recordWP(wp, started);
-  $('#wpchart').innerHTML = wpChart(wp, started, names);
+  $('#wpchart').innerHTML = wpChart(wp, started, names, preWP(R));
   $('#buildchart').innerHTML = buildChart(R, names);
   $('#vschart').innerHTML = vsChart(R, names);
   $('#slotchart').innerHTML = slotChartK(R, {live:true, names});
@@ -1200,26 +1209,30 @@ function paintLive(){
   $('#rosters').innerHTML = rosterCols(R.A, R.B, {names:[M.nA, M.nB], mode:'live', swaps:R.swaps});
   wirePlayerTaps();
   recordWP([p,1-p], started);
-  $('#wpchart').innerHTML = wpChart([p,1-p], started, [M.nA, M.nB]);
+  $('#wpchart').innerHTML = wpChart([p,1-p], started, [M.nA, M.nB], preWP([R.A,R.B]));
   $('#buildchart').innerHTML = buildChart([R.A,R.B], [M.nA, M.nB]);
   $('#vschart').innerHTML = vsChart([R.A,R.B], [M.nA, M.nB]);
   $('#slotchart').innerHTML = slotChart(R.A, R.B, {live:true, names:[M.nA, M.nB]});
 }
-function wpChart(cur, started, names){
+function wpChart(cur, started, names, pre){
   const K=cur.length, W=600,H=130,top=6, LW=K>2?96:0, PW=W-LW, t0=new Date(GAMES[0]?.date||Date.now()).getTime()-10*60000, t1=Math.max(...GAMES.map(g=>new Date(g.date).getTime()))+3.6*3600000;
   const X=t=>Math.min(PW,Math.max(0,(t-t0)/(t1-t0)*PW)), Y=v=>top+(1-v)*H;
   let s=`<svg viewBox="0 0 ${W} ${top+H+30}"><rect x="0" y="${top}" width="${PW}" height="${H}" fill="#f0ede7" rx="3"/>`;
-  const pts=WPH.filter(x=>x[0]>=t0 && x[1].length===K);
+  const tk=new Date(GAMES[0]?.date||Date.now()).getTime();
+  const pts=WPH.filter(x=>x[0]>=tk && x[1].length===K);
   let ex=0;
-  if(started && pts.length){
-    const all=[[t0,pts[0][1]],...pts,[Math.min(Date.now(),t1),cur]]; ex=X(all[all.length-1][0]);
+  if(started){
+    // start at the true pre-game odds at kickoff; stretches with no viewers are drawn as straight lines between points
+    const all=[[tk, pre||(pts[0]||[0,cur])[1]],...pts,[Math.min(Date.now(),t1),cur]]; ex=X(all[all.length-1][0]);
     if(K===2){
       const line=all.map(q=>`${X(q[0]).toFixed(1)},${Y(q[1][0]).toFixed(1)}`).join(' ');
-      s+=`<rect x="0" y="${top}" width="${ex.toFixed(1)}" height="${H}" fill="${RC[1]}" opacity=".9"/><polygon points="0,${top+H} ${line} ${ex.toFixed(1)},${top+H}" fill="${RC[0]}" opacity=".95"/><polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.4"/>`;
+      const x0=X(all[0][0]).toFixed(1);
+      s+=`<rect x="${x0}" y="${top}" width="${(ex-x0).toFixed(1)}" height="${H}" fill="${RC[1]}" opacity=".9"/><polygon points="${x0},${top+H} ${line} ${ex.toFixed(1)},${top+H}" fill="${RC[0]}" opacity=".95"/><polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.4"/>`;
       s+=`<circle cx="${ex.toFixed(1)}" cy="${Y(cur[0]).toFixed(1)}" r="4.5" fill="#fff" stroke="#15171b" stroke-width="1.5"/>`;
     } else for(let i=0;i<K;i++){ const line=all.map(q=>`${X(q[0]).toFixed(1)},${Y(q[1][i]).toFixed(1)}`).join(' ');
         s+=`<polyline points="${line}" fill="none" stroke="#fff" stroke-width="4"/><polyline points="${line}" fill="none" stroke="${RC[i]}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${ex.toFixed(1)}" cy="${Y(cur[i]).toFixed(1)}" r="3.5" fill="${RC[i]}" stroke="#fff" stroke-width="1.2"/>`; }
   } else {
+    if(pre) cur=pre;
     // before kickoff: show where everyone starts
     if(K===2){ s+=`<rect x="0" y="${top}" width="14" height="${H}" fill="${RC[1]}"/><rect x="0" y="${Y(cur[0])}" width="14" height="${top+H-Y(cur[0])}" fill="${RC[0]}"/>`; }
     else for(let i=0;i<K;i++) s+=`<line x1="0" x2="${PW}" y1="${Y(cur[i])}" y2="${Y(cur[i])}" stroke="${RC[i]}" stroke-width="1.6" stroke-dasharray="4 4" opacity=".7"/><circle cx="6" cy="${Y(cur[i])}" r="3.5" fill="${RC[i]}"/>`;
@@ -1232,7 +1245,7 @@ function wpChart(cur, started, names){
     const ord=cur.map((p,i)=>({i,y:Y(p)})).sort((a,b)=>a.y-b.y); for(let j=1;j<ord.length;j++) if(ord[j].y-ord[j-1].y<14) ord[j].y=ord[j-1].y+14;
     const over=ord[ord.length-1].y-(top+H-2); if(over>0) ord.forEach(o=>o.y-=over);
     ord.forEach(o=>s+=`<text x="${PW+6}" y="${(o.y+4).toFixed(1)}" font-size="11" font-weight="800" fill="${RC[o.i]}">${esc(String(names[o.i]).slice(0,9))} ${Math.round(cur[o.i]*100)}%</text>`);
-  } else if(started && pts.length) s+=`<text x="4" y="${top+H-6}" font-size="11" font-weight="800" fill="#fff">${esc(names[0])} ${Math.round(cur[0]*100)}%</text><text x="4" y="${top+14}" font-size="11" font-weight="800" fill="#fff">${esc(names[1])} ${Math.round(cur[1]*100)}%</text>`;
+  } else if(started) s+=`<text x="${X(tk)+5}" y="${top+H-6}" font-size="11" font-weight="800" fill="#fff">${esc(names[0])} ${Math.round(cur[0]*100)}%</text><text x="${X(tk)+5}" y="${top+14}" font-size="11" font-weight="800" fill="#fff">${esc(names[1])} ${Math.round(cur[1]*100)}%</text>`;
   s+=`<text x="0" y="${top+H+28}" font-size="9.5" fill="#8a8f98">${K===2?`Blue area = ${esc(names[0])}'s chance`:'Each line = that roster’s chance · dashed = even odds'} · saved for everyone in this matchup</text></svg>`;
   return s;
 }
