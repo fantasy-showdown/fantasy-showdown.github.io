@@ -200,7 +200,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 </div></div>
       <div class="dd"><button class="ddbtn" id="ddCptBtn" aria-expanded="false" aria-controls="ddCpt">Concepts</button><div class="ddp cdd" id="ddCpt" hidden><div>
       <b>Starter concepts</b>
-      <div class="cpst" id="cpst"></div><p class="note" style="margin:-4px 0 10px">Each starter uses the tile color plus 3 accent colors, so it fits one AMS.</p>
+      <div class="cpst" id="cpst"></div><p class="note" style="margin:-4px 0 10px">Each starter uses only 3 shapes, each in 3 accent colors, plus the tile color, so it fits one AMS.</p>
       <b>Save the current design</b>
       <div style="display:flex;gap:6px;margin:6px 0 4px"><input type="text" id="cptName" maxlength="60" placeholder="Concept name" style="flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"><button class="primary" id="cptSave">Save</button></div>
       <p class="note" id="cptWhere" style="margin:0 0 10px"></p>
@@ -361,9 +361,10 @@ function autoSize(id){
 }
 
 /* ---------- state ---------- */
+const DEFSZ=0.8;
 function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
-    .map(([shape,color])=>({shape,color,size:1,style:'fill',line:1.2}));
+    .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
   return {layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
     trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),tokens,designs:{hex:null,tri:null},custom:[],sel:null};
@@ -372,7 +373,7 @@ let st=defaults();
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.st)st=Object.assign(defaults(),o.st);}}catch(e){}
 st.custom.forEach(c=>{SHAPES[c.id]={id:c.id,name:c.name,parts:c.parts,builtin:false};});
 if(st.TH===3.2)st.TH=4;
-st.tokens.forEach(t=>{if(!(t.size>0))t.size=1;if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
+st.tokens.forEach(t=>{if(!(t.size>0))t.size=DEFSZ;if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
 function save(){try{localStorage.setItem(KEY,JSON.stringify({st}));}catch(e){}}
 const colorOf=id=>(st.palette.find(c=>c.id===id)||st.palette[0]);
 const shapeOf=id=>SHAPES[id]||SHAPES.circle;
@@ -738,7 +739,7 @@ document.addEventListener('click',e=>{
   const ps=e.target.closest('.ps');
   if(ps&&popFor){
     const {role,i}=popFor,id=ps.dataset.id;closePop(false);
-    if(role==='shape'){const tk=st.tokens[i];tk.shape=id;tk.size=1;}else if(role==='body')st.body=id;else if(role==='tray')st.trayColor=id;else st.tokens[i].color=id;
+    if(role==='shape'){const tk=st.tokens[i];tk.shape=id;tk.size=DEFSZ;}else if(role==='body')st.body=id;else if(role==='tray')st.trayColor=id;else st.tokens[i].color=id;
     refresh({lists:true,insp:role==='tok'||role==='body'||role==='shape'});return;
   }
   if(popFor&&!e.target.closest('#pop'))closePop();
@@ -762,10 +763,10 @@ document.querySelectorAll('.ddbtn').forEach(b=>b.addEventListener('click',e=>{
 document.addEventListener('click',e=>{if(!e.target.closest('.dd')&&!e.target.closest('#pop'))closeDD();
   const eb=e.target.closest('#ddExp button');if(eb)closeDD();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!popFor)closeDD();});
-$('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:1,style:'fill',line:1.2});refresh({lists:true,solve:true});});
+$('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:DEFSZ,style:'fill',line:1.2});refresh({lists:true,solve:true});});
 $('#tokList').addEventListener('change',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
-  if(f==='shape'){tk.shape=e.target.value;tk.size=1;refresh({lists:true});}
+  if(f==='shape'){tk.shape=e.target.value;tk.size=DEFSZ;refresh({lists:true});}
   else if(f==='style'){tk.style=e.target.value;refresh({lists:true});}
 });
 $('#tokList').addEventListener('input',e=>{
@@ -820,7 +821,7 @@ $('#svgIn').addEventListener('change',async e=>{
       ok.push(id);
     }catch(err){bad.push(f.name+': '+err.message);}
   }
-  if(ok.length===1){const t=st.tokens[st.tokens.length-1];t.shape=ok[0];t.size=1;}
+  if(ok.length===1){const t=st.tokens[st.tokens.length-1];t.shape=ok[0];t.size=DEFSZ;}
   m.textContent=(ok.length?`Imported ${ok.length} logo${ok.length>1?'s':''}${ok.length===1?' and assigned it to the last token':''}. Pick them from any token's shape list. `:'')+(bad.length?'Skipped: '+bad.join('; '):'');
   refresh({lists:true});scheduleSolve();
 });
@@ -1084,28 +1085,28 @@ const snapState=()=>{const o=JSON.parse(JSON.stringify(st));delete o.sel;delete 
 function applyState(o,keepView){
   const v=st.view;st=Object.assign(defaults(),JSON.parse(JSON.stringify(o)));st.sel=null;if(keepView!==false)st.view=v;
   (st.custom||[]).forEach(c=>{SHAPES[c.id]={id:c.id,name:c.name,parts:c.parts,builtin:false};});
-  st.tokens.forEach(t=>{if(!SHAPES[t.shape])t.shape='circle';if(!(t.size>0))t.size=1;if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
+  st.tokens.forEach(t=>{if(!SHAPES[t.shape])t.shape='circle';if(!(t.size>0))t.size=DEFSZ;if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
   build();if(!D()){R=rng(st.seed||11);autoDesign();R=Math.random;}
   syncControls();refresh({lists:true,solve:true});
 }
 const PRESETS={
-  ocean:{name:'Ocean / sea life',body:'navy',tokens:[['g_dolphin','white'],['g_tropical-fish','orange'],['g_sea-turtle','sky'],['g_seahorse','white'],['g_jellyfish','sky'],['g_clownfish','orange'],['g_shark-fin','white'],['g_octopus','sky']]},
-  safari:{name:'Safari animals',body:'brown',tokens:[['g_lion','orange'],['g_tiger-head','orange'],['g_flamingo','orange'],['g_elephant','beige'],['g_camel','beige'],['g_ostrich','beige'],['g_gorilla','black'],['g_rhinoceros-horn','black']]},
-  space:{name:'Space',body:'navy',tokens:[['g_moon','yellow'],['star','yellow'],['g_ringed-planet','yellow'],['g_rocket','orange'],['g_space-shuttle','orange'],['g_ufo','white'],['g_astronaut-helmet','white'],['g_satellite','white']]},
-  woodland:{name:'Woodland / camping',body:'green',tokens:[['g_pine_tree','beige'],['g_camping-tent','beige'],['g_mountains','beige'],['g_campfire','orange'],['g_acorn','orange'],['g_maple-leaf','orange'],['g_deer-head','black'],['g_fox-head','black']]},
-  farm:{name:'Farm',body:'red',tokens:[['g_cow','white'],['g_sheep','white'],['g_chicken','white'],['g_barn','yellow'],['g_wheat','yellow'],['g_sunflower','yellow'],['g_pig','black'],['g_farm-tractor','black']]},
-  pets:{name:'Pets',body:'burg',tokens:[['g_cat_head','white'],['g_sitting-dog','white'],['g_rabbit-head','white'],['g_dog_head','gold'],['g_paw-heart','gold'],['g_dog-house','gold'],['g_paw_print','sky'],['g_fish','sky']]},
-  birds:{name:'Birds',body:'sky',tokens:[['g_swan','white'],['g_peace-dove','white'],['g_owl','white'],['g_hummingbird','navy'],['g_egyptian-bird','navy'],['g_kiwi-bird','navy'],['g_flamingo','orange'],['g_toucan','orange']]},
-  dinos:{name:'Dinosaurs',body:'green',tokens:[['g_velociraptor','beige'],['g_triceratops-head','beige'],['g_dinosaur-egg','beige'],['g_dinosaur-rex','orange'],['g_t-rex-skull','orange'],['g_leaf','orange'],['g_palm-tree','black'],['g_mountains','black']]},
-  weather:{name:'Weather',body:'blue',tokens:[['g_sun','yellow'],['bolt','yellow'],['g_droplet','yellow'],['g_cloud','white'],['g_raining','white'],['g_snowflake-1','white'],['g_umbrella','orange'],['g_tornado','orange']]},
-  sports:{name:'Sports',body:'black',tokens:[['g_basketball-ball','orange'],['g_american-football-ball','orange'],['g_soccer-ball','white'],['g_bowling-pin','white'],['g_american-football-helmet','white'],['g_trophy','gold'],['m_medal','gold'],['m_hockey-puck','gold']]},
-  cards:{name:'Cards and dice',body:'black',tokens:[['g_spades','white'],['g_clubs','white'],['g_dice-six-faces-five','white'],['g_hearts','red'],['g_diamonds','red'],['g_card-joker','gold'],['g_crown','gold'],['star','gold']]},
-  holiday:{name:'Holiday',body:'green',tokens:[['g_snowman','white'],['m_snowflake','white'],['g_pine_tree','white'],['g_candy-canes','red'],['heart','red'],['g_ringing-bell','gold'],['star','gold'],['diamond','gold']]}
+  ocean:{name:'Ocean / sea life',body:'navy',shapes:['g_dolphin','g_sea-turtle','g_octopus'],colors:['white','sky','orange']},
+  safari:{name:'Safari animals',body:'brown',shapes:['g_lion','g_elephant','g_camel'],colors:['orange','beige','black']},
+  space:{name:'Space',body:'navy',shapes:['g_rocket','g_ringed-planet','g_moon'],colors:['yellow','orange','white']},
+  woodland:{name:'Woodland / camping',body:'green',shapes:['g_pine_tree','g_camping-tent','g_deer-head'],colors:['beige','orange','black']},
+  farm:{name:'Farm',body:'red',shapes:['g_cow','g_barn','g_farm-tractor'],colors:['white','yellow','black']},
+  pets:{name:'Pets',body:'burg',shapes:['g_cat_head','g_sitting-dog','g_rabbit-head'],colors:['white','gold','sky']},
+  birds:{name:'Birds',body:'sky',shapes:['g_swan','g_hummingbird','g_owl'],colors:['white','navy','orange']},
+  dinos:{name:'Dinosaurs',body:'green',shapes:['g_velociraptor','g_triceratops-head','g_dinosaur-rex'],colors:['beige','orange','black']},
+  weather:{name:'Weather',body:'blue',shapes:['g_sun','g_umbrella','bolt'],colors:['yellow','white','orange']},
+  sports:{name:'Sports',body:'black',shapes:['g_basketball-ball','g_american-football-ball','g_soccer-ball'],colors:['orange','white','gold']},
+  cards:{name:'Cards (all four suits)',body:'black',shapes:['g_spades','g_hearts','g_clubs','g_diamonds'],colors:['white','red','gold']},
+  holiday:{name:'Holiday',body:'green',shapes:['g_snowman','g_pine_tree','g_ringing-bell'],colors:['white','red','gold']}
 };
 function loadPreset(k){
   const p=PRESETS[k];const o=defaults();
   Object.assign(o,{body:p.body,trayColor:p.body,seed:7,designs:{hex:null,tri:null},
-    tokens:p.tokens.map(([shape,color])=>({shape,color,size:1,style:'fill',line:1.2}))});
+    tokens:p.colors.flatMap(color=>p.shapes.map(shape=>({shape,color,size:DEFSZ,style:'fill',line:1.2})))});
   applyState(o);$('#cptName').value=p.name;msg('Loaded the '+p.name+' starter. Press "New design with one solution" for other arrangements.','ok');
 }
 async function conceptThumb(){
