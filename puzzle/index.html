@@ -363,7 +363,7 @@ function autoSize(id){
 /* ---------- state ---------- */
 function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
-    .map(([shape,color])=>({shape,color,size:autoSize(shape),style:'fill',line:1.2}));
+    .map(([shape,color])=>({shape,color,size:1,style:'fill',line:1.2}));
   return {layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
     trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),tokens,designs:{hex:null,tri:null},custom:[],sel:null};
@@ -372,7 +372,7 @@ let st=defaults();
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.st)st=Object.assign(defaults(),o.st);}}catch(e){}
 st.custom.forEach(c=>{SHAPES[c.id]={id:c.id,name:c.name,parts:c.parts,builtin:false};});
 if(st.TH===3.2)st.TH=4;
-st.tokens.forEach(t=>{if(!(t.size>0))t.size=autoSize(t.shape);if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
+st.tokens.forEach(t=>{if(!(t.size>0))t.size=1;if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
 function save(){try{localStorage.setItem(KEY,JSON.stringify({st}));}catch(e){}}
 const colorOf=id=>(st.palette.find(c=>c.id===id)||st.palette[0]);
 const shapeOf=id=>SHAPES[id]||SHAPES.circle;
@@ -738,7 +738,7 @@ document.addEventListener('click',e=>{
   const ps=e.target.closest('.ps');
   if(ps&&popFor){
     const {role,i}=popFor,id=ps.dataset.id;closePop(false);
-    if(role==='shape'){const tk=st.tokens[i];tk.shape=id;tk.size=autoSize(id);}else if(role==='body')st.body=id;else if(role==='tray')st.trayColor=id;else st.tokens[i].color=id;
+    if(role==='shape'){const tk=st.tokens[i];tk.shape=id;tk.size=1;}else if(role==='body')st.body=id;else if(role==='tray')st.trayColor=id;else st.tokens[i].color=id;
     refresh({lists:true,insp:role==='tok'||role==='body'||role==='shape'});return;
   }
   if(popFor&&!e.target.closest('#pop'))closePop();
@@ -762,10 +762,10 @@ document.querySelectorAll('.ddbtn').forEach(b=>b.addEventListener('click',e=>{
 document.addEventListener('click',e=>{if(!e.target.closest('.dd')&&!e.target.closest('#pop'))closeDD();
   const eb=e.target.closest('#ddExp button');if(eb)closeDD();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!popFor)closeDD();});
-$('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:autoSize(sh),style:'fill',line:1.2});refresh({lists:true,solve:true});});
+$('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:1,style:'fill',line:1.2});refresh({lists:true,solve:true});});
 $('#tokList').addEventListener('change',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
-  if(f==='shape'){tk.shape=e.target.value;tk.size=autoSize(tk.shape);refresh({lists:true});}
+  if(f==='shape'){tk.shape=e.target.value;tk.size=1;refresh({lists:true});}
   else if(f==='style'){tk.style=e.target.value;refresh({lists:true});}
 });
 $('#tokList').addEventListener('input',e=>{
@@ -820,7 +820,7 @@ $('#svgIn').addEventListener('change',async e=>{
       ok.push(id);
     }catch(err){bad.push(f.name+': '+err.message);}
   }
-  if(ok.length===1){const t=st.tokens[st.tokens.length-1];t.shape=ok[0];t.size=autoSize(ok[0]);}
+  if(ok.length===1){const t=st.tokens[st.tokens.length-1];t.shape=ok[0];t.size=1;}
   m.textContent=(ok.length?`Imported ${ok.length} logo${ok.length>1?'s':''}${ok.length===1?' and assigned it to the last token':''}. Pick them from any token's shape list. `:'')+(bad.length?'Skipped: '+bad.join('; '):'');
   refresh({lists:true});scheduleSolve();
 });
@@ -1084,7 +1084,7 @@ const snapState=()=>{const o=JSON.parse(JSON.stringify(st));delete o.sel;delete 
 function applyState(o,keepView){
   const v=st.view;st=Object.assign(defaults(),JSON.parse(JSON.stringify(o)));st.sel=null;if(keepView!==false)st.view=v;
   (st.custom||[]).forEach(c=>{SHAPES[c.id]={id:c.id,name:c.name,parts:c.parts,builtin:false};});
-  st.tokens.forEach(t=>{if(!SHAPES[t.shape])t.shape='circle';if(!(t.size>0))t.size=autoSize(t.shape);if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
+  st.tokens.forEach(t=>{if(!SHAPES[t.shape])t.shape='circle';if(!(t.size>0))t.size=1;if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
   build();if(!D()){R=rng(st.seed||11);autoDesign();R=Math.random;}
   syncControls();refresh({lists:true,solve:true});
 }
@@ -1095,7 +1095,7 @@ const PRESETS={
 function loadPreset(k){
   const p=PRESETS[k];const o=defaults();
   Object.assign(o,{body:p.body,trayColor:p.trayColor,seed:7,designs:{hex:null,tri:null},
-    tokens:p.tokens.map(([shape,color])=>({shape,color,size:autoSize(shape),style:'fill',line:1.2}))});
+    tokens:p.tokens.map(([shape,color])=>({shape,color,size:1,style:'fill',line:1.2}))});
   applyState(o);$('#cptName').value=p.name;msg('Loaded the '+p.name+' starter. Press "New design with one solution" for other arrangements.','ok');
 }
 async function conceptThumb(){
