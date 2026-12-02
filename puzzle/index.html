@@ -221,6 +221,20 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 .stp .ar button::after{content:"";position:absolute;left:50%;top:50%;margin:-2px 0 0 -4px;border:4px solid transparent}
 .stp .ar button[data-st="1"]::after{border-bottom:5px solid currentColor;border-top:0}
 .stp .ar button[data-st="-1"]::after{border-top:5px solid currentColor;border-bottom:0}
+.tok{grid-template-columns:34px minmax(0,1fr) 58px 58px 76px 58px 44px!important;gap:5px!important}
+.tokhead{grid-template-columns:34px minmax(0,1fr) 58px 58px 76px 58px 44px!important;gap:5px!important}
+.tkcs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}
+.tkc{position:relative;display:inline-flex}
+.tok .tkcs .cp{width:24px;height:24px;border-radius:7px;padding:0;justify-content:center;font-size:14px;line-height:1}
+.tok .tkcs .cp i{width:16px;height:16px;border-radius:5px}
+.tok .tkcs .cp.add{border:1px dashed var(--line);background:transparent;color:var(--muted)}
+.tkc b{position:absolute;top:-5px;right:-5px;width:13px;height:13px;border-radius:50%;background:var(--ink,#222);color:var(--bg,#fff);font-size:10px;line-height:13px;text-align:center;cursor:pointer;display:none;font-weight:600}
+.tkc:hover b,.tkc:focus-within b{display:block}
+.rowact{display:flex;gap:2px}
+.rowact button{width:20px;height:28px;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer;border-radius:6px;font-size:13px}
+.rowact button:hover{background:var(--chip);color:var(--accent)}
+.tokhead span:nth-child(2){padding-left:4px}
+.tok,.tokhead{grid-template-columns:34px minmax(0,1fr) 54px 54px 72px 54px 42px!important}
 </style>
 
 <div class="top">
@@ -307,9 +321,9 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     </div>
     <div class="panel">
       <div class="tokh"><h2 style="margin:0">Tokens</h2><button id="tokAdd" class="mini">+ Add token</button></div>
-      <div class="tokhead"><span>Shape</span><span>Color</span><span>Size</span><span>Angle</span><span>Style</span><span>Line mm</span><span></span></div>
+      <div class="tokhead"><span>Shape</span><span>Colors</span><span>Size</span><span>Angle</span><span>Style</span><span>Line mm</span><span></span></div>
       <div id="tokList"></div>
-      <p class="note" id="svgMsg">Each token is a logo shape plus a filament color. A joint uses one token, split across two pieces.</p>
+      <p class="note" id="svgMsg">Each row is a shape; every color in the row becomes its own token with the same size, angle and style. Use the copy button to add a size variant.</p>
       <details class="finder tokmore"><summary>Import logos and credits</summary>
       <label class="check"><input type="checkbox" id="skipWhite" checked> Ignore white shapes when importing</label>
       <input type="file" id="svgIn" accept=".svg,image/svg+xml" multiple hidden>
@@ -926,9 +940,15 @@ const spHTML=(i,id)=>{const sh=shapeOf(id);return `<button type="button" class="
 const cpHTML=(role,i,cid)=>{const c=colorOf(cid);return `<button type="button" class="cp" data-role="${role}" data-i="${i}" aria-haspopup="listbox" aria-expanded="false" title="${esc(c.name)} (click to change)" aria-label="${role==='tok'?'Token '+(i+1)+' color':role==='body'?'Tile color':'Tray color'}: ${esc(c.name)}"><i style="background:${esc(c.hex)}"></i><span>${esc(c.name)}</span></button>`;};
 const shapeOpts=sel=>Object.values(SHAPES).map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('');
 const stp=(f,v,mn,mx,sp,lab,dis)=>`<span class="stp"><input type="number" class="tsz" data-f="${f}" min="${mn}" max="${mx}" step="${sp}" value="${v}" aria-label="${lab}"${dis?' disabled':''}><span class="ar"><button type="button" data-st="1" tabindex="-1" aria-label="Increase"${dis?' disabled':''}></button><button type="button" data-st="-1" tabindex="-1" aria-label="Decrease"${dis?' disabled':''}></button></span></span>`;
+function ensureG(){let m=0;st.tokens.forEach(t=>{if(t.g!=null)m=Math.max(m,t.g);});const key={};st.tokens.forEach(t=>{if(t.g==null){const k=[t.shape,(t.size||1).toFixed(2),t.rot||0,t.style||'fill',t.line||1.2].join('|');if(key[k]==null)key[k]=++m;t.g=key[k];}});}
+function tokGroups(){ensureG();const o=[],ix={};st.tokens.forEach((t,i)=>{if(ix[t.g]==null){ix[t.g]=o.length;o.push({g:t.g,ids:[]});}o[ix[t.g]].ids.push(i);});return o;}
+function removeTokens(del){const del2=new Set(del),map={};let n=0;st.tokens.forEach((_,i)=>{if(!del2.has(i))map[i]=n++;});st.tokens=st.tokens.filter((_,i)=>!del2.has(i));const J=D();Object.keys(J).forEach(k=>{const t=J[k].t;J[k].t=map[t]!=null?map[t]:0;});}
+function redesignTokens(){st.designs[st.layout]=null;st.sel=null;build();R=Math.random;autoDesign();refresh({lists:true,solve:true});}
 function renderLists(){
   $('#bodySel').innerHTML=cpHTML('body',0,st.body);$('#traySel2').innerHTML=cpHTML('tray',0,st.trayColor);
-  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}">${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}${stp('size',(tk.size||1).toFixed(2),.2,2.2,.05,'Token '+(i+1)+' size multiplier')}${stp('rot',Math.round(tk.rot||0),-180,180,15,'Token '+(i+1)+' angle offset in degrees')}<span class="seg tfl" role="group" aria-label="Token ${i+1} style"><button type="button" data-v="fill" aria-pressed="${tk.style!=='outline'}">Fill</button><button type="button" data-v="outline" aria-pressed="${tk.style==='outline'}">Line</button></span>${stp('line',(tk.line||1.2).toFixed(1),.6,3,.1,'Token '+(i+1)+' line width in mm',tk.style!=='outline')}<button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button></div>`).join('');
+  $('#tokList').innerHTML=tokGroups().map((G,r)=>{const i0=G.ids[0],tk=st.tokens[i0],g=G.g,many=G.ids.length>1;
+    const chips=G.ids.map(i=>{const c=colorOf(st.tokens[i].color);return `<span class="tkc"><button type="button" class="cp" data-role="tok" data-i="${i}" aria-haspopup="listbox" aria-expanded="false" title="${esc(c.name)} (click to change)" aria-label="Row ${r+1} color: ${esc(c.name)}"><i style="background:${esc(c.hex)}"></i></button>${many?`<b data-rmt="${i}" role="button" title="Remove ${esc(c.name)} from this row" aria-label="Remove ${esc(c.name)}">×</b>`:''}</span>`;}).join('');
+    return `<div class="tok" data-g="${g}" data-i="${i0}">${spHTML(i0,tk.shape)}<div class="tkcs">${chips}<button type="button" class="cp add" data-role="tokadd" data-i="${g}" aria-haspopup="listbox" aria-expanded="false" title="Add a color to this row" aria-label="Add color to row ${r+1}">+</button></div>${stp('size',(tk.size||1).toFixed(2),.2,2.2,.05,'Row '+(r+1)+' size multiplier')}${stp('rot',Math.round(tk.rot||0),-180,180,15,'Row '+(r+1)+' angle offset in degrees')}<span class="seg tfl" role="group" aria-label="Row ${r+1} style"><button type="button" data-v="fill" aria-pressed="${tk.style!=='outline'}">Fill</button><button type="button" data-v="outline" aria-pressed="${tk.style==='outline'}">Line</button></span>${stp('line',(tk.line||1.2).toFixed(1),.6,3,.1,'Row '+(r+1)+' line width in mm',tk.style!=='outline')}<span class="rowact"><button type="button" data-f="dup" title="Duplicate this row as a size variant" aria-label="Duplicate row ${r+1}">⧉</button><button type="button" data-f="del" title="Remove this row" aria-label="Remove row ${r+1}">×</button></span></div>`;}).join('');
   renderGen();
   $('#palEdit').innerHTML=st.palette.map((c,i)=>`<div class="palrow" data-i="${i}"><input type="color" value="${esc(c.hex)}" data-f="hex" aria-label="Color of ${esc(c.name)}"><input type="text" value="${esc(c.name)}" data-f="name" aria-label="Name"><button data-f="del" aria-label="Delete ${esc(c.name)}">×</button></div>`).join('');
 }
@@ -1067,7 +1087,7 @@ function closePop(focus){if(!popFor)return;popFor.btn.setAttribute('aria-expande
 function openPop(btn){
   if(popFor&&popFor.btn===btn){closePop();return;}
   closePop();
-  const role=btn.dataset.role,i=+btn.dataset.i,cur=(role==='bgs'||role==='gs'||role==='gc')?null:role==='shape'?st.tokens[i].shape:role==='body'?st.body:role==='tray'?st.trayColor:st.tokens[i].color;
+  const role=btn.dataset.role,i=+btn.dataset.i,cur=(role==='bgs'||role==='gs'||role==='gc'||role==='tokadd')?null:role==='shape'?st.tokens[i].shape:role==='body'?st.body:role==='tray'?st.trayColor:st.tokens[i].color;
   popFor={btn,role,i};btn.setAttribute('aria-expanded','true');
   pop.classList.toggle('shapes',role==='shape'||role==='bgs'||role==='gs');
   pop.innerHTML=(role==='shape'||role==='bgs'||role==='gs')?shapePickerHTML(role==='bgs'?(st.bg.shapes||[]):role==='gs'?st.gen.shapes:[st.tokens[i].shape]):st.palette.map(c=>`<button type="button" class="ps" role="option" data-id="${esc(c.id)}" aria-selected="${role==='gc'?st.gen.colors.includes(c.id):c.id===cur}"><i style="background:${esc(c.hex)}"></i><span>${esc(c.name)}</span></button>`).join('');
@@ -1090,7 +1110,8 @@ document.addEventListener('click',e=>{
   }
   if(ps&&popFor){
     const {role,i}=popFor,id=ps.dataset.id;closePop(false);
-    if(role==='shape'){const tk=st.tokens[i];tk.shape=id;tk.size=/^ln_/.test(id)?1.7:DEFSZ;}else if(role==='body')st.body=id;else if(role==='tray')st.trayColor=id;else st.tokens[i].color=id;
+    if(role==='tokadd'){const src=st.tokens.filter(t=>t.g===i);if(!src.length||src.some(t=>t.color===id))return;st.tokens.push({...src[0],color:id});redesignTokens();return;}
+    if(role==='shape'){const tk=st.tokens[i],g=tk.g,sz=/^ln_/.test(id)?1.7:DEFSZ;st.tokens.forEach(t=>{if(t.g===g){t.shape=id;t.size=sz;}});}else if(role==='body')st.body=id;else if(role==='tray')st.trayColor=id;else st.tokens[i].color=id;
     refresh({lists:true,insp:role==='tok'||role==='body'||role==='shape'});return;
   }
   if(popFor&&!e.target.closest('#pop'))closePop();
@@ -1129,30 +1150,32 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 });
 $('#rotSel').addEventListener('change',e=>{genInit();st.gen.rot=e.target.value;renderGen();save();});
 $('#gGo').addEventListener('click',()=>{const b=$('#gGo');b.disabled=true;b.textContent='Generating…';setTimeout(()=>{try{generateSet();closeDD();}finally{b.disabled=false;b.textContent='Generate';}},30);});
-$('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:DEFSZ,style:'fill',line:1.2});refresh({lists:true,solve:true});});
+$('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:DEFSZ,style:'fill',line:1.2,g:Math.max(0,...st.tokens.map(t=>t.g||0))+1});refresh({lists:true,solve:true});});
 $('#tokList').addEventListener('change',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
   if(f==='shape'){tk.shape=e.target.value;tk.size=/^ln_/.test(e.target.value)?1.7:DEFSZ;refresh({lists:true});}
   else if(f==='outline'){tk.style=e.target.checked?'outline':'fill';refresh({lists:true});}
 });
 $('#tokList').addEventListener('input',e=>{
-  const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
+  const row=e.target.closest('.tok');if(!row)return;const g=+row.dataset.g,f=e.target.dataset.f;
   if(f!=='size'&&f!=='line'&&f!=='rot')return;
-  const v=parseFloat(e.target.value);if(f==='rot'){if(isNaN(v))return;tk.rot=Math.max(-180,Math.min(180,v));refresh({insp:false});return;}if(!(v>0))return;tk[f]=v;
-  const o=e.target.parentNode.querySelector(f==='size'?'output':'input[data-f="line"]+output');if(o)o.textContent=f==='size'?tk.size.toFixed(2)+'×':tk.line.toFixed(1)+' mm';
+  const v=parseFloat(e.target.value);if(isNaN(v))return;if(f!=='rot'&&!(v>0))return;
+  const val=f==='rot'?Math.max(-180,Math.min(180,v)):v;
+  st.tokens.forEach(t=>{if(t.g===g)t[f]=val;});
   refresh({insp:false});
 });
 $('#tokList').addEventListener('click',e=>{
   const sb=e.target.closest('button[data-st]');
   if(sb){const inp=sb.closest('.stp').querySelector('input');if(inp.disabled)return;const sp=parseFloat(inp.step)||1,mn=parseFloat(inp.min),mx=parseFloat(inp.max),dec=sp<.1?2:sp<1?1:0;let v=(parseFloat(inp.value)||0)+(+sb.dataset.st)*sp;v=Math.max(mn,Math.min(mx,v));inp.value=v.toFixed(dec);inp.dispatchEvent(new Event('input',{bubbles:true}));return;}
-  const au=e.target.closest('button[data-f="auto"]');
-  if(au){const tk=st.tokens[+au.closest('.tok').dataset.i];tk.size=autoSize(tk.shape);refresh({lists:true,insp:false});return;}
-  const fl=e.target.closest('.tfl button');if(fl){const tk=st.tokens[+fl.closest('.tok').dataset.i];tk.style=fl.dataset.v;refresh({lists:true});return;}
+  const rm=e.target.closest('[data-rmt]');
+  if(rm){const i=+rm.dataset.rmt,g=st.tokens[i].g;if(st.tokens.filter(t=>t.g===g).length>1&&st.tokens.length>2){removeTokens([i]);refresh({lists:true,solve:true});}return;}
+  const fl=e.target.closest('.tfl button');if(fl){const g=+fl.closest('.tok').dataset.g;st.tokens.forEach(t=>{if(t.g===g)t.style=fl.dataset.v;});refresh({lists:true});return;}
+  const dp=e.target.closest('button[data-f="dup"]');
+  if(dp){const g=+dp.closest('.tok').dataset.g,src=st.tokens.filter(t=>t.g===g),ng=Math.max(...st.tokens.map(t=>t.g))+1;let sz=(src[0].size||1)*1.35;if(sz>2.2)sz=(src[0].size||1)/1.35;sz=+sz.toFixed(2);src.forEach(t=>st.tokens.push({...t,size:sz,g:ng}));redesignTokens();return;}
   const b=e.target.closest('button[data-f="del"]');if(!b)return;
-  if(st.tokens.length<=2){return;}
-  const i=+b.closest('.tok').dataset.i;st.tokens.splice(i,1);
-  const J=D();Object.keys(J).forEach(k=>{if(J[k].t===i)J[k].t=0;else if(J[k].t>i)J[k].t--;});
-  refresh({lists:true,solve:true});
+  const g=+b.closest('.tok').dataset.g,del=[];st.tokens.forEach((t,i)=>{if(t.g===g)del.push(i);});
+  if(st.tokens.length-del.length<2)return;
+  removeTokens(del);refresh({lists:true,solve:true});
 });
 $('#palEdit').addEventListener('input',e=>{
   const row=e.target.closest('.palrow');if(!row)return;const c=st.palette[+row.dataset.i];
