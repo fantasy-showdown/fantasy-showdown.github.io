@@ -286,6 +286,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="dd"><button class="ddbtn" id="ddTrayBtn" aria-expanded="false" aria-controls="ddTray">Tray settings</button><div class="ddp" id="ddTray" hidden><div>
             <label class="check"><input type="checkbox" id="showTray"> Show tray in Solved view</label>
       <div class="row"><label for="trayW">Wall width</label><input id="trayW" type="range" min="8" max="25" step="1"><output id="trayW_o"></output></div>
+      <p class="note" id="trayWNote" style="margin:2px 0 6px"></p>
       <div class="row"><label for="trayR">Corner radius</label><input id="trayR" type="range" min="0" max="30" step="1"><output id="trayR_o"></output></div>
       <p class="note k" id="trayDims"></p>
       <button class="wide" id="trayZipBtn">Download tray layers (.zip)</button>
@@ -391,7 +392,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <label class="check" id="gapWrap" style="margin:0">Gap <input type="range" id="gap" min="0" max="12" step=".5" style="width:110px"><span class="k" id="gap_o"></span></label>
       <label class="check" style="margin:0"><input type="checkbox" id="ids"> Piece numbers</label>
       <div class="seg" id="layoutSeg" role="group" aria-label="Layout">
-        <button data-l="hex" aria-pressed="true">Hexagon · 16</button><button data-l="tri" aria-pressed="false">Triangle · 16</button>
+        <button data-l="hex" aria-pressed="true">Hexagon · 16</button><button data-l="tri" aria-pressed="false">Triangle · 16</button><button data-l="rh" aria-pressed="false">Rhombus · 18</button>
       </div>
       <button class="primary" id="newBtn">New design with one solution</button>
       <button id="shuffleBtn">Reshuffle plate order</button>
@@ -554,6 +555,8 @@ let slots=[],joints={};
 function build(){
   const rows=st.layout==='hex'
     ?[{r:0,x:0,s:'UDU'},{r:1,x:-1,s:'UDUDU'},{r:2,x:-1,s:'DUDUD'},{r:3,x:0,s:'DUD'}]
+    :st.layout==='rh'
+    ?[0,1,2].map(r=>({r,x:-r,s:'UDUDUD'}))
     :[0,1,2,3].map(r=>({r,x:-r,s:'UDUDUDU'.slice(0,2*r+1)}));
   slots=[];const S=st.S,H1=SQ3/2;
   rows.forEach(row=>[...row.s].forEach((ch,i)=>slots.push({row:row.r,xh:row.x+i,up:ch==='U'})));
@@ -1038,7 +1041,11 @@ $('#inlay').addEventListener('change',e=>{st.inlay=e.target.checked;syncFace();s
 $('#diff').addEventListener('change',e=>{st.diff=e.target.value;save();});
 $('#bed').addEventListener('change',e=>{st.bed=+e.target.value;refresh({insp:false});});
 document.querySelectorAll('#layoutSeg button').forEach(b=>b.addEventListener('click',()=>{
-  st.layout=b.dataset.l;st.sel=null;build();if(!D())autoDesign();syncControls();refresh({solve:true});}));
+  st.layout=b.dataset.l;st.sel=null;build();
+  const fitsPlate=()=>{const g=trayGeomW(Math.min(10,st.trayW));let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.outer.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});return x1-x0<=st.bed-4&&y1-y0<=st.bed-4;};
+  const S0=st.S;while(st.S>30&&!fitsPlate()){st.S-=1;build();}
+  if(st.S!==S0)msg('This layout does not fit the '+st.bed+' mm plate at '+S0+' mm pieces, so the piece side was set to '+st.S+' mm, the largest that fits.','warn');
+  if(!D())autoDesign();syncControls();refresh({solve:true});}));
 document.querySelectorAll('#viewSeg button').forEach(b=>b.addEventListener('click',()=>{st.view=b.dataset.v;syncControls();refresh({insp:false});}));
 $('#newBtn').addEventListener('click',()=>{
   const btn=$('#newBtn');btn.disabled=true;btn.textContent='Searching…';
@@ -1235,9 +1242,17 @@ function hullOf(pts){
   [...P].reverse().forEach(p=>{while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=1e-6)up.pop();up.push(p);});
   return lo.slice(0,-1).concat(up.slice(0,-1));
 }
-function trayGeom(){
+function trayWEff(){
+  const cap=st.bed-4;let W=st.trayW,res=null;
+  for(;W>=8;W-=.5){const g=trayGeomW(W);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.outer.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});if(x1-x0<=cap&&y1-y0<=cap){res=W;break;}}
+  if(res==null)res=8;
+  const n=document.getElementById('trayWNote');if(n)n.textContent=res<st.trayW?`Wall narrowed to ${res} mm so the tray fits the ${st.bed} mm plate.`:'';
+  return res;
+}
+function trayGeom(){return trayGeomW(trayWEff());}
+function trayGeomW(W){
   const pts=[];slots.forEach(s=>s.v.forEach(p=>pts.push(p)));
-  const h=hullOf(pts),n=h.length,W=st.trayW;
+  const h=hullOf(pts),n=h.length;
   const sgn=ringArea(h)>0?1:-1;
   const nrm=(a,b)=>{const d=unit(sub(b,a));return sgn>0?[d[1],-d[0]]:[-d[1],d[0]];};
   const mitre=h.map((p,i)=>{const a=h[(i+n-1)%n],b=h[(i+1)%n],n1=nrm(a,p),n2=nrm(p,b),k=W/(1+n1[0]*n2[0]+n1[1]*n2[1]);
@@ -1285,7 +1300,7 @@ function trayLayers0(opts){
   const raw=!!(opts&&opts.raw);
   const pc=PC();if(!pc)throw new Error('The geometry library did not load. Check your connection and reload.');
   const g0=trayGeom(),bb=trayBox(),bed=st.bed,g={outer:jr(g0.outer),pocket:jr(g0.pocket)};
-  if(!raw&&(bb.w>bed-4||bb.h>bed-4))throw new Error(`The tray is ${bb.w.toFixed(0)} × ${bb.h.toFixed(0)} mm and does not fit a ${bed} mm plate. Reduce piece side or wall width.`);
+  if(!raw&&(bb.w>bed-4||bb.h>bed-4))throw new Error(`The tray is ${bb.w.toFixed(0)} × ${bb.h.toFixed(0)} mm and does not fit a ${bed} mm plate. Reduce the piece side.`);
   const ox=raw?0:bed/2-(bb.x0+bb.x1)/2,oy=raw?0:bed/2-(bb.y0+bb.y1)/2;
   const ring=pc.difference([g.outer],[g.pocket]);let used=null;const logos={};
   borderLogos().concat(trayDecor()).forEach(L=>{
@@ -1731,7 +1746,7 @@ function lineShapes(){
   if(!D()){R=rng(11);autoDesign();R=Math.random;}
   syncControls();renderLists();renderInspector();render();scheduleSolve();syncNums();
 })();
-window.__designer={trayLayers,flipPieces,lineIds:()=>Object.keys(SHAPES).filter(k=>k.startsWith("ln_")),shapeById:id=>SHAPES[id],shapeOk:id=>!!SHAPES[id],PRESETS,applyState,loadPreset,loadConcepts,st:()=>st,solve,layersFor,autoDesign,slots:()=>slots,flatten:flattenSVG,trayLayers,buildMeshes,polyArea};
+window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()=>Object.keys(SHAPES).filter(k=>k.startsWith("ln_")),shapeById:id=>SHAPES[id],shapeOk:id=>!!SHAPES[id],PRESETS,applyState,loadPreset,loadConcepts,st:()=>st,solve,layersFor,autoDesign,slots:()=>slots,flatten:flattenSVG,trayLayers,buildMeshes,polyArea};
 })();
 </script>
 </body></html>
