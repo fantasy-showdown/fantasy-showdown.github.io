@@ -138,28 +138,36 @@ input.numin::-webkit-outer-spin-button,input.numin::-webkit-inner-spin-button{-w
 .bedr{fill:var(--bed);stroke:var(--line);stroke-width:.6}
 textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;background:var(--stage);color:var(--ink);border:1px solid var(--line);border-radius:7px;margin-top:8px}
 .msg{min-height:1.4em;margin:8px 0 0;font-size:12.5px}
-@media (min-width:1240px){
-  body{padding-block:8px 12px}
-  .top{margin-bottom:8px;align-items:center}.sub{display:none}h1{font-size:19px}
-  .grid{grid-template-columns:minmax(0,1fr) 350px;gap:10px}
-  .stagewrap{grid-column:1;grid-row:1;display:flex;flex-direction:column;height:calc(100vh - 74px)}
-  .col.left{grid-column:2;grid-row:1}
-  .col.left>.panel{position:sticky;top:8px;max-height:calc(100vh - 70px);overflow-y:auto;padding:10px 12px}
-  .col.left h2{margin-bottom:6px}
-  .stagewrap{padding:8px}.stagewrap .note{margin:0 0 4px!important}
+.tok{grid-template-columns:16px 38px 38px 54px 44px 54px 22px!important;gap:6px!important;justify-content:start}
+.tokhead{grid-template-columns:16px 38px 38px 54px 44px 54px 22px!important;font-size:10.5px}
+.tok .cp span,.tok .cp::after{display:none}.tok .cp{justify-content:center;padding:4px;width:38px}.tok .cp i{width:20px;height:20px}.tok .cp svg{width:20px;height:20px}
+.tok .tln:disabled{opacity:.4}
+.tok .tsz::-webkit-inner-spin-button,.tok .tsz::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.tok .tsz{padding:4px 3px}
+#genSec #genPanel .row{align-items:start}
+.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px}
+.acts .dd{position:static}
+.ddp{position:fixed;z-index:60}
+#genSec #genPanel{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+#genSec #genPanel>.note,#genSec #genPanel>#gGo{grid-column:1 / -1}
+#genSec #genPanel .row{margin-bottom:8px!important}
+.panel h2{margin-bottom:8px}
+#bgSec .row{grid-template-columns:104px 1fr 40px}
+@media (min-width:1100px){
+  body{padding-block:8px 8px}
+  .top{margin-bottom:6px;align-items:center}.sub{display:none}h1{font-size:19px}
+  .grid{grid-template-columns:500px minmax(0,1fr);gap:10px}
+  .col.left{grid-column:1;grid-row:1;height:calc(100vh - 66px);overflow-y:auto;padding-right:4px;gap:10px}
+  .stagewrap{grid-column:2;grid-row:1;display:flex;flex-direction:column;height:calc(100vh - 66px);padding:8px}
+  .stagewrap .note{margin:0 0 4px!important}
   .stagewrap .stage{flex:1 1 0;min-height:0;position:relative;display:flex}
-  .stage svg{flex:1;min-height:0;height:100%;max-height:none;width:100%}
+  .stage svg{flex:1;min-height:0;height:100%;max-height:none;width:100%;touch-action:none;cursor:grab}
   #c3d{flex:1;height:100%;min-height:0}
   #stageNote{margin:4px 0 0!important}
   .tok{margin-bottom:4px!important;padding-bottom:4px!important}
 }
-.stagewrap .bar{margin-bottom:5px!important;gap:4px 8px!important}
-.stagewrap .bar button,.stagewrap .bar select,.stagewrap .bar .ddbtn{padding:3px 8px;font-size:12px;border-radius:6px;line-height:1.35}
-.stagewrap .seg button{padding:3px 9px}.stagewrap .bar label{font-size:12px}
-.stagewrap .bar input[type=range]{width:64px}.stagewrap .bar input.numin{max-width:44px;padding:2px 3px;font-size:11px}
-.stagewrap .bar .cp{padding:3px 7px;font-size:12px}.stagewrap .bar .cp i{width:14px;height:14px}
-#rotSel,#diff{max-width:150px}
-.ddp #genPanel button,.ddp #genPanel select{font-size:13px}
+.stagewrap .bar{margin-bottom:5px;gap:4px 8px}
+.stagewrap .bar button,.bar select,.acts button,.acts .ddbtn{padding:3px 9px;font-size:12px;border-radius:6px;line-height:1.35}
+.stagewrap .seg button{padding:3px 10px}
 @media (max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}.col.left{order:2}}
 </style>
 
@@ -174,98 +182,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 <div class="grid">
 
 
-  <aside class="col left">
-    <div class="panel">
-      <h2>Token table</h2>
-      <div class="tokhead"><span>#</span><span>Shape</span><span>Color</span><span>Size</span><span title="Outline instead of filled">Line</span><span></span></div>
-      <div id="tokList"></div>
-      <button id="tokAdd" class="wide">Add token</button>
-      <div style="height:8px"></div>
-      <label class="check"><input type="checkbox" id="skipWhite" checked> Ignore white shapes when importing</label>
-      <input type="file" id="svgIn" accept=".svg,image/svg+xml" multiple hidden>
-      <button id="svgBtn" class="wide">Import logos from SVG files</button>
-      <p class="note" id="svgMsg">Each token is a logo shape plus a filament color. A joint uses one token, split across two pieces.</p>
-      <p class="note" style="margin:6px 0 4px">Fish, sea life and safari animal shapes: <a href="https://game-icons.net" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Game-icons.net</a> artists, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">CC BY 3.0</a>. Other icons: Material Design Icons (Apache 2.0).</p>
-      <details class="finder"><summary>Where to find logos</summary><ul><li><a href="https://brand.vt.edu/downloads.html" target="_blank" rel="noopener noreferrer">Virginia Tech</a></li><li><a href="https://identity.unc.edu/brand/university-logo/" target="_blank" rel="noopener noreferrer">UNC Chapel Hill</a></li><li><a href="https://brand.ncsu.edu/downloads" target="_blank" rel="noopener noreferrer">NC State</a></li><li><a href="https://brand.psu.edu/additional-resources/master-downloads" target="_blank" rel="noopener noreferrer">Penn State</a></li><li><a href="https://www.trademark.af.mil/Branding" target="_blank" rel="noopener noreferrer">Air Force (official marks)</a></li><li><a href="https://www.af.mil/News/Art/igtag/Logos/" target="_blank" rel="noopener noreferrer">Air Force logos (af.mil)</a></li><li><a href="https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/goairforcefalcons.com/documents/2024/3/21/AF_Athletics_Style_Guide.pdf" target="_blank" rel="noopener noreferrer">Air Force Athletics style guide (PDF)</a></li><li><a href="https://news.alaskaair.com/images-videos/alaska-airlines-brand-assets/" target="_blank" rel="noopener noreferrer">Alaska Airlines brand assets</a></li><li><a href="https://www.boeing.com/company/brand" target="_blank" rel="noopener noreferrer">Boeing logos and trademarks</a></li><li><a href="https://commons.wikimedia.org/wiki/Category:SVG_logos_of_universities_and_colleges_in_the_United_States" target="_blank" rel="noopener noreferrer">Wikimedia Commons: US university SVG logos</a></li><li><a href="https://logotyp.us/" target="_blank" rel="noopener noreferrer">logotyp.us (NCAA and college logos)</a></li><li><a href="https://cannonfield.com" target="_blank" rel="noopener noreferrer">Cannon Field</a></li><li><a href="https://opcustomhomes.com" target="_blank" rel="noopener noreferrer">OP Custom Homes</a></li><li><a href="https://leggettcp.com" target="_blank" rel="noopener noreferrer">Leggett Capital Partners</a></li></ul><p class="note">Look for SVG downloads. Many brand pages offer EPS or PDF instead; open those in Inkscape or Illustrator and save as SVG. Choose bold, single-color marks. College and company logos are trademarked, so these are for personal gifts, not for sale.</p></details>
-    </div>
-  </aside>
-
-  <section class="stagewrap">
-    <div class="bar">
-      <div class="seg" id="viewSeg" role="group" aria-label="View"><button data-v="solved" aria-pressed="true">Solved</button><button data-v="plate" aria-pressed="false">Print plate</button><button data-v="3d" aria-pressed="false">3D</button></div>
-      <span class="seg" id="camSeg" role="group" aria-label="Camera" hidden><button data-p="0.95">Angled</button><button data-p="0.08">Top</button><button data-p="3.06">Underside</button></span>
-      <label class="check" id="liftWrap" style="margin:0" hidden>Lift <input type="range" id="lift" min="0" max="40" step="1" style="width:110px"><span class="k" id="lift_o"></span></label>
-      <label class="check" id="gapWrap" style="margin:0">Gap <input type="range" id="gap" min="0" max="12" step=".5" style="width:110px"><span class="k" id="gap_o"></span></label>
-      <label class="check" style="margin:0"><input type="checkbox" id="ids"> Piece numbers</label>
-    </div>
-    <div class="bar design">
-      <span class="barlbl">Design</span>
-      <select id="diff" aria-label="Difficulty"><option value="easy">Easier</option><option value="medium">Medium</option><option value="hard">Harder</option></select>
-      <select id="rotSel" aria-label="Rotation steps: fewer angles make a harder puzzle" title="Rotation steps: fewer angles make a harder puzzle"><option value="8">Rotation: 8 angles (easiest)</option><option value="4">Rotation: 4 angles</option><option value="3">Rotation: 3 angles</option><option value="2">Rotation: 2 angles</option><option value="1">Rotation: 1 angle, all aligned (hardest)</option></select>
-      <button class="primary" id="newBtn">New design with one solution</button>
-      <button id="shuffleBtn">Reshuffle plate order</button>
-    </div>
-    <div class="bar heights">
-      <span class="barlbl">Heights</span>
-      <label class="check hs" title="Total thickness of each tile. The tray wall is the same height so the tops sit flush.">Tile height <input type="range" id="TH" min="2" max="6" step=".2"><output id="TH_o"></output></label>
-      <label class="check hs" title="How far the logo colors go down from the top. Shallow means color changes in only the top layers, so it prints faster. Set it to the tile height or more for full-depth logos.">Logo depth <input type="range" id="logoDepth" min="0.4" max="6" step=".2"><output id="logoDepth_o"></output></label>
-      <label class="check hs" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height.">Tray floor <input type="range" id="trayFloor" min="1" max="4" step=".2"><output id="trayFloor_o"></output></label>
-    </div>
-    <div class="bar menus">
-      <div class="seg" id="layoutSeg" role="group" aria-label="Layout">
-        <button data-l="hex" aria-pressed="true">Hexagon · 16</button><button data-l="tri" aria-pressed="false">Triangle · 16</button>
-      </div>
-      <div class="dd"><button class="ddbtn" id="ddPuzBtn" aria-expanded="false" aria-controls="ddPuz">Puzzle</button><div class="ddp" id="ddPuz" hidden>
-      <div class="row"><label for="S">Piece side</label><input id="S" type="range" min="30" max="70" step="1"><output id="S_o"></output></div>
-      <div class="row"><label for="CR">Corner radius</label><input id="CR" type="range" min="0" max="6" step=".5"><output id="CR_o"></output></div>
-      <div class="row"><label for="clr">Fit clearance</label><input id="clr" type="range" min="0" max="1.2" step=".1"><output id="clr_o"></output></div>
-      <div class="row"><label for="logo">Logo size</label><input id="logo" type="range" min=".25" max=".9" step=".01"><output id="logo_o"></output></div>
-      <div class="row"><label for="nudge">Logo nudge</label><input id="nudge" type="range" min="-3" max="3" step=".25"><output id="nudge_o"></output></div>
-      <label class="check"><input type="checkbox" id="trayMatch"> Border edges carry logos for the tray</label>
-      <p class="note">Sizes are mm. Clearance shrinks each piece so it drops into the tray pocket. Nudge slides every logo toward one side of its edge.</p>
-      </div></div>
-      <div class="dd"><button class="ddbtn" id="ddGenBtn" aria-expanded="false" aria-controls="ddGen" title="Pick shapes and colors and let the program build the token set">Logo set</button><div class="ddp wide" id="ddGen" hidden>
-    <div id="genPanel">
-      <h2>Build my logo set</h2>
-      <p class="note" style="margin:0 0 8px">Choose a pool of shapes and accent colors, then let the program pick and pair them. Your tile color is the 4th filament.</p>
-      <div class="row"><label>Shape pool</label><div><div class="gchips" id="gShapeChips"></div><button type="button" class="cp" data-role="gs" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose shapes</span></button></div></div>
-      <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNS" min="1" max="4" step="1" aria-label="Number of shapes"><select id="gSM" aria-label="How shapes are chosen"><option value="pick">shapes: first in pool</option><option value="random">shapes: random from pool</option></select></div></div>
-      <div class="row"><label>Color pool</label><div><div class="gchips" id="gColChips"></div><button type="button" class="cp" data-role="gc" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose colors</span></button></div></div>
-      <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNC" min="1" max="3" step="1" aria-label="Number of accent colors"><select id="gCM" aria-label="How colors are chosen"><option value="pick">accents: first in pool</option><option value="random">accents: random from pool</option></select></div></div>
-      <div class="row"><label>Pairing</label><div style="display:grid;grid-template-columns:1fr 56px;gap:6px"><select id="gPair" aria-label="Pairing"><option value="all">Every shape in every color</option><option value="random">Random pairs (set count)</option></select><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens for random pairs"></div></div>
-      <div class="row"><label>Size</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base logo size"><select id="gVar" aria-label="Size variety"><option value="none">Base size, all the same</option><option value="s3">3 size steps: small, medium, large</option><option value="s2">2 size steps: small, large</option><option value="low">Vary a little (±10%)</option><option value="mid">Vary some (±25%)</option><option value="high">Vary a lot (±40%)</option></select></div></div>
-      <div class="row"><label>Rotation steps (fewer = harder)</label><select id="gRot" aria-label="Rotation steps"><option value="8">8 angles (easiest)</option><option value="4">4 angles</option><option value="3">3 angles</option><option value="2">2 angles</option><option value="1">1 angle, all aligned (hardest)</option></select></div>
-      <p class="note" id="gInfo" style="margin:4px 0 8px"></p>
-      <button id="gGo" class="wide primary">Generate puzzle</button>
-    </div></div></div>
-      <div class="dd"><button class="ddbtn" id="ddBgBtn" aria-expanded="false" aria-controls="ddBg">Background</button><div class="ddp" id="ddBg" hidden><div>
-      <div class="row"><label for="bgType">Background</label><select id="bgType"><option value="none">None</option><option value="dots">Polka dots</option><option value="stars">Stars</option><option value="custom">Pick my own shapes</option><option value="art">Artwork across the whole puzzle</option></select><span></span></div>
-      <div class="row" id="bgArtRow"><label for="bgArt">Artwork</label><select id="bgArt"></select><span></span></div>
-      <div class="row" id="bgShapeRow"><label>Pattern shapes</label><div id="bgChips" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center"></div><span></span></div>
-      <div class="row"><span></span><button type="button" class="cp" id="bgPick" data-role="bgs" data-i="0" aria-haspopup="listbox" aria-expanded="false">Choose shapes (up to 8)</button><span></span></div>
-      <div class="row"><label for="bgDensity">Sparse to full</label><input id="bgDensity" type="range" min="2" max="100" step="1"><output id="bgDensity_o"></output></div>
-      <div class="row"><label for="bgSize">Pattern size</label><input id="bgSize" type="range" min=".6" max="1.8" step=".1"><output id="bgSize_o"></output></div>
-      <div class="row"><label for="bgVar">Size variety</label><input id="bgVar" type="range" min="0" max="100" step="5"><output id="bgVar_o"></output></div>
-      <label class="check"><input type="checkbox" id="bgRot"> Random rotation</label>
-      <div class="row"><label for="bgColor">Pattern color</label><select id="bgColor"></select><span></span></div>
-      <label class="check"><input type="checkbox" id="bgTray"> Pattern on the tray rim too</label>
-      <div style="display:flex;gap:6px;margin:0 0 8px"><button id="bgRoll" type="button" style="flex:1">Re-roll pattern</button><button id="bgRand" type="button" style="flex:1" title="Random amount, size, variety and layout">Randomize all</button></div>
-      <p class="note">Dots, stars or any shapes you pick, scattered behind the logos and kept clear of the piece edges. It prints in your existing accent colors.</p>
-      </div></div></div>
-      <span class="check" style="margin:0">Tile color <span class="cpw" id="bodySel"></span></span>
-      <span class="check" id="trayColWrap" style="margin:0">Tray color <span class="cpw" id="traySel2"></span></span>
-      <label class="check" style="margin:0"><input type="checkbox" id="showTray2"> Show tray</label>
-      <div class="dd"><button class="ddbtn" id="ddTrayBtn" aria-expanded="false" aria-controls="ddTray">Tray settings</button><div class="ddp" id="ddTray" hidden><div>
-            <label class="check"><input type="checkbox" id="showTray"> Show tray in Solved view</label>
-      <div class="row"><label for="trayW">Wall width</label><input id="trayW" type="range" min="8" max="25" step="1"><output id="trayW_o"></output></div>
-      <div class="row"><label for="trayR">Corner radius</label><input id="trayR" type="range" min="0" max="30" step="1"><output id="trayR_o"></output></div>
-      <p class="note k" id="trayDims"></p>
-      <button class="wide" id="trayZipBtn">Download tray layers (.zip)</button>
-      <p class="note">The pocket follows the solved layout. Border logos sit on the wall top, cut at the pocket edge so they finish the half logos on the pieces. Wall height equals piece height, so the tops are flush.</p>
-    </div>
-
-</div></div>
-      <div class="dd"><button class="ddbtn" id="ddCptBtn" aria-expanded="false" aria-controls="ddCpt">Concepts</button><div class="ddp cdd" id="ddCpt" hidden><div>
+  <aside class="col left" id="inputs">
+    <div class="panel acts" id="acts">      <div class="dd"><button class="ddbtn" id="ddCptBtn" aria-expanded="false" aria-controls="ddCpt">Concepts</button><div class="ddp cdd" id="ddCpt" hidden><div>
       <b>Starter concepts</b>
       <div class="cpst" id="cpst"></div>
       <b>Whole-picture templates</b>
@@ -278,10 +196,33 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div style="display:flex;gap:6px;margin-top:10px"><button id="cptExport" style="flex:1">Export all (.json)</button><button id="cptImportBtn" style="flex:1">Import (.json)</button></div>
       <input type="file" id="cptImport" accept=".json,application/json" hidden>
     </div></div></div>
+
       <div class="dd"><button class="ddbtn" id="ddColBtn" aria-expanded="false" aria-controls="ddCol">Edit colors</button><div class="ddp" id="ddCol" hidden><div>
       <details open><summary>Edit colors to match your spools</summary><div id="palEdit"></div><button id="palAdd" class="wide">Add a color</button>
       <p class="note">Hex values are on-screen approximations of the Inland spools. Rename or recolor any entry.</p></details>
     </div></div></div>
+
+      <div class="dd"><button class="ddbtn" id="ddPuzBtn" aria-expanded="false" aria-controls="ddPuz">Puzzle</button><div class="ddp" id="ddPuz" hidden>
+      <div class="row"><label for="S">Piece side</label><input id="S" type="range" min="30" max="70" step="1"><output id="S_o"></output></div>
+      <div class="row"><label for="CR">Corner radius</label><input id="CR" type="range" min="0" max="6" step=".5"><output id="CR_o"></output></div>
+      <div class="row"><label for="clr">Fit clearance</label><input id="clr" type="range" min="0" max="1.2" step=".1"><output id="clr_o"></output></div>
+      <div class="row"><label for="logo">Logo size</label><input id="logo" type="range" min=".25" max=".9" step=".01"><output id="logo_o"></output></div>
+      <div class="row"><label for="nudge">Logo nudge</label><input id="nudge" type="range" min="-3" max="3" step=".25"><output id="nudge_o"></output></div>
+      <label class="check"><input type="checkbox" id="trayMatch"> Border edges carry logos for the tray</label>
+      <p class="note">Sizes are mm. Clearance shrinks each piece so it drops into the tray pocket. Nudge slides every logo toward one side of its edge.</p>
+      </div></div>
+
+      <div class="dd"><button class="ddbtn" id="ddTrayBtn" aria-expanded="false" aria-controls="ddTray">Tray settings</button><div class="ddp" id="ddTray" hidden><div>
+            <label class="check"><input type="checkbox" id="showTray"> Show tray in Solved view</label>
+      <div class="row"><label for="trayW">Wall width</label><input id="trayW" type="range" min="8" max="25" step="1"><output id="trayW_o"></output></div>
+      <div class="row"><label for="trayR">Corner radius</label><input id="trayR" type="range" min="0" max="30" step="1"><output id="trayR_o"></output></div>
+      <p class="note k" id="trayDims"></p>
+      <button class="wide" id="trayZipBtn">Download tray layers (.zip)</button>
+      <p class="note">The pocket follows the solved layout. Border logos sit on the wall top, cut at the pocket edge so they finish the half logos on the pieces. Wall height equals piece height, so the tops are flush.</p>
+    </div>
+
+</div></div>
+
       <div class="dd" style="margin-left:auto"><button class="ddbtn primary" id="ddExpBtn" aria-expanded="false" aria-controls="ddExp">Save / Export</button><div class="ddp right" id="ddExp" hidden>
       <div class="row" style="grid-template-columns:104px 1fr"><label for="bed">Build plate</label>
         <select id="bed"><option value="256">P2S / A1 · 256 mm</option><option value="180">A1 mini · 180 mm</option></select></div>
@@ -295,7 +236,90 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <button class="wide" id="jsonBtn" style="margin-top:8px">Save design (.json)</button>
       <p class="note">One SVG per filament color, all in the same 1 unit = 1 mm frame so they register. The zip also holds an OpenSCAD file that stacks the layers for STL export.</p>
     
-      </div></div>
+      </div></div></div>
+    <div class="panel" id="genSec"><h2>Logo set</h2>
+<div id="genPanel">
+                  <div class="row"><label>Shape pool</label><div><div class="gchips" id="gShapeChips"></div><button type="button" class="cp" data-role="gs" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose shapes</span></button></div></div>
+      <div class="row"><label>Shapes to use</label><div style="display:grid;grid-template-columns:50px 1fr;gap:6px"><input type="number" id="gNS" min="1" max="4" step="1" aria-label="Number of shapes"><select id="gSM" aria-label="How shapes are chosen"><option value="pick">First in pool</option><option value="random">Random from pool</option></select></div></div>
+      <div class="row"><label>Color pool</label><div><div class="gchips" id="gColChips"></div><button type="button" class="cp" data-role="gc" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose colors</span></button></div></div>
+      <div class="row"><label>Colors to use</label><div style="display:grid;grid-template-columns:50px 1fr;gap:6px"><input type="number" id="gNC" min="1" max="3" step="1" aria-label="Number of accent colors"><select id="gCM" aria-label="How colors are chosen"><option value="pick">First in pool</option><option value="random">Random from pool</option></select></div></div>
+      <div class="row"><label>Pairing</label><div style="display:grid;grid-template-columns:1fr 50px;gap:6px"><select id="gPair" aria-label="Pairing"><option value="all">All combinations</option><option value="random">Random pairs, count:</option></select><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens for random pairs"></div></div>
+      <div class="row"><label>Base size and variety</label><div style="display:grid;grid-template-columns:50px 1fr;gap:6px"><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base logo size"><select id="gVar" aria-label="Size variety"><option value="none">All the same</option><option value="s3">3 steps (S, M, L)</option><option value="s2">2 steps (S, L)</option><option value="low">Random ±10%</option><option value="mid">Random ±25%</option><option value="high">Random ±40%</option></select></div></div>
+      <div class="row"><label>Rotation (fewer = harder)</label><select id="gRot" aria-label="Rotation steps"><option value="8">8 angles (easiest)</option><option value="4">4 angles</option><option value="3">3 angles</option><option value="2">2 angles</option><option value="1">1 angle (hardest)</option></select></div>
+      <p class="note" id="gInfo" style="margin:4px 0 8px"></p>
+      <button id="gGo" class="wide primary">Generate puzzle</button>
+    </div>
+    </div>
+    <div class="panel">
+      <h2>Token table</h2>
+      <div class="tokhead"><span>#</span><span>Shape</span><span>Color</span><span>Size</span><span title="Outline instead of filled">Outline</span><span>Line mm</span><span></span></div>
+      <div id="tokList"></div>
+      <button id="tokAdd" class="wide">Add token</button>
+      <div style="height:8px"></div>
+      <label class="check"><input type="checkbox" id="skipWhite" checked> Ignore white shapes when importing</label>
+      <input type="file" id="svgIn" accept=".svg,image/svg+xml" multiple hidden>
+      <button id="svgBtn" class="wide">Import logos from SVG files</button>
+      <p class="note" id="svgMsg">Each token is a logo shape plus a filament color. A joint uses one token, split across two pieces.</p>
+      <p class="note" style="margin:6px 0 4px">Fish, sea life and safari animal shapes: <a href="https://game-icons.net" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Game-icons.net</a> artists, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">CC BY 3.0</a>. Other icons: Material Design Icons (Apache 2.0).</p>
+      <details class="finder"><summary>Where to find logos</summary><ul><li><a href="https://brand.vt.edu/downloads.html" target="_blank" rel="noopener noreferrer">Virginia Tech</a></li><li><a href="https://identity.unc.edu/brand/university-logo/" target="_blank" rel="noopener noreferrer">UNC Chapel Hill</a></li><li><a href="https://brand.ncsu.edu/downloads" target="_blank" rel="noopener noreferrer">NC State</a></li><li><a href="https://brand.psu.edu/additional-resources/master-downloads" target="_blank" rel="noopener noreferrer">Penn State</a></li><li><a href="https://www.trademark.af.mil/Branding" target="_blank" rel="noopener noreferrer">Air Force (official marks)</a></li><li><a href="https://www.af.mil/News/Art/igtag/Logos/" target="_blank" rel="noopener noreferrer">Air Force logos (af.mil)</a></li><li><a href="https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/goairforcefalcons.com/documents/2024/3/21/AF_Athletics_Style_Guide.pdf" target="_blank" rel="noopener noreferrer">Air Force Athletics style guide (PDF)</a></li><li><a href="https://news.alaskaair.com/images-videos/alaska-airlines-brand-assets/" target="_blank" rel="noopener noreferrer">Alaska Airlines brand assets</a></li><li><a href="https://www.boeing.com/company/brand" target="_blank" rel="noopener noreferrer">Boeing logos and trademarks</a></li><li><a href="https://commons.wikimedia.org/wiki/Category:SVG_logos_of_universities_and_colleges_in_the_United_States" target="_blank" rel="noopener noreferrer">Wikimedia Commons: US university SVG logos</a></li><li><a href="https://logotyp.us/" target="_blank" rel="noopener noreferrer">logotyp.us (NCAA and college logos)</a></li><li><a href="https://cannonfield.com" target="_blank" rel="noopener noreferrer">Cannon Field</a></li><li><a href="https://opcustomhomes.com" target="_blank" rel="noopener noreferrer">OP Custom Homes</a></li><li><a href="https://leggettcp.com" target="_blank" rel="noopener noreferrer">Leggett Capital Partners</a></li></ul><p class="note">Look for SVG downloads. Many brand pages offer EPS or PDF instead; open those in Inkscape or Illustrator and save as SVG. Choose bold, single-color marks. College and company logos are trademarked, so these are for personal gifts, not for sale.</p></details>
+    </div>
+    <div class="panel" id="designSec"><h2>Design</h2>
+      <div class="bar menus" style="margin-bottom:8px">
+
+
+      </div>
+    <div class="bar design">
+      <span class="barlbl">Design</span>
+      <select id="diff" aria-label="Difficulty"><option value="easy">Easier</option><option value="medium">Medium</option><option value="hard">Harder</option></select>
+      <select id="rotSel" aria-label="Rotation steps: fewer angles make a harder puzzle" title="Rotation steps: fewer angles make a harder puzzle"><option value="8">Rotation: 8 angles (easiest)</option><option value="4">Rotation: 4 angles</option><option value="3">Rotation: 3 angles</option><option value="2">Rotation: 2 angles</option><option value="1">Rotation: 1 angle, all aligned (hardest)</option></select>
+    </div>
+
+      <div class="bar" style="margin:6px 0">
+      <span class="check" style="margin:0">Tile color <span class="cpw" id="bodySel"></span></span>
+      <span class="check" id="trayColWrap" style="margin:0">Tray color <span class="cpw" id="traySel2"></span></span>
+      <label class="check" style="margin:0"><input type="checkbox" id="showTray2"> Show tray</label>
+
+      </div>
+    <div class="bar heights">
+      <span class="barlbl">Heights</span>
+      <label class="check hs" title="Total thickness of each tile. The tray wall is the same height so the tops sit flush.">Tile height <input type="range" id="TH" min="2" max="6" step=".2"><output id="TH_o"></output></label>
+      <label class="check hs" title="How far the logo colors go down from the top. Shallow means color changes in only the top layers, so it prints faster. Set it to the tile height or more for full-depth logos.">Logo depth <input type="range" id="logoDepth" min="0.4" max="6" step=".2"><output id="logoDepth_o"></output></label>
+      <label class="check hs" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height.">Tray floor <input type="range" id="trayFloor" min="1" max="4" step=".2"><output id="trayFloor_o"></output></label>
+    </div>
+
+    </div>
+    <div class="panel" id="bgSec"><h2>Background</h2>
+
+      <div class="row"><label for="bgType">Background</label><select id="bgType"><option value="none">None</option><option value="dots">Polka dots</option><option value="stars">Stars</option><option value="custom">Pick my own shapes</option><option value="art">Artwork across the whole puzzle</option></select><span></span></div>
+      <div class="row" id="bgArtRow"><label for="bgArt">Artwork</label><select id="bgArt"></select><span></span></div>
+      <div class="row" id="bgShapeRow"><label>Pattern shapes</label><div id="bgChips" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center"></div><span></span></div>
+      <div class="row"><span></span><button type="button" class="cp" id="bgPick" data-role="bgs" data-i="0" aria-haspopup="listbox" aria-expanded="false">Choose shapes (up to 8)</button><span></span></div>
+      <div class="row"><label for="bgDensity">Sparse to full</label><input id="bgDensity" type="range" min="2" max="100" step="1"><output id="bgDensity_o"></output></div>
+      <div class="row"><label for="bgSize">Pattern size</label><input id="bgSize" type="range" min=".6" max="1.8" step=".1"><output id="bgSize_o"></output></div>
+      <div class="row"><label for="bgVar">Size variety</label><input id="bgVar" type="range" min="0" max="100" step="5"><output id="bgVar_o"></output></div>
+      <label class="check"><input type="checkbox" id="bgRot"> Random rotation</label>
+      <div class="row"><label for="bgColor">Pattern color</label><select id="bgColor"></select><span></span></div>
+      <label class="check"><input type="checkbox" id="bgTray"> Pattern on the tray rim too</label>
+      <div style="display:flex;gap:6px;margin:0 0 8px"><button id="bgRoll" type="button" style="flex:1">Re-roll pattern</button><button id="bgRand" type="button" style="flex:1" title="Random amount, size, variety and layout">Randomize all</button></div>
+      <p class="note">Dots, stars or any shapes you pick, scattered behind the logos and kept clear of the piece edges. It prints in your existing accent colors.</p>
+      
+    </div>
+  </aside>
+
+  <section class="stagewrap">
+    <div class="bar">
+      <div class="seg" id="viewSeg" role="group" aria-label="View"><button data-v="solved" aria-pressed="true">Solved</button><button data-v="plate" aria-pressed="false">Print plate</button><button data-v="3d" aria-pressed="false">3D</button></div>
+      <span class="seg" id="camSeg" role="group" aria-label="Camera" hidden><button data-p="0.95">Angled</button><button data-p="0.08">Top</button><button data-p="3.06">Underside</button></span>
+      <label class="check" id="liftWrap" style="margin:0" hidden>Lift <input type="range" id="lift" min="0" max="40" step="1" style="width:110px"><span class="k" id="lift_o"></span></label>
+      <label class="check" id="gapWrap" style="margin:0">Gap <input type="range" id="gap" min="0" max="12" step=".5" style="width:110px"><span class="k" id="gap_o"></span></label>
+      <label class="check" style="margin:0"><input type="checkbox" id="ids"> Piece numbers</label>
+      <div class="seg" id="layoutSeg" role="group" aria-label="Layout">
+        <button data-l="hex" aria-pressed="true">Hexagon · 16</button><button data-l="tri" aria-pressed="false">Triangle · 16</button>
+      </div>
+      <button class="primary" id="newBtn">New design with one solution</button>
+      <button id="shuffleBtn">Reshuffle plate order</button>
+      <span class="seg" id="zoomSeg" role="group" aria-label="Zoom and frame" ><button id="zOut" title="Zoom out" aria-label="Zoom out">−</button><button id="zFit" title="Reset zoom and frame the whole design">Fit</button><button id="zIn" title="Zoom in" aria-label="Zoom in">+</button></span>
+      <span class="note" style="margin:0" id="zHint" hidden>Scroll to zoom, drag to move</span>
     </div>
     <p class="msg" id="msg"></p>
     <textarea id="fallback" hidden readonly aria-label="SVG text"></textarea>
@@ -808,7 +832,7 @@ function render(){
     const fit=pl.h<=bed-8&&pl.w<=bed-8;
     $('#stageNote').innerHTML=`Plate: ${pl.items.length} pieces in ${pl.rows} rows of up to ${pl.per}, using ${pl.w.toFixed(0)} × ${pl.h.toFixed(0)} mm of ${bed} × ${bed} mm. <b style="color:var(--${fit?'ok':'bad'})">${fit?'Fits the plate.':'Does not fit. Lower piece side or spacing.'}</b> Order is shuffled so the solved layout is not given away.`;
   }
-  svg.innerHTML=s;svg.style.display=st.view==='3d'?'none':'';$('#c3d').hidden=st.view!=='3d';$('#liftWrap').hidden=st.view!=='3d';$('#camSeg').hidden=st.view!=='3d';
+  svg.innerHTML=s;if(ZV.lastView!==st.view){ZV.k=1;ZV.fx=ZV.fy=.5;ZV.lastView=st.view;}if(st.view!=='3d')applyZoom();svg.style.display=st.view==='3d'?'none':'';$('#c3d').hidden=st.view!=='3d';$('#liftWrap').hidden=st.view!=='3d';$('#camSeg').hidden=st.view!=='3d';
   $('#gapWrap').style.display=(st.view==='solved'&&!st.showTray)?'':'none';$('#trayColWrap').hidden=!st.showTray||st.view==='plate';
   {const bb=trayBox();$('#trayDims').textContent=`Tray outside ${bb.w.toFixed(0)} × ${bb.h.toFixed(0)} mm, inside ${(bb.w-2*st.trayW).toFixed(0)} wide at the widest`;}
   const used=new Set([st.body]);
@@ -836,13 +860,12 @@ function miniShape(tk){
 }
 const palOpts=sel=>st.palette.map(c=>`<option value="${esc(c.id)}"${c.id===sel?' selected':''}>${esc(c.name)}</option>`).join('');
 const thumb=(sh,fill)=>`<svg viewBox="-.55 -.55 1.1 1.1" aria-hidden="true">${sh.parts.map(p=>`<path d="${p.map(r=>'M'+r.map(q=>q[0].toFixed(3)+' '+q[1].toFixed(3)).join('L')+'Z').join('')}" fill="${fill}" fill-rule="evenodd"/>`).join('')}</svg>`;
-const spHTML=(i,id)=>{const sh=shapeOf(id);return `<button type="button" class="cp sp" data-role="shape" data-i="${i}" aria-haspopup="listbox" aria-expanded="false" aria-label="Token ${i+1} shape: ${esc(sh.name)}">${thumb(sh,'currentColor')}<span>${esc(sh.name)}</span></button>`;};
-const cpHTML=(role,i,cid)=>{const c=colorOf(cid);return `<button type="button" class="cp" data-role="${role}" data-i="${i}" aria-haspopup="listbox" aria-expanded="false" aria-label="${role==='tok'?'Token '+(i+1)+' color':role==='body'?'Tile color':'Tray color'}: ${esc(c.name)}"><i style="background:${esc(c.hex)}"></i><span>${esc(c.name)}</span></button>`;};
+const spHTML=(i,id)=>{const sh=shapeOf(id);return `<button type="button" class="cp sp" data-role="shape" data-i="${i}" aria-haspopup="listbox" aria-expanded="false" title="${esc(sh.name)} (click to change)" aria-label="Token ${i+1} shape: ${esc(sh.name)}">${thumb(sh,'currentColor')}<span>${esc(sh.name)}</span></button>`;};
+const cpHTML=(role,i,cid)=>{const c=colorOf(cid);return `<button type="button" class="cp" data-role="${role}" data-i="${i}" aria-haspopup="listbox" aria-expanded="false" title="${esc(c.name)} (click to change)" aria-label="${role==='tok'?'Token '+(i+1)+' color':role==='body'?'Tile color':'Tray color'}: ${esc(c.name)}"><i style="background:${esc(c.hex)}"></i><span>${esc(c.name)}</span></button>`;};
 const shapeOpts=sel=>Object.values(SHAPES).map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('');
 function renderLists(){
   $('#bodySel').innerHTML=cpHTML('body',0,st.body);$('#traySel2').innerHTML=cpHTML('tray',0,st.trayColor);
-  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}"><span class="tn">${i+1}</span>${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}<input type="number" class="tsz" data-f="size" min=".4" max="2.2" step=".05" value="${(tk.size||1).toFixed(2)}" aria-label="Token ${i+1} size multiplier"><label class="otl" title="Outline instead of filled"><input type="checkbox" data-f="outline"${tk.style==='outline'?' checked':''} aria-label="Token ${i+1} outline"></label><button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button>
-    ${tk.style==='outline'?`<div class="tok2"><label for="ln${i}">Line width</label><input id="ln${i}" type="number" data-f="line" min=".6" max="3" step=".1" value="${(tk.line||1.2).toFixed(1)}" class="tsz" style="max-width:64px"><span>mm</span></div>`:''}</div>`).join('');
+  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}"><span class="tn">${i+1}</span>${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}<input type="number" class="tsz" data-f="size" min=".2" max="2.2" step=".05" value="${(tk.size||1).toFixed(2)}" aria-label="Token ${i+1} size multiplier"><label class="otl" title="Outline instead of filled"><input type="checkbox" data-f="outline"${tk.style==='outline'?' checked':''} aria-label="Token ${i+1} outline"></label><input type="number" class="tsz tln" data-f="line" min=".6" max="3" step=".1" value="${(tk.line||1.2).toFixed(1)}" aria-label="Token ${i+1} line width in mm"${tk.style==='outline'?'':' disabled'}><button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button></div>`).join('');
   renderGen();
   $('#palEdit').innerHTML=st.palette.map((c,i)=>`<div class="palrow" data-i="${i}"><input type="color" value="${esc(c.hex)}" data-f="hex" aria-label="Color of ${esc(c.name)}"><input type="text" value="${esc(c.name)}" data-f="name" aria-label="Name"><button data-f="del" aria-label="Delete ${esc(c.name)}">×</button></div>`).join('');
 }
@@ -932,7 +955,29 @@ $('#newBtn').addEventListener('click',()=>{
     refresh({solve:true});if(!ok)$('#designNote').textContent='No single-solution design found in the time limit. Showing the closest. Try again or add tokens.';},30);
 });
 $('#shuffleBtn').addEventListener('click',()=>{st.seed=Math.floor(Math.random()*1e6);st.view='plate';syncControls();refresh({insp:false});});
-$('#stage').addEventListener('click',e=>{const t=e.target.closest('[data-k]');if(!t){if(st.sel){st.sel=null;refresh({});}return;}st.sel=t.dataset.k;refresh({});});
+const ZV={k:1,fx:.5,fy:.5,moved:false,drag:null};
+function applyZoom(){const svg=$('#stage');const v=(svg.getAttribute('viewBox')||'').split(/[\s,]+/).map(Number);if(v.length<4||v.some(isNaN))return;
+  const [bx,by,bw,bh]=v;if(ZV.k===1){ZV.fx=.5;ZV.fy=.5;return;}const w=bw/ZV.k,hh=bh/ZV.k,cx=bx+bw*ZV.fx,cy=by+bh*ZV.fy;svg.setAttribute('viewBox',(cx-w/2)+' '+(cy-hh/2)+' '+w+' '+hh);svg.dataset.base=v.join(' ');}
+function zoomAt(f,px,py){const svg=$('#stage'),base=(svg.dataset.base||svg.getAttribute('viewBox')).split(' ').map(Number);
+  if(ZV.k===1)svg.dataset.base=svg.getAttribute('viewBox');const b=(svg.dataset.base||'').split(' ').map(Number);if(b.length<4)return;
+  const [bx,by,bw,bh]=b;const nk=Math.max(1,Math.min(14,ZV.k*f));
+  // keep the point under the cursor fixed
+  const vb=svg.getAttribute('viewBox').split(' ').map(Number);const cx=px==null?vb[0]+vb[2]/2:px,cy=py==null?vb[1]+vb[3]/2:py;
+  const w0=bw/ZV.k,h0=bh/ZV.k,w1=bw/nk,h1=bh/nk;const nx=cx-(cx-vb[0])*w1/w0,ny=cy-(cy-vb[1])*h1/h0;
+  ZV.k=nk;ZV.fx=(nx+w1/2-bx)/bw;ZV.fy=(ny+h1/2-by)/bh;if(nk===1){ZV.fx=.5;ZV.fy=.5;}applyZoomBase(b);}
+function applyZoomBase(b){const svg=$('#stage');const [bx,by,bw,bh]=b;if(ZV.k===1){svg.setAttribute('viewBox',b.join(' '));return;}const w=bw/ZV.k,hh=bh/ZV.k;ZV.fx=Math.max(0,Math.min(1,ZV.fx));ZV.fy=Math.max(0,Math.min(1,ZV.fy));svg.setAttribute('viewBox',(bx+bw*ZV.fx-w/2)+' '+(by+bh*ZV.fy-hh/2)+' '+w+' '+hh);}
+const svgPt=(e)=>{const svg=$('#stage'),m=svg.getScreenCTM();if(!m)return [0,0];const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());return [p.x,p.y];};
+$('#stage').addEventListener('wheel',e=>{e.preventDefault();const [x,y]=svgPt(e);zoomAt(e.deltaY<0?1.2:1/1.2,x,y);},{passive:false});
+$('#stage').addEventListener('pointerdown',e=>{if(e.button!==0)return;ZV.drag={x:e.clientX,y:e.clientY};ZV.moved=false;});
+$('#stage').addEventListener('pointermove',e=>{const d=ZV.drag;if(!d)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;if(!ZV.moved&&Math.hypot(dx,dy)<5)return;
+  if(!ZV.moved){ZV.moved=true;try{$('#stage').setPointerCapture(e.pointerId);}catch(_){}}
+  const svg=$('#stage'),m=svg.getScreenCTM();if(!m||ZV.k===1&&false)return;const sc=m.a||1;const vb=svg.getAttribute('viewBox').split(' ').map(Number);
+  if(ZV.k===1){svg.dataset.base=svg.getAttribute('viewBox');ZV.k=1.0001;}
+  const b=svg.dataset.base.split(' ').map(Number);ZV.fx-=dx/sc/b[2];ZV.fy-=dy/sc/b[3];ZV.fx=Math.max(0,Math.min(1,ZV.fx));ZV.fy=Math.max(0,Math.min(1,ZV.fy));ZV.drag={x:e.clientX,y:e.clientY};applyZoomBase(b);});
+['pointerup','pointercancel'].forEach(t=>$('#stage').addEventListener(t,()=>{ZV.drag=null;}));
+const zBtn=(id,f)=>$(id).addEventListener('click',()=>{if(st.view==='3d'&&T){if(f===0){T.dist=340;T.az=-1.35;T.pol=.95;}else T.dist=Math.max(80,Math.min(900,T.dist/f));draw3D();return;}if(f===0){ZV.k=1;ZV.fx=ZV.fy=.5;refresh({insp:false});return;}zoomAt(f,null,null);});
+zBtn('#zIn',1.3);zBtn('#zOut',1/1.3);zBtn('#zFit',0);
+$('#stage').addEventListener('click',e=>{if(ZV.moved){ZV.moved=false;return;}const t=e.target.closest('[data-k]');if(!t){if(st.sel){st.sel=null;refresh({});}return;}st.sel=t.dataset.k;refresh({});});
 $('#edgeX').addEventListener('click',()=>{st.sel=null;refresh({});});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&st.sel&&!popFor){st.sel=null;refresh({});}});
 /* color picker popover */
@@ -985,6 +1030,7 @@ document.addEventListener('scroll',e=>{if(popFor&&!pop.contains(e.target))closeP
 function closeDD(except){document.querySelectorAll('.ddp').forEach(d=>{if(d!==except&&!d.hidden){d.hidden=true;const b=document.querySelector('[aria-controls="'+d.id+'"]');if(b)b.setAttribute('aria-expanded','false');}});}
 document.querySelectorAll('.ddbtn').forEach(b=>b.addEventListener('click',e=>{
   e.stopPropagation();const d=$('#'+b.getAttribute('aria-controls')),open=d.hidden;closeDD(open?d:null);d.hidden=!open;b.setAttribute('aria-expanded',String(open));closePop();
+  if(open){const r=b.getBoundingClientRect(),w=d.offsetWidth,hh=d.offsetHeight;let x=d.classList.contains('right')?r.right-w:r.left;x=Math.max(8,Math.min(x,innerWidth-w-8));let y=r.bottom+6;if(y+hh>innerHeight-8)y=Math.max(8,innerHeight-hh-8);d.style.left=x+'px';d.style.top=y+'px';d.style.right='auto';}
 }));
 document.addEventListener('click',e=>{if(!e.target.closest('.dd')&&!e.target.closest('#pop'))closeDD();
   const eb=e.target.closest('#ddExp button');if(eb)closeDD();});
