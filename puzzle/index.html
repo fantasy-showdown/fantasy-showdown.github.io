@@ -210,6 +210,17 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 .tok>button[data-f="del"]{border:0;background:transparent;color:var(--muted);padding:0;font-size:16px}
 .tok>button[data-f="del"]:hover{color:var(--bad)}
 .tokmore{margin-top:8px}.tokmore .check{margin:6px 0}
+.tok{grid-template-columns:34px 34px 64px 64px 80px 64px 22px!important;gap:6px!important}
+.tokhead{grid-template-columns:34px 34px 64px 64px 80px 64px 22px!important;gap:6px!important}
+.stp{position:relative;display:block;min-width:0}
+.stp .tsz{padding-right:18px!important;text-align:left!important}
+.stp .ar{position:absolute;right:2px;top:2px;bottom:2px;width:16px;display:flex;flex-direction:column;gap:1px}
+.stp .ar button{flex:1;min-height:0;padding:0;border:0;border-radius:4px;background:transparent;color:var(--muted);cursor:pointer;position:relative}
+.stp .ar button:hover:not(:disabled){background:var(--chip);color:var(--accent)}
+.stp .ar button:disabled{opacity:.35;cursor:default}
+.stp .ar button::after{content:"";position:absolute;left:50%;top:50%;margin:-2px 0 0 -4px;border:4px solid transparent}
+.stp .ar button[data-st="1"]::after{border-bottom:5px solid currentColor;border-top:0}
+.stp .ar button[data-st="-1"]::after{border-top:5px solid currentColor;border-bottom:0}
 </style>
 
 <div class="top">
@@ -296,7 +307,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     </div>
     <div class="panel">
       <div class="tokh"><h2 style="margin:0">Tokens</h2><button id="tokAdd" class="mini">+ Add token</button></div>
-      <div class="tokhead"><span>Shape</span><span>Color</span><span>Size</span><span>Style</span><span>Line mm</span><span></span></div>
+      <div class="tokhead"><span>Shape</span><span>Color</span><span>Size</span><span>Angle</span><span>Style</span><span>Line mm</span><span></span></div>
       <div id="tokList"></div>
       <p class="note" id="svgMsg">Each token is a logo shape plus a filament color. A joint uses one token, split across two pieces.</p>
       <details class="finder tokmore"><summary>Import logos and credits</summary>
@@ -703,7 +714,7 @@ function edgeLogos(i){
     const dj=D()[key],e=sl.e[j],sg=sideOf(i,j)===0?1:-1;
     const dA=mul(e.d,sg),nA=mul(e.n,sg);
     const cx=e.mid[0]+dA[0]*dj.shift+nA[0]*st.nudge,cy=e.mid[1]+dA[1]*dj.shift+nA[1]*st.nudge;
-    const rot=(Math.atan2(nA[1],nA[0])*180/Math.PI+90+dj.ang)*Math.PI/180,c=Math.cos(rot),s=Math.sin(rot),tk=st.tokens[t],size=st.S*st.logo*dj.sc*(tk.size||1);
+    const tk=st.tokens[t],rot=(Math.atan2(nA[1],nA[0])*180/Math.PI+90+dj.ang+(tk.rot||0))*Math.PI/180,c=Math.cos(rot),s=Math.sin(rot),size=st.S*st.logo*dj.sc*(tk.size||1);
     const sh=shapeOf(tk.shape);
     out.push({t,j,color:tk.color,outline:tk.style==='outline',line:tk.line||1.2,parts:sh.parts.map(p=>p.map(r=>r.map(([x,y])=>[cx+(x*c-y*s)*size,cy+(x*s+y*c)*size])))});
   }
@@ -914,9 +925,10 @@ const thumb=(sh,fill)=>`<svg viewBox="-.55 -.55 1.1 1.1" aria-hidden="true">${sh
 const spHTML=(i,id)=>{const sh=shapeOf(id);return `<button type="button" class="cp sp" data-role="shape" data-i="${i}" aria-haspopup="listbox" aria-expanded="false" title="${esc(sh.name)} (click to change)" aria-label="Token ${i+1} shape: ${esc(sh.name)}">${thumb(sh,'currentColor')}<span>${esc(sh.name)}</span></button>`;};
 const cpHTML=(role,i,cid)=>{const c=colorOf(cid);return `<button type="button" class="cp" data-role="${role}" data-i="${i}" aria-haspopup="listbox" aria-expanded="false" title="${esc(c.name)} (click to change)" aria-label="${role==='tok'?'Token '+(i+1)+' color':role==='body'?'Tile color':'Tray color'}: ${esc(c.name)}"><i style="background:${esc(c.hex)}"></i><span>${esc(c.name)}</span></button>`;};
 const shapeOpts=sel=>Object.values(SHAPES).map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('');
+const stp=(f,v,mn,mx,sp,lab,dis)=>`<span class="stp"><input type="number" class="tsz" data-f="${f}" min="${mn}" max="${mx}" step="${sp}" value="${v}" aria-label="${lab}"${dis?' disabled':''}><span class="ar"><button type="button" data-st="1" tabindex="-1" aria-label="Increase"${dis?' disabled':''}></button><button type="button" data-st="-1" tabindex="-1" aria-label="Decrease"${dis?' disabled':''}></button></span></span>`;
 function renderLists(){
   $('#bodySel').innerHTML=cpHTML('body',0,st.body);$('#traySel2').innerHTML=cpHTML('tray',0,st.trayColor);
-  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}">${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}<input type="number" class="tsz" data-f="size" min=".2" max="2.2" step=".05" value="${(tk.size||1).toFixed(2)}" aria-label="Token ${i+1} size multiplier"><span class="seg tfl" role="group" aria-label="Token ${i+1} style"><button type="button" data-v="fill" aria-pressed="${tk.style!=='outline'}">Fill</button><button type="button" data-v="outline" aria-pressed="${tk.style==='outline'}">Line</button></span><input type="number" class="tsz tln" data-f="line" min=".6" max="3" step=".1" value="${(tk.line||1.2).toFixed(1)}" aria-label="Token ${i+1} line width in mm"${tk.style==='outline'?'':' disabled'}><button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button></div>`).join('');
+  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}">${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}${stp('size',(tk.size||1).toFixed(2),.2,2.2,.05,'Token '+(i+1)+' size multiplier')}${stp('rot',Math.round(tk.rot||0),-180,180,15,'Token '+(i+1)+' angle offset in degrees')}<span class="seg tfl" role="group" aria-label="Token ${i+1} style"><button type="button" data-v="fill" aria-pressed="${tk.style!=='outline'}">Fill</button><button type="button" data-v="outline" aria-pressed="${tk.style==='outline'}">Line</button></span>${stp('line',(tk.line||1.2).toFixed(1),.6,3,.1,'Token '+(i+1)+' line width in mm',tk.style!=='outline')}<button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button></div>`).join('');
   renderGen();
   $('#palEdit').innerHTML=st.palette.map((c,i)=>`<div class="palrow" data-i="${i}"><input type="color" value="${esc(c.hex)}" data-f="hex" aria-label="Color of ${esc(c.name)}"><input type="text" value="${esc(c.name)}" data-f="name" aria-label="Name"><button data-f="del" aria-label="Delete ${esc(c.name)}">×</button></div>`).join('');
 }
@@ -1125,12 +1137,14 @@ $('#tokList').addEventListener('change',e=>{
 });
 $('#tokList').addEventListener('input',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
-  if(f!=='size'&&f!=='line')return;
-  const v=parseFloat(e.target.value);if(!(v>0))return;tk[f]=v;
+  if(f!=='size'&&f!=='line'&&f!=='rot')return;
+  const v=parseFloat(e.target.value);if(f==='rot'){if(isNaN(v))return;tk.rot=Math.max(-180,Math.min(180,v));refresh({insp:false});return;}if(!(v>0))return;tk[f]=v;
   const o=e.target.parentNode.querySelector(f==='size'?'output':'input[data-f="line"]+output');if(o)o.textContent=f==='size'?tk.size.toFixed(2)+'×':tk.line.toFixed(1)+' mm';
   refresh({insp:false});
 });
 $('#tokList').addEventListener('click',e=>{
+  const sb=e.target.closest('button[data-st]');
+  if(sb){const inp=sb.closest('.stp').querySelector('input');if(inp.disabled)return;const sp=parseFloat(inp.step)||1,mn=parseFloat(inp.min),mx=parseFloat(inp.max),dec=sp<.1?2:sp<1?1:0;let v=(parseFloat(inp.value)||0)+(+sb.dataset.st)*sp;v=Math.max(mn,Math.min(mx,v));inp.value=v.toFixed(dec);inp.dispatchEvent(new Event('input',{bubbles:true}));return;}
   const au=e.target.closest('button[data-f="auto"]');
   if(au){const tk=st.tokens[+au.closest('.tok').dataset.i];tk.size=autoSize(tk.shape);refresh({lists:true,insp:false});return;}
   const fl=e.target.closest('.tfl button');if(fl){const tk=st.tokens[+fl.closest('.tok').dataset.i];tk.style=fl.dataset.v;refresh({lists:true});return;}
