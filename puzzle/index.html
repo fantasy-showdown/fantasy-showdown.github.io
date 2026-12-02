@@ -182,6 +182,11 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row"><label for="clr">Fit clearance</label><input id="clr" type="range" min="0" max="1.2" step=".1"><output id="clr_o"></output></div>
       <div class="row"><label for="logo">Logo size</label><input id="logo" type="range" min=".25" max=".9" step=".01"><output id="logo_o"></output></div>
       <div class="row"><label for="nudge">Logo nudge</label><input id="nudge" type="range" min="-3" max="3" step=".25"><output id="nudge_o"></output></div>
+      <div class="row"><label for="bgType">Background</label><select id="bgType"><option value="none">None</option><option value="dots">Polka dots</option><option value="stars">Stars</option></select><span></span></div>
+      <div class="row"><label for="bgDensity">Pattern amount</label><input id="bgDensity" type="range" min="10" max="100" step="5"><output id="bgDensity_o"></output></div>
+      <div class="row"><label for="bgSize">Pattern size</label><input id="bgSize" type="range" min=".6" max="1.8" step=".1"><output id="bgSize_o"></output></div>
+      <div class="row"><label for="bgColor">Pattern color</label><select id="bgColor"></select><span></span></div>
+      <div class="row"><span></span><button id="bgRoll" type="button">Re-roll pattern</button><span></span></div>
       <label class="check"><input type="checkbox" id="trayMatch"> Border edges carry logos for the tray</label>
       <p class="note">Sizes are mm. Clearance shrinks each piece so it drops into the tray pocket. Nudge slides every logo toward one side of its edge.</p>
       </div></div>
@@ -367,7 +372,7 @@ function defaults(){
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
   return {layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
     trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
-    palette:PALETTE.map(c=>({...c})),tokens,designs:{hex:null,tri:null},custom:[],sel:null};
+    palette:PALETTE.map(c=>({...c})),bg:{type:'none',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
 let st=defaults();
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.st)st=Object.assign(defaults(),o.st);}}catch(e){}
@@ -524,6 +529,33 @@ function edgeLogos(i){
   return out;
 }
 
+/* Background pattern: small dots or stars inside each piece, clear of the piece edges and of the edge logos, so the matching shapes at the seams are the only thing that matters. */
+function decorLogos(i){
+  const b=st.bg;if(!b||b.type==='none'||!(b.density>0))return [];
+  const sl=slots[i],V=sl.v,c=sl.c,rnd=rng((((b.seed||1)*7919)+i*104729+17)>>>0);
+  const edges=[0,1,2].map(a=>{const p=V[a],q=V[(a+1)%3],dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy);let nx=-dy/L,ny=dx/L;if((c[0]-p[0])*nx+(c[1]-p[1])*ny<0){nx=-nx;ny=-ny;}return {p,nx,ny};});
+  const keepOut=edgeLogos(i).map(L=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;L.parts.forEach(pt=>pt.forEach(r=>r.forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);})));
+    const cx=(x0+x1)/2,cy=(y0+y1)/2;let R=0;L.parts.forEach(pt=>pt.forEach(r=>r.forEach(q=>{R=Math.max(R,Math.hypot(q[0]-cx,q[1]-cy));})));return {cx,cy,R:R*.92};});
+  const stars=b.type==='stars',rmin=(stars?1.5:.9)*b.size,rmax=(stars?3.4:3.9)*b.size;
+  const cols=b.color&&b.color!=='mix'&&st.palette.some(p=>p.id===b.color)?[b.color]:[...new Set(st.tokens.map(t=>t.color))];
+  const n=Math.round(10+b.density*.7),radii=[];for(let k=0;k<n;k++)radii.push(rmin+(rmax-rmin)*Math.pow(rnd(),2.2));radii.sort((x,y)=>y-x);
+  const margin=st.clr/2+st.CR*.15+1.1,placed=[],out=[];
+  radii.forEach(r=>{
+    for(let tries=0;tries<40;tries++){
+      let u=rnd(),v=rnd();if(u+v>1){u=1-u;v=1-v;}
+      const x=V[0][0]+u*(V[1][0]-V[0][0])+v*(V[2][0]-V[0][0]),y=V[0][1]+u*(V[1][1]-V[0][1])+v*(V[2][1]-V[0][1]);
+      if(edges.some(e=>(x-e.p[0])*e.nx+(y-e.p[1])*e.ny<r+margin))continue;
+      if(keepOut.some(k=>Math.hypot(x-k.cx,y-k.cy)<r+k.R+1.1))continue;
+      if(placed.some(q=>Math.hypot(x-q[0],y-q[1])<r+q[2]+1))continue;
+      placed.push([x,y,r]);
+      const ring=[];if(stars){const rot=rnd()*Math.PI*2;for(let k=0;k<10;k++){const t=rot+k/10*2*Math.PI,rr=k%2?r*.48:r;ring.push([x+rr*Math.cos(t),y+rr*Math.sin(t)]);}}
+      else for(let k=0;k<24;k++){const t=k/24*2*Math.PI;ring.push([x+r*Math.cos(t),y+r*Math.sin(t)]);}
+      out.push({t:-1,j:-1,decor:true,color:cols[Math.floor(rnd()*cols.length)],outline:false,line:0,parts:[[ring]]});break;
+    }
+  });
+  return out;
+}
+
 /* ---------- preview rendering ---------- */
 const pd=pts=>'M'+pts.map(p=>p[0].toFixed(2)+' '+p[1].toFixed(2)).join('L')+'Z';
 const partsD=parts=>parts.map(p=>p.map(pd).join('')).join('');
@@ -560,6 +592,7 @@ function logoMP(pc,L){
 function pieceSVG(i,tf,tag){
   const o=pieceOutline(i),id='cp'+tag+i;
   let s=`<g transform="${tf}"><clipPath id="${id}"><path d="${pd(o)}"/></clipPath><path class="pt" d="${pd(o)}" fill="${colorOf(st.body).hex}"/><g clip-path="url(#${id})">`;
+  decorLogos(i).forEach(L=>{s+=logoEl(L);});
   edgeLogos(i).forEach(L=>{s+=logoEl(L);});
   s+='</g>';
   if(st.ids)s+=`<text class="idt" x="${slots[i].c[0].toFixed(1)}" y="${(slots[i].c[1]+st.S*.05).toFixed(1)}" font-size="${(st.S*.17).toFixed(1)}">${i+1}</text>`;
@@ -663,7 +696,13 @@ function renderInspector(){
   <div class="row"><label for="i_sc">Size ×</label><input id="i_sc" type="range" min=".5" max="1.6" step=".05" value="${dj.sc}"><output>${dj.sc}</output></div>
   <p class="note">The change does not alter which pieces fit together, so the solution count stays valid.</p>`;
 }
-function syncControls(){
+function fillBgColor(){const s=$('#bgColor');const want=['mix',...st.palette.map(c=>c.id)].join();if(s.dataset.k!==want){s.dataset.k=want;s.textContent='';[['mix','Mix of logo colors'],...st.palette.map(c=>[c.id,c.name])].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;s.appendChild(o);});}s.value=st.bg.color||'mix';}
+function syncBg(){
+  if(!st.bg)st.bg={type:'none',density:55,size:1,color:'mix',seed:3};
+  fillBgColor();$('#bgType').value=st.bg.type;$('#bgDensity').value=st.bg.density;$('#bgDensity_o').textContent=st.bg.density;$('#bgSize').value=st.bg.size;$('#bgSize_o').textContent=st.bg.size;
+  ['bgDensity','bgSize','bgColor','bgRoll'].forEach(id=>{$('#'+id).closest('.row').hidden=st.bg.type==='none';});
+}
+function syncControls(){syncBg();
   [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['trayW','mm'],['trayFloor','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
   $('#gap').value=st.gap;$('#gap_o').textContent=st.gap+' mm';
   $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#diff').value=st.diff;$('#bed').value=String(st.bed);
@@ -694,6 +733,11 @@ function bindRange(id,key,solveToo){
     if(key==='S'){build();} refresh({insp:key==='S',solve:solveToo});});
 }
 bindRange('S','S',false);bindRange('CR','CR');bindRange('clr','clr');bindRange('logo','logo');bindRange('nudge','nudge');bindRange('pgap','pgap');bindRange('TH','TH');bindRange('logoDepth','logoDepth');bindRange('trayW','trayW');bindRange('trayR','trayR');bindRange('trayFloor','trayFloor');
+$('#bgType').addEventListener('change',e=>{st.bg.type=e.target.value;syncBg();refresh({insp:false});});
+$('#bgDensity').addEventListener('input',e=>{st.bg.density=+e.target.value;$('#bgDensity_o').textContent=st.bg.density;refresh({insp:false});});
+$('#bgSize').addEventListener('input',e=>{st.bg.size=+e.target.value;$('#bgSize_o').textContent=st.bg.size;refresh({insp:false});});
+$('#bgColor').addEventListener('change',e=>{st.bg.color=e.target.value;refresh({insp:false});});
+$('#bgRoll').addEventListener('click',()=>{st.bg.seed=1+Math.floor(Math.random()*9999);refresh({insp:false});});
 ['#showTray','#showTray2'].forEach(sel=>$(sel).addEventListener('change',e=>{st.showTray=e.target.checked;if(st.showTray&&st.view==='plate')st.view='solved';syncControls();refresh({insp:false});}));
 document.querySelectorAll('#camSeg button').forEach(b=>b.addEventListener('click',()=>{if(T){T.pol=+b.dataset.p;draw3D();}}));
 $('#lift').addEventListener('input',e=>{st.lift=+e.target.value;$('#lift_o').textContent=st.lift+' mm';save();schedule3D(true);});
@@ -891,9 +935,9 @@ function layersFor0(mode,opts){
   if(pl)pl.items.forEach(it=>place.set(it.i,it));
   slots.forEach((sl,i)=>{
     const outline=jr(pieceOutline(i));let used=null;const parts=[];
-    edgeLogos(i).forEach(L=>{
+    edgeLogos(i).concat(decorLogos(i)).forEach(L=>{
       let raw=logoMP(pc,L);
-      let cl=pc.intersection(raw,[outline]);
+      let cl=L.decor?raw:pc.intersection(raw,[outline]);
       if(used&&cl.length)cl=pc.difference(cl,used);
       if(!cl.length)return;
       used=used?pc.union(used,cl):cl;parts.push({color:L.color,mp:cl});
@@ -1090,9 +1134,10 @@ function applyState(o,keepView){
   syncControls();refresh({lists:true,solve:true});
 }
 const PRESETS={
-  ocean:{name:'Ocean / sea life',body:'navy',shapes:['g_dolphin','g_sea-turtle','g_octopus'],colors:['white','sky','orange']},
+  polka:{name:'Polka dots',body:'purple',dots:true,sizes:[.26,.38,.52],colors:['white','yellow','pink'],bg:{type:'dots',density:50,size:.8,color:'mix',seed:5}},
+  ocean:{name:'Ocean / sea life',body:'navy',bg:{type:'dots',density:40,size:.9,color:'sky',seed:3},shapes:['g_dolphin','g_sea-turtle','g_octopus'],colors:['white','sky','orange']},
   safari:{name:'Safari animals',body:'brown',shapes:['g_lion','g_elephant','g_camel'],colors:['orange','beige','black']},
-  space:{name:'Space (sun, Saturn, moon, rocket)',body:'navy',shapes:['g_sun','g_ringed-planet','g_moon','g_rocket'],colors:['yellow','orange','white']},
+  space:{name:'Space (sun, Saturn, moon, rocket)',body:'navy',bg:{type:'stars',density:45,size:.8,color:'white',seed:3},shapes:['g_sun','g_ringed-planet','g_moon','g_rocket'],colors:['yellow','orange','white']},
   woodland:{name:'Woodland / camping',body:'green',shapes:['g_pine_tree','g_camping-tent','g_deer-head'],colors:['beige','orange','black']},
   farm:{name:'Farm',body:'red',shapes:['g_cow','g_barn','g_farm-tractor'],colors:['white','yellow','black']},
   pets:{name:'Pets',body:'burg',shapes:['g_cat_head','g_sitting-dog','g_rabbit-head'],colors:['white','gold','sky']},
@@ -1107,7 +1152,8 @@ const PRESETS={
 function loadPreset(k){
   const p=PRESETS[k];const o=defaults();
   Object.assign(o,{body:p.body,trayColor:p.body,seed:7,designs:{hex:null,tri:null},
-    tokens:p.colors.flatMap(color=>p.shapes.map(shape=>({shape,color,size:DEFSZ,style:'fill',line:1.2})))});
+    bg:Object.assign({type:'none',density:55,size:1,color:'mix',seed:3},p.bg||{}),
+    tokens:p.dots?p.colors.flatMap(color=>p.sizes.map(sz=>({shape:'circle',color,size:sz,style:'fill',line:1.2}))):p.colors.flatMap(color=>p.shapes.map(shape=>({shape,color,size:DEFSZ,style:'fill',line:1.2})))});
   applyState(o);$('#cptName').value=p.name;msg('Loaded the '+p.name+' starter. Press "New design with one solution" for other arrangements.','ok');
 }
 async function conceptThumb(){
