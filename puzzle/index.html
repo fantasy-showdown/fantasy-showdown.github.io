@@ -141,22 +141,25 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 @media (min-width:1240px){
   body{padding-block:8px 12px}
   .top{margin-bottom:8px;align-items:center}.sub{display:none}h1{font-size:19px}
-  .grid{grid-template-columns:318px minmax(0,1fr) 350px;gap:10px}
-  .col.left{display:contents}
-  #genPanel{grid-column:1;grid-row:1}
-  .stagewrap{grid-column:2;grid-row:1}
-  .col.left>.panel:not(#genPanel){grid-column:3;grid-row:1}
-  #genPanel,.col.left>.panel:not(#genPanel){position:sticky;top:8px;max-height:calc(100vh - 70px);overflow-y:auto;padding:10px 12px}
-  #genPanel .row{margin-bottom:6px!important}#genPanel .note{font-size:11.5px;margin:0 0 6px!important}#genPanel h2,.col.left h2{margin-bottom:6px}
-  .stagewrap{padding:8px}.bar{margin-bottom:6px!important;gap:6px 12px!important}.stagewrap .note{margin:0 0 4px!important}
-  .stagewrap{display:flex;flex-direction:column;height:calc(100vh - 74px)}
-  .stagewrap .bar input[type=range]{width:64px}.stagewrap .bar input.numin{max-width:44px}#rotSel,#diff{max-width:150px}
+  .grid{grid-template-columns:minmax(0,1fr) 350px;gap:10px}
+  .stagewrap{grid-column:1;grid-row:1;display:flex;flex-direction:column;height:calc(100vh - 74px)}
+  .col.left{grid-column:2;grid-row:1}
+  .col.left>.panel{position:sticky;top:8px;max-height:calc(100vh - 70px);overflow-y:auto;padding:10px 12px}
+  .col.left h2{margin-bottom:6px}
+  .stagewrap{padding:8px}.stagewrap .note{margin:0 0 4px!important}
   .stagewrap .stage{flex:1 1 0;min-height:0;position:relative;display:flex}
   .stage svg{flex:1;min-height:0;height:100%;max-height:none;width:100%}
   #c3d{flex:1;height:100%;min-height:0}
   #stageNote{margin:4px 0 0!important}
   .tok{margin-bottom:4px!important;padding-bottom:4px!important}
 }
+.stagewrap .bar{margin-bottom:5px!important;gap:4px 8px!important}
+.stagewrap .bar button,.stagewrap .bar select,.stagewrap .bar .ddbtn{padding:3px 8px;font-size:12px;border-radius:6px;line-height:1.35}
+.stagewrap .seg button{padding:3px 9px}.stagewrap .bar label{font-size:12px}
+.stagewrap .bar input[type=range]{width:64px}.stagewrap .bar input.numin{max-width:44px;padding:2px 3px;font-size:11px}
+.stagewrap .bar .cp{padding:3px 7px;font-size:12px}.stagewrap .bar .cp i{width:14px;height:14px}
+#rotSel,#diff{max-width:150px}
+.ddp #genPanel button,.ddp #genPanel select{font-size:13px}
 @media (max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}.col.left{order:2}}
 </style>
 
@@ -172,19 +175,6 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 
 
   <aside class="col left">
-    <div class="panel" id="genPanel">
-      <h2>Build my logo set</h2>
-      <p class="note" style="margin:0 0 8px">Choose a pool of shapes and accent colors, then let the program pick and pair them. Your tile color is the 4th filament.</p>
-      <div class="row"><label>Shape pool</label><div><div class="gchips" id="gShapeChips"></div><button type="button" class="cp" data-role="gs" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose shapes</span></button></div></div>
-      <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNS" min="1" max="4" step="1" aria-label="Number of shapes"><select id="gSM" aria-label="How shapes are chosen"><option value="pick">shapes: first in pool</option><option value="random">shapes: random from pool</option></select></div></div>
-      <div class="row"><label>Color pool</label><div><div class="gchips" id="gColChips"></div><button type="button" class="cp" data-role="gc" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose colors</span></button></div></div>
-      <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNC" min="1" max="3" step="1" aria-label="Number of accent colors"><select id="gCM" aria-label="How colors are chosen"><option value="pick">accents: first in pool</option><option value="random">accents: random from pool</option></select></div></div>
-      <div class="row"><label>Pairing</label><div style="display:grid;grid-template-columns:1fr 56px;gap:6px"><select id="gPair" aria-label="Pairing"><option value="all">Every shape in every color</option><option value="random">Random pairs (set count)</option></select><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens for random pairs"></div></div>
-      <div class="row"><label>Size</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base logo size"><select id="gVar" aria-label="Size variety"><option value="none">Base size, all the same</option><option value="s3">3 size steps: small, medium, large</option><option value="s2">2 size steps: small, large</option><option value="low">Vary a little (±10%)</option><option value="mid">Vary some (±25%)</option><option value="high">Vary a lot (±40%)</option></select></div></div>
-      <div class="row"><label>Rotation steps (fewer = harder)</label><select id="gRot" aria-label="Rotation steps"><option value="8">8 angles (easiest)</option><option value="4">4 angles</option><option value="3">3 angles</option><option value="2">2 angles</option><option value="1">1 angle, all aligned (hardest)</option></select></div>
-      <p class="note" id="gInfo" style="margin:4px 0 8px"></p>
-      <button id="gGo" class="wide primary">Generate puzzle</button>
-    </div>
     <div class="panel">
       <h2>Token table</h2>
       <div class="tokhead"><span>#</span><span>Shape</span><span>Color</span><span>Size</span><span title="Outline instead of filled">Line</span><span></span></div>
@@ -234,6 +224,20 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <label class="check"><input type="checkbox" id="trayMatch"> Border edges carry logos for the tray</label>
       <p class="note">Sizes are mm. Clearance shrinks each piece so it drops into the tray pocket. Nudge slides every logo toward one side of its edge.</p>
       </div></div>
+      <div class="dd"><button class="ddbtn" id="ddGenBtn" aria-expanded="false" aria-controls="ddGen" title="Pick shapes and colors and let the program build the token set">Logo set</button><div class="ddp wide" id="ddGen" hidden>
+    <div id="genPanel">
+      <h2>Build my logo set</h2>
+      <p class="note" style="margin:0 0 8px">Choose a pool of shapes and accent colors, then let the program pick and pair them. Your tile color is the 4th filament.</p>
+      <div class="row"><label>Shape pool</label><div><div class="gchips" id="gShapeChips"></div><button type="button" class="cp" data-role="gs" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose shapes</span></button></div></div>
+      <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNS" min="1" max="4" step="1" aria-label="Number of shapes"><select id="gSM" aria-label="How shapes are chosen"><option value="pick">shapes: first in pool</option><option value="random">shapes: random from pool</option></select></div></div>
+      <div class="row"><label>Color pool</label><div><div class="gchips" id="gColChips"></div><button type="button" class="cp" data-role="gc" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose colors</span></button></div></div>
+      <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNC" min="1" max="3" step="1" aria-label="Number of accent colors"><select id="gCM" aria-label="How colors are chosen"><option value="pick">accents: first in pool</option><option value="random">accents: random from pool</option></select></div></div>
+      <div class="row"><label>Pairing</label><div style="display:grid;grid-template-columns:1fr 56px;gap:6px"><select id="gPair" aria-label="Pairing"><option value="all">Every shape in every color</option><option value="random">Random pairs (set count)</option></select><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens for random pairs"></div></div>
+      <div class="row"><label>Size</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base logo size"><select id="gVar" aria-label="Size variety"><option value="none">Base size, all the same</option><option value="s3">3 size steps: small, medium, large</option><option value="s2">2 size steps: small, large</option><option value="low">Vary a little (±10%)</option><option value="mid">Vary some (±25%)</option><option value="high">Vary a lot (±40%)</option></select></div></div>
+      <div class="row"><label>Rotation steps (fewer = harder)</label><select id="gRot" aria-label="Rotation steps"><option value="8">8 angles (easiest)</option><option value="4">4 angles</option><option value="3">3 angles</option><option value="2">2 angles</option><option value="1">1 angle, all aligned (hardest)</option></select></div>
+      <p class="note" id="gInfo" style="margin:4px 0 8px"></p>
+      <button id="gGo" class="wide primary">Generate puzzle</button>
+    </div></div></div>
       <div class="dd"><button class="ddbtn" id="ddBgBtn" aria-expanded="false" aria-controls="ddBg">Background</button><div class="ddp" id="ddBg" hidden><div>
       <div class="row"><label for="bgType">Background</label><select id="bgType"><option value="none">None</option><option value="dots">Polka dots</option><option value="stars">Stars</option><option value="custom">Pick my own shapes</option><option value="art">Artwork across the whole puzzle</option></select><span></span></div>
       <div class="row" id="bgArtRow"><label for="bgArt">Artwork</label><select id="bgArt"></select><span></span></div>
@@ -990,7 +994,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.closest||!t.closes
   else if(t.id==='gCnt')g.count=Math.max(4,Math.min(12,parseInt(t.value)||8));else if(t.id==='gSM')g.shapeMode=t.value;else if(t.id==='gCM')g.colorMode=t.value;
   else if(t.id==='gPair')g.pair=t.value;else if(t.id==='gRot')g.rot=t.value;else if(t.id==='gBase')g.base=Math.max(.4,Math.min(1.6,parseFloat(t.value)||DEFSZ));else if(t.id==='gVar')g.vary=t.value;renderGen();save();});
 $('#rotSel').addEventListener('change',e=>{genInit();st.gen.rot=e.target.value;renderGen();save();});
-$('#gGo').addEventListener('click',()=>{const b=$('#gGo');b.disabled=true;b.textContent='Generating…';setTimeout(()=>{try{generateSet();}finally{b.disabled=false;b.textContent='Generate puzzle';}},30);});
+$('#gGo').addEventListener('click',()=>{const b=$('#gGo');b.disabled=true;b.textContent='Generating…';setTimeout(()=>{try{generateSet();closeDD();}finally{b.disabled=false;b.textContent='Generate puzzle';}},30);});
 $('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:DEFSZ,style:'fill',line:1.2});refresh({lists:true,solve:true});});
 $('#tokList').addEventListener('change',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
