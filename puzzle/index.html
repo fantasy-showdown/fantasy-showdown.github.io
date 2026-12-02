@@ -1073,6 +1073,9 @@ async function deliver(name,data){
     try{await dl.save({filename:name,data});msg('Saved '+name,'ok');return;}
     catch(e){if(e&&e.code==='declined'){msg('Save cancelled.');return;}msg('Save failed ('+((e&&e.code)||'error')+').','bad');}
   }
+  if(!dl){try{const blob=data instanceof Blob?data:new Blob([data],{type:/\.svg$/i.test(name)?'image/svg+xml':/\.json$/i.test(name)?'application/json':'text/plain'});
+    const url=URL.createObjectURL(blob),el=document.createElement('a');el.href=url;el.download=name;el.style.display='none';document.body.appendChild(el);el.click();
+    setTimeout(()=>{URL.revokeObjectURL(url);el.remove();},4000);msg('Downloaded '+name,'ok');return;}catch(e){}}
   if(typeof data==='string'){const t=$('#fallback');t.hidden=false;t.value=data;t.focus();t.select();msg('Downloads are not available here. Copy the text above into a file named '+name+'.','warn');}
   else msg('Downloads are not available here. Open the artifact in claude.ai to save the zip.','warn');
 }
