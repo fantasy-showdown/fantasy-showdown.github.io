@@ -643,7 +643,10 @@ function artSpec(kind,seed){
   return {L,D};
 }
 let artCache={};
-function artGeo(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;slots.forEach(s=>s.v.forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}));return {cx:(x0+x1)/2,cy:(y0+y1)/2,R:Math.max(x1-x0,y1-y0)/2};}
+function artGeo(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;slots.forEach(s=>s.v.forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}));
+  const cx=(x0+x1)/2,cy=(y0+y1)/2;let R=Math.max(x1-x0,y1-y0)/2;
+  if(st.bg&&st.bg.type==='art'&&st.bg.tray===true){const bb=trayBox();R=Math.max(R,Math.max(Math.abs(bb.x0-cx),Math.abs(bb.x1-cx),Math.abs(bb.y0-cy),Math.abs(bb.y1-cy))/1.02);}
+  return {cx,cy,R};}
 function artPolys(){
   const b=st.bg,g=artGeo(),key=[b.art,b.seed,b.size,g.cx.toFixed(1),g.cy.toFixed(1),g.R.toFixed(1)].join('|');
   if(artCache.key===key)return artCache.polys;
@@ -840,10 +843,10 @@ function syncBg(){
   $('#bgVar').value=st.bg.var==null?60:st.bg.var;$('#bgVar_o').textContent=$('#bgVar').value;$('#bgRot').checked=st.bg.rot!==false;
   const chips=$('#bgChips');chips.textContent='';if(st.bg.type==='custom'){(st.bg.shapes||[]).forEach(id=>{const sh=shapeOf(id),d=document.createElement('span');d.style.cssText='width:26px;height:26px;display:inline-block;border:1px solid var(--line);border-radius:6px;padding:2px;box-sizing:border-box;color:var(--text)';d.title=sh.name;d.innerHTML=thumb(sh,'currentColor');chips.appendChild(d);});}
   $('#bgShapeRow').hidden=$('#bgPick').closest('.row').hidden=st.bg.type!=='custom';
-  $('#bgTray').checked=st.bg.tray!==false;$('#bgTray').closest('label').hidden=st.bg.type==='none';
+  $('#bgTray').checked=st.bg.type==='art'?st.bg.tray===true:st.bg.tray!==false;{const tl=$('#bgTray').closest('label'),tx=[...tl.childNodes].find(n=>n.nodeType===3);if(tx)tx.textContent=st.bg.type==='art'?' Extend the artwork onto the tray':' Pattern on the tray rim too';}$('#bgTray').closest('label').hidden=st.bg.type==='none';
   ['bgDensity','bgSize','bgVar','bgColor','bgRoll'].forEach(id=>{$('#'+id).closest('.row,div').hidden=st.bg.type==='none';});$('#bgRot').closest('label').hidden=st.bg.type==='none';
   if(st.bg.type==='none'){$('#bgShapeRow').hidden=true;$('#bgPick').closest('.row').hidden=true;}
-  if(st.bg.type==='art'){['bgShapeRow'].forEach(id=>$('#'+id).hidden=true);$('#bgPick').closest('.row').hidden=true;['bgDensity','bgVar'].forEach(id=>$('#'+id).closest('.row').hidden=true);$('#bgRot').closest('label').hidden=true;$('#bgTray').closest('label').hidden=true;}
+  if(st.bg.type==='art'){['bgShapeRow'].forEach(id=>$('#'+id).hidden=true);$('#bgPick').closest('.row').hidden=true;['bgDensity','bgVar'].forEach(id=>$('#'+id).closest('.row').hidden=true);$('#bgRot').closest('label').hidden=true;}
 }
 function syncControls(){syncBg();
   [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['trayW','mm'],['trayFloor','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
@@ -1051,7 +1054,9 @@ function trayGeom(){
 function trayBox(){const g=trayGeom();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.outer.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});return {x0,y0,x1,y1,w:x1-x0,h:y1-y0};}
 function borderLogos(){const out=[];slots.forEach((sl,i)=>edgeLogos(i).forEach(L=>{if(joints[sl.keys[L.j]].length===1)out.push(L);}));return out;}
 function trayDecor(){
-  const b=st.bg;if(!b||b.type==='none'||b.type==='art'||b.tray===false||!(b.density>0))return [];
+  const b=st.bg;
+  if(b&&b.type==='art'){if(b.tray!==true)return [];const A=artPolys();if(!A.polys.length)return [];const col=b.color&&b.color!=='mix'&&st.palette.some(p=>p.id===b.color)?b.color:st.tokens[0].color;return [{t:-1,j:-1,decor:true,art:true,color:col,outline:false,line:0,parts:A.polys}];}
+  if(!b||b.type==='none'||b.tray===false||!(b.density>0))return [];
   const g=trayGeom(),bb=trayBox(),rnd=rng((((b.seed||1)*7919)+999331)>>>0);
   const inPoly=(x,y,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],q=P[j];if((a[1]>y)!==(q[1]>y)&&x<(q[0]-a[0])*(y-a[1])/(q[1]-a[1])+a[0])c=!c;}return c;};
   const dSeg=(x,y,P)=>{let m=1e9;for(let i=0;i<P.length;i++){const a=P[i],q=P[(i+1)%P.length],dx=q[0]-a[0],dy=q[1]-a[1],L2=dx*dx+dy*dy||1e-9;let t=((x-a[0])*dx+(y-a[1])*dy)/L2;t=Math.max(0,Math.min(1,t));m=Math.min(m,Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy));}return m;};
@@ -1092,7 +1097,7 @@ function trayLayers0(opts){
   const ring=pc.difference([g.outer],[g.pocket]);let used=null;const logos={};
   borderLogos().concat(trayDecor()).forEach(L=>{
     const raw=logoMP(pc,L);
-    let cl=L.decor?raw:pc.intersection(raw,ring);if(used&&cl.length)cl=pc.difference(cl,used);
+    let cl=(L.decor&&!L.art)?raw:pc.intersection(raw,ring);if(used&&cl.length)cl=pc.difference(cl,used);
     if(!cl.length)return;used=used?pc.union(used,cl):cl;(logos[L.color]=logos[L.color]||[]).push(...cl);
   });
   const wall=(st.inlay&&used)?pc.difference(ring,used):ring;
