@@ -79,11 +79,13 @@ input[type=range]{width:100%;accent-color:var(--accent);min-width:0}
 .tok{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,1fr) 26px;gap:6px;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .tok svg{width:34px;height:34px;border-radius:6px;display:block}
 .tok>button[data-f="del"]{padding:2px 0}
-.tok{grid-template-columns:18px minmax(0,1.25fr) minmax(0,1fr) 56px 24px!important;gap:6px;margin-bottom:6px!important;padding-bottom:6px!important}
+.tok{grid-template-columns:16px minmax(0,1.25fr) minmax(0,1fr) 52px 30px 22px!important;gap:6px;margin-bottom:6px!important;padding-bottom:6px!important}
 .tok .tn{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);text-align:center}
 .tok .tsz{width:100%;min-width:0;box-sizing:border-box;padding:4px;font-family:var(--f-mono);font-size:12px;text-align:right}
 .tok .cp svg{width:18px;height:18px;flex:none}
-.tokhead{display:grid;grid-template-columns:18px minmax(0,1.25fr) minmax(0,1fr) 56px 24px;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
+.tokhead{display:grid;grid-template-columns:16px minmax(0,1.25fr) minmax(0,1fr) 52px 30px 22px;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
+.otl{display:flex;justify-content:center}.otl input{margin:0;width:16px;height:16px}
+.tok .tok2{grid-template-columns:auto auto auto 1fr!important;margin:0 0 2px 22px}
 .tmore{grid-column:1 / -1;font-size:12px;color:var(--muted)} .tmore summary{cursor:pointer}
 .tmore .tok2{margin-top:6px;grid-template-columns:44px minmax(0,1fr) auto!important}
 .gchips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:26px}
@@ -136,6 +138,25 @@ input.numin::-webkit-outer-spin-button,input.numin::-webkit-inner-spin-button{-w
 .bedr{fill:var(--bed);stroke:var(--line);stroke-width:.6}
 textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;background:var(--stage);color:var(--ink);border:1px solid var(--line);border-radius:7px;margin-top:8px}
 .msg{min-height:1.4em;margin:8px 0 0;font-size:12.5px}
+@media (min-width:1240px){
+  body{padding-block:8px 12px}
+  .top{margin-bottom:8px;align-items:center}.sub{display:none}h1{font-size:19px}
+  .grid{grid-template-columns:318px minmax(0,1fr) 350px;gap:10px}
+  .col.left{display:contents}
+  #genPanel{grid-column:1;grid-row:1}
+  .stagewrap{grid-column:2;grid-row:1}
+  .col.left>.panel:not(#genPanel){grid-column:3;grid-row:1}
+  #genPanel,.col.left>.panel:not(#genPanel){position:sticky;top:8px;max-height:calc(100vh - 70px);overflow-y:auto;padding:10px 12px}
+  #genPanel .row{margin-bottom:6px!important}#genPanel .note{font-size:11.5px;margin:0 0 6px!important}#genPanel h2,.col.left h2{margin-bottom:6px}
+  .stagewrap{padding:8px}.bar{margin-bottom:6px!important;gap:6px 12px!important}.stagewrap .note{margin:0 0 4px!important}
+  .stagewrap{display:flex;flex-direction:column;height:calc(100vh - 74px)}
+  .stagewrap .bar input[type=range]{width:64px}.stagewrap .bar input.numin{max-width:44px}#rotSel,#diff{max-width:150px}
+  .stagewrap .stage{flex:1 1 0;min-height:0;position:relative;display:flex}
+  .stage svg{flex:1;min-height:0;height:100%;max-height:none;width:100%}
+  #c3d{flex:1;height:100%;min-height:0}
+  #stageNote{margin:4px 0 0!important}
+  .tok{margin-bottom:4px!important;padding-bottom:4px!important}
+}
 @media (max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}.col.left{order:2}}
 </style>
 
@@ -166,7 +187,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     </div>
     <div class="panel">
       <h2>Token table</h2>
-      <div class="tokhead"><span>#</span><span>Shape</span><span>Color</span><span>Size</span><span></span></div>
+      <div class="tokhead"><span>#</span><span>Shape</span><span>Color</span><span>Size</span><span title="Outline instead of filled">Line</span><span></span></div>
       <div id="tokList"></div>
       <button id="tokAdd" class="wide">Add token</button>
       <div style="height:8px"></div>
@@ -816,8 +837,8 @@ const cpHTML=(role,i,cid)=>{const c=colorOf(cid);return `<button type="button" c
 const shapeOpts=sel=>Object.values(SHAPES).map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('');
 function renderLists(){
   $('#bodySel').innerHTML=cpHTML('body',0,st.body);$('#traySel2').innerHTML=cpHTML('tray',0,st.trayColor);
-  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}"><span class="tn">${i+1}</span>${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}<input type="number" class="tsz" data-f="size" min=".4" max="2.2" step=".05" value="${(tk.size||1).toFixed(2)}" aria-label="Token ${i+1} size multiplier"><button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button>
-    <details class="tmore"><summary>Style and auto size</summary><div class="tok2"><label for="st${i}">Style</label><select id="st${i}" data-f="style"><option value="fill"${tk.style!=='outline'?' selected':''}>Filled</option><option value="outline"${tk.style==='outline'?' selected':''}>Outline</option></select><button data-f="auto" title="Match the visual weight of a circle">Auto size</button>${tk.style==='outline'?`<label for="ln${i}">Line</label><input id="ln${i}" type="range" data-f="line" min=".6" max="3" step=".1" value="${tk.line||1.2}"><output>${(tk.line||1.2).toFixed(1)} mm</output>`:''}</div></details></div>`).join('');
+  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}"><span class="tn">${i+1}</span>${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}<input type="number" class="tsz" data-f="size" min=".4" max="2.2" step=".05" value="${(tk.size||1).toFixed(2)}" aria-label="Token ${i+1} size multiplier"><label class="otl" title="Outline instead of filled"><input type="checkbox" data-f="outline"${tk.style==='outline'?' checked':''} aria-label="Token ${i+1} outline"></label><button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button>
+    ${tk.style==='outline'?`<div class="tok2"><label for="ln${i}">Line width</label><input id="ln${i}" type="number" data-f="line" min=".6" max="3" step=".1" value="${(tk.line||1.2).toFixed(1)}" class="tsz" style="max-width:64px"><span>mm</span></div>`:''}</div>`).join('');
   renderGen();
   $('#palEdit').innerHTML=st.palette.map((c,i)=>`<div class="palrow" data-i="${i}"><input type="color" value="${esc(c.hex)}" data-f="hex" aria-label="Color of ${esc(c.name)}"><input type="text" value="${esc(c.name)}" data-f="name" aria-label="Name"><button data-f="del" aria-label="Delete ${esc(c.name)}">×</button></div>`).join('');
 }
@@ -974,7 +995,7 @@ $('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=s
 $('#tokList').addEventListener('change',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
   if(f==='shape'){tk.shape=e.target.value;tk.size=/^ln_/.test(e.target.value)?1.7:DEFSZ;refresh({lists:true});}
-  else if(f==='style'){tk.style=e.target.value;refresh({lists:true});}
+  else if(f==='outline'){tk.style=e.target.checked?'outline':'fill';refresh({lists:true});}
 });
 $('#tokList').addEventListener('input',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
