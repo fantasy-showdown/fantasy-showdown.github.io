@@ -186,7 +186,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <p class="note">Sizes are mm. Clearance shrinks each piece so it drops into the tray pocket. Nudge slides every logo toward one side of its edge.</p>
       </div></div>
       <div class="dd"><button class="ddbtn" id="ddBgBtn" aria-expanded="false" aria-controls="ddBg">Background</button><div class="ddp" id="ddBg" hidden><div>
-      <div class="row"><label for="bgType">Background</label><select id="bgType"><option value="none">None</option><option value="dots">Polka dots</option><option value="stars">Stars</option><option value="custom">Pick my own shapes</option></select><span></span></div>
+      <div class="row"><label for="bgType">Background</label><select id="bgType"><option value="none">None</option><option value="dots">Polka dots</option><option value="stars">Stars</option><option value="custom">Pick my own shapes</option><option value="art">Artwork across the whole puzzle</option></select><span></span></div>
+      <div class="row" id="bgArtRow"><label for="bgArt">Artwork</label><select id="bgArt"></select><span></span></div>
       <div class="row" id="bgShapeRow"><label>Pattern shapes</label><div id="bgChips" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center"></div><span></span></div>
       <div class="row"><span></span><button type="button" class="cp" id="bgPick" data-role="bgs" data-i="0" aria-haspopup="listbox" aria-expanded="false">Choose shapes (up to 8)</button><span></span></div>
       <div class="row"><label for="bgDensity">Sparse to full</label><input id="bgDensity" type="range" min="10" max="100" step="5"><output id="bgDensity_o"></output></div>
@@ -213,7 +214,9 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 </div></div>
       <div class="dd"><button class="ddbtn" id="ddCptBtn" aria-expanded="false" aria-controls="ddCpt">Concepts</button><div class="ddp cdd" id="ddCpt" hidden><div>
       <b>Starter concepts</b>
-      <div class="cpst" id="cpst"></div><p class="note" style="margin:-4px 0 10px">Each starter uses only 3 shapes, each in 3 accent colors, plus the tile color, so it fits one AMS.</p>
+      <div class="cpst" id="cpst"></div>
+      <b>Whole-picture templates</b>
+      <div class="cpst" id="cpst2" style="margin-top:6px"></div><p class="note" style="margin:-4px 0 10px">Each starter uses only 3 shapes, each in 3 accent colors, plus the tile color, so it fits one AMS.</p>
       <b>Save the current design</b>
       <div style="display:flex;gap:6px;margin:6px 0 4px"><input type="text" id="cptName" maxlength="60" placeholder="Concept name" style="flex:1;min-width:0;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"><button class="primary" id="cptSave">Save</button></div>
       <p class="note" id="cptWhere" style="margin:0 0 10px"></p>
@@ -380,7 +383,7 @@ function defaults(){
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
   return {layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
     trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
-    palette:PALETTE.map(c=>({...c})),bg:{type:'none',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
+    palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
 let st=defaults();
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.st)st=Object.assign(defaults(),o.st);}}catch(e){}
@@ -538,6 +541,44 @@ function edgeLogos(i){
 }
 
 /* Background pattern: small dots or stars inside each piece, clear of the piece edges and of the edge logos, so the matching shapes at the seams are the only thing that matters. */
+/* ---------- whole-puzzle artwork: one picture that runs across every piece ---------- */
+const ART_NAMES={waves:'Waves',mandala:'Mandala',mountains:'Mountains',circuit:'Circuit',spiral:'Spiral',stars:'Constellation',hex:'Nested hexagons',topo:'Topography'};
+function artSpec(kind,seed){
+  const r=rng(((seed||1)*2654435761+7)>>>0),L=[],D=[],TAU=Math.PI*2;
+  const circ=(x,y,rad,n=72)=>Array.from({length:n},(_,i)=>[x+rad*Math.cos(i/n*TAU),y+rad*Math.sin(i/n*TAU)]);
+  if(kind==='waves'){for(let i=0;i<10;i++){const y=-1+i*.225,pts=[];for(let x=-1.15;x<=1.15;x+=.03)pts.push([x,y+.085*Math.sin(x*6.5+i*.9)]);L.push([pts,.028,false]);}}
+  else if(kind==='mandala'){[.12,.3,.5,.7,.92].forEach(rad=>L.push([circ(0,0,rad),.02,true]));
+    for(let k=0;k<12;k++){const a=k/12*TAU,pts=[],back=[];for(let t=0;t<=1.001;t+=.05){const rad=.3+.62*t,off=.2*Math.sin(Math.PI*t);pts.push([rad*Math.cos(a+off*.6),rad*Math.sin(a+off*.6)]);back.push([rad*Math.cos(a-off*.6),rad*Math.sin(a-off*.6)]);}L.push([pts.concat(back.reverse()),.02,true]);}
+    D.push([0,0,.06]);}
+  else if(kind==='mountains'){for(let j=0;j<7;j++){const base=-.95+j*.3,pts=[];let x=-1.2;while(x<1.25){pts.push([x,base+(pts.length%2?-.04:.22*r()+.08)]);x+=.1+.12*r();}L.push([pts,.026,false]);}}
+  else if(kind==='circuit'){const g=.2;for(let t=0;t<38;t++){let x=Math.round((r()*2-1)*5)*g,y=Math.round((r()*2-1)*5)*g;const pts=[[x,y]];let dir=Math.floor(r()*4);const n=3+Math.floor(r()*4);for(let s=0;s<n;s++){if(r()<.45)dir=(dir+(r()<.5?1:3))%4;const len=g*(1+Math.floor(r()*2));x+=[len,0,-len,0][dir];y+=[0,len,0,-len][dir];pts.push([x,y]);}
+      if(pts.length>1){L.push([pts,.02,false]);D.push([pts[0][0],pts[0][1],.04]);D.push([x,y,.04]);}}}
+  else if(kind==='spiral'){const pts=[];for(let th=0;th<=7*TAU;th+=.05){const rad=th/(7*TAU)*1.2;pts.push([rad*Math.cos(th),rad*Math.sin(th)]);}L.push([pts,.032,false]);}
+  else if(kind==='stars'){const P=[];for(let tries=0;tries<500&&P.length<28;tries++){const a=r()*TAU,rad=Math.sqrt(r())*1.05,p=[rad*Math.cos(a),rad*Math.sin(a)];if(P.every(q=>Math.hypot(p[0]-q[0],p[1]-q[1])>.22))P.push(p);}
+    const seen=new Set();P.forEach((p,i)=>{P.map((q,j)=>[j,Math.hypot(p[0]-q[0],p[1]-q[1])]).filter(x=>x[0]!==i).sort((a,b)=>a[1]-b[1]).slice(0,2).forEach(([j])=>{const k=i<j?i+'-'+j:j+'-'+i;if(!seen.has(k)){seen.add(k);L.push([[p,P[j]],.016,false]);}});D.push([p[0],p[1],.03+.03*r()]);});}
+  else if(kind==='hex'){[.95,.72,.49,.26].forEach((rad,i)=>L.push([Array.from({length:6},(_,k)=>[rad*Math.cos(k/6*TAU+i*.26),rad*Math.sin(k/6*TAU+i*.26)]),.024,true]));D.push([0,0,.06]);}
+  else if(kind==='topo'){for(let k=1;k<=9;k++){const rad=.11*k,pts=[];for(let i=0;i<96;i++){const t=i/96*TAU;pts.push([rad*(1+.1*Math.sin(3*t+k*.7)+.06*Math.sin(5*t+2*k)+.04*Math.sin(2*t+(seed||1)))*Math.cos(t),rad*(1+.1*Math.sin(3*t+k*.7)+.06*Math.sin(5*t+2*k)+.04*Math.sin(2*t+(seed||1)))*Math.sin(t)]);}L.push([pts,.019,true]);}D.push([0,0,.04]);}
+  return {L,D};
+}
+let artCache={};
+function artGeo(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;slots.forEach(s=>s.v.forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}));return {cx:(x0+x1)/2,cy:(y0+y1)/2,R:Math.max(x1-x0,y1-y0)/2};}
+function artPolys(){
+  const b=st.bg,g=artGeo(),key=[b.art,b.seed,b.size,g.cx.toFixed(1),g.cy.toFixed(1),g.R.toFixed(1)].join('|');
+  if(artCache.key===key)return artCache.polys;
+  const pc=PC(),sp=artSpec(b.art||'waves',b.seed),mps=[],k=b.size||1;
+  sp.L.forEach(([pts,w,closed])=>{try{mps.push(strokeMPpts(pc,pts.map(p=>[g.cx+p[0]*g.R,g.cy+p[1]*g.R]),w*g.R*k,closed));}catch(e){}});
+  sp.D.forEach(([x,y,rad])=>{const c=[];for(let i=0;i<20;i++){const t=i/20*2*Math.PI;c.push([g.cx+x*g.R+rad*g.R*k*Math.cos(t),g.cy+y*g.R+rad*g.R*k*Math.sin(t)]);}c.push(c[0]);mps.push([[c]]);});
+  let polys=[];try{polys=pc.union(...mps);}catch(e){polys=[].concat(...mps);}
+  const boxes=polys.map(p=>{let a=1e9,b2=1e9,c=-1e9,d=-1e9;p[0].forEach(q=>{a=Math.min(a,q[0]);c=Math.max(c,q[0]);b2=Math.min(b2,q[1]);d=Math.max(d,q[1]);});return [a,b2,c,d];});
+  artCache={key,polys:{polys,boxes}};return artCache.polys;
+}
+function artLogos(i){
+  const A=artPolys(),V=slots[i].v,m=2;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;V.forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);});
+  const parts=A.polys.filter((p,k)=>{const bx=A.boxes[k];return bx[2]>=x0-m&&bx[0]<=x1+m&&bx[3]>=y0-m&&bx[1]<=y1+m;});
+  if(!parts.length)return [];
+  const b=st.bg,col=b.color&&b.color!=='mix'&&st.palette.some(p=>p.id===b.color)?b.color:st.tokens[0].color;
+  return [{t:-1,j:-1,decor:true,art:true,color:col,outline:false,line:0,parts}];
+}
 const bgShapes=b=>b.type==='custom'?((b.shapes&&b.shapes.length)?b.shapes:['circle']):b.type==='stars'?['star']:['circle'];
 function mkDecor(x,y,r,rnd,b,cols){
   const bs=bgShapes(b),id=bs[Math.floor(rnd()*bs.length)],sh=shapeOf(id),rot=b.rot===false?0:rnd()*Math.PI*2,c=Math.cos(rot),s=Math.sin(rot),k=2*r;
@@ -546,7 +587,8 @@ function mkDecor(x,y,r,rnd,b,cols){
 }
 const bgRadius=(rnd,b,rmin,rmax)=>{const v=(b.var==null?60:b.var)/100,mid=rmin+(rmax-rmin)*.25,x=rmin+(rmax-rmin)*Math.pow(rnd(),2.2);return Math.max(rmin*.6,mid+(x-mid)*v);};
 function decorLogos(i){
-  const b=st.bg;if(!b||b.type==='none'||!(b.density>0))return [];
+  const b=st.bg;if(b&&b.type==='art')return artLogos(i);
+  if(!b||b.type==='none'||!(b.density>0))return [];
   const sl=slots[i],V=sl.v,c=sl.c,rnd=rng((((b.seed||1)*7919)+i*104729+17)>>>0);
   const edges=[0,1,2].map(a=>{const p=V[a],q=V[(a+1)%3],dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy);let nx=-dy/L,ny=dx/L;if((c[0]-p[0])*nx+(c[1]-p[1])*ny<0){nx=-nx;ny=-ny;}return {p,nx,ny};});
   const keepOut=edgeLogos(i).map(L=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;L.parts.forEach(pt=>pt.forEach(r=>r.forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);})));
@@ -713,12 +755,15 @@ function fillBgColor(){const s=$('#bgColor');const want=['mix',...st.palette.map
 function syncBg(){
   if(!st.bg)st.bg={type:'none',density:55,size:1,color:'mix',seed:3};
   fillBgColor();$('#bgType').value=st.bg.type;$('#bgDensity').value=st.bg.density;$('#bgDensity_o').textContent=st.bg.density;$('#bgSize').value=st.bg.size;$('#bgSize_o').textContent=st.bg.size;
+  {const s=$('#bgArt');if(!s.options.length)Object.entries(ART_NAMES).forEach(([k,v])=>{const o=document.createElement('option');o.value=k;o.textContent=v;s.appendChild(o);});s.value=st.bg.art||'waves';}
+  const isArt=st.bg.type==='art';$('#bgArtRow').hidden=!isArt;
   $('#bgVar').value=st.bg.var==null?60:st.bg.var;$('#bgVar_o').textContent=$('#bgVar').value;$('#bgRot').checked=st.bg.rot!==false;
   const chips=$('#bgChips');chips.textContent='';if(st.bg.type==='custom'){(st.bg.shapes||[]).forEach(id=>{const sh=shapeOf(id),d=document.createElement('span');d.style.cssText='width:26px;height:26px;display:inline-block;border:1px solid var(--line);border-radius:6px;padding:2px;box-sizing:border-box;color:var(--text)';d.title=sh.name;d.innerHTML=thumb(sh,'currentColor');chips.appendChild(d);});}
   $('#bgShapeRow').hidden=$('#bgPick').closest('.row').hidden=st.bg.type!=='custom';
   $('#bgTray').checked=st.bg.tray!==false;$('#bgTray').closest('label').hidden=st.bg.type==='none';
   ['bgDensity','bgSize','bgVar','bgColor','bgRoll'].forEach(id=>{$('#'+id).closest('.row,div').hidden=st.bg.type==='none';});$('#bgRot').closest('label').hidden=st.bg.type==='none';
   if(st.bg.type==='none'){$('#bgShapeRow').hidden=true;$('#bgPick').closest('.row').hidden=true;}
+  if(st.bg.type==='art'){['bgShapeRow'].forEach(id=>$('#'+id).hidden=true);$('#bgPick').closest('.row').hidden=true;['bgDensity','bgVar'].forEach(id=>$('#'+id).closest('.row').hidden=true);$('#bgRot').closest('label').hidden=true;$('#bgTray').closest('label').hidden=true;}
 }
 function syncControls(){syncBg();
   [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['trayW','mm'],['trayFloor','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
@@ -756,6 +801,7 @@ $('#bgDensity').addEventListener('input',e=>{st.bg.density=+e.target.value;$('#b
 $('#bgSize').addEventListener('input',e=>{st.bg.size=+e.target.value;$('#bgSize_o').textContent=st.bg.size;refresh({insp:false});});
 $('#bgColor').addEventListener('change',e=>{st.bg.color=e.target.value;refresh({insp:false});});
 $('#bgTray').addEventListener('change',e=>{st.bg.tray=e.target.checked;refresh({insp:false});});
+$('#bgArt').addEventListener('change',e=>{st.bg.art=e.target.value;refresh({insp:false});});
 $('#bgVar').addEventListener('input',e=>{st.bg.var=+e.target.value;$('#bgVar_o').textContent=st.bg.var;refresh({insp:false});});
 $('#bgRot').addEventListener('change',e=>{st.bg.rot=e.target.checked;refresh({insp:false});});
 $('#bgRand').addEventListener('click',()=>{const r=Math.random;Object.assign(st.bg,{seed:1+Math.floor(r()*9999),density:20+5*Math.floor(r()*14),var:30+5*Math.floor(r()*15),size:+(.8+Math.floor(r()*8)/10).toFixed(1)});syncBg();refresh({insp:false});});
@@ -919,7 +965,7 @@ function trayGeom(){
 function trayBox(){const g=trayGeom();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.outer.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});return {x0,y0,x1,y1,w:x1-x0,h:y1-y0};}
 function borderLogos(){const out=[];slots.forEach((sl,i)=>edgeLogos(i).forEach(L=>{if(joints[sl.keys[L.j]].length===1)out.push(L);}));return out;}
 function trayDecor(){
-  const b=st.bg;if(!b||b.type==='none'||b.tray===false||!(b.density>0)||!st.showTray&&false)return [];
+  const b=st.bg;if(!b||b.type==='none'||b.type==='art'||b.tray===false||!(b.density>0))return [];
   const g=trayGeom(),bb=trayBox(),rnd=rng((((b.seed||1)*7919)+999331)>>>0);
   const inPoly=(x,y,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],q=P[j];if((a[1]>y)!==(q[1]>y)&&x<(q[0]-a[0])*(y-a[1])/(q[1]-a[1])+a[0])c=!c;}return c;};
   const dSeg=(x,y,P)=>{let m=1e9;for(let i=0;i<P.length;i++){const a=P[i],q=P[(i+1)%P.length],dx=q[0]-a[0],dy=q[1]-a[1],L2=dx*dx+dy*dy||1e-9;let t=((x-a[0])*dx+(y-a[1])*dy)/L2;t=Math.max(0,Math.min(1,t));m=Math.min(m,Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy));}return m;};
@@ -990,7 +1036,7 @@ function layersFor0(mode,opts){
     const outline=jr(pieceOutline(i));let used=null;const parts=[];
     edgeLogos(i).concat(decorLogos(i)).forEach(L=>{
       let raw=logoMP(pc,L);
-      let cl=L.decor?raw:pc.intersection(raw,[outline]);
+      let cl=(L.decor&&!L.art)?raw:pc.intersection(raw,[outline]);
       if(used&&cl.length)cl=pc.difference(cl,used);
       if(!cl.length)return;
       used=used?pc.union(used,cl):cl;parts.push({color:L.color,mp:cl});
@@ -1187,6 +1233,14 @@ function applyState(o,keepView){
   syncControls();refresh({lists:true,solve:true});
 }
 const PRESETS={
+  art_waves:{name:'Waves',group:'art',body:'navy',dots:true,sizes:[.2,.3,.42],colors:["sky","white","orange"],bg:{type:'art',art:'waves',size:1,color:'sky',seed:3}},
+  art_mandala:{name:'Mandala',group:'art',body:'black',dots:true,sizes:[.2,.3,.42],colors:["gold","white","red"],bg:{type:'art',art:'mandala',size:1,color:'gold',seed:3}},
+  art_mountains:{name:'Mountains',group:'art',body:'blue',dots:true,sizes:[.2,.3,.42],colors:["white","orange","sky"],bg:{type:'art',art:'mountains',size:1,color:'white',seed:4}},
+  art_circuit:{name:'Circuit',group:'art',body:'black',dots:true,sizes:[.2,.3,.42],colors:["lime","white","yellow"],bg:{type:'art',art:'circuit',size:1,color:'lime',seed:6}},
+  art_spiral:{name:'Spiral',group:'art',body:'purple',dots:true,sizes:[.2,.3,.42],colors:["yellow","white","pink"],bg:{type:'art',art:'spiral',size:1,color:'yellow',seed:3}},
+  art_stars:{name:'Constellation',group:'art',body:'navy',dots:true,sizes:[.2,.3,.42],colors:["white","yellow","sky"],bg:{type:'art',art:'stars',size:1,color:'white',seed:5}},
+  art_hex:{name:'Nested hexagons',group:'art',body:'teal',dots:true,sizes:[.2,.3,.42],colors:["white","gold","navy"],bg:{type:'art',art:'hex',size:1,color:'white',seed:3}},
+  art_topo:{name:'Topography',group:'art',body:'brown',dots:true,sizes:[.2,.3,.42],colors:["beige","orange","green"],bg:{type:'art',art:'topo',size:1,color:'beige',seed:2}},
   polka:{name:'Polka dots',body:'purple',dots:true,sizes:[.26,.38,.52],colors:['white','yellow','pink'],bg:{type:'dots',density:50,size:.8,color:'mix',seed:5}},
   lines:{name:'Flowing lines',body:'black',shapes:['ln_s','ln_wave','ln_arc'],colors:['white','gold','sky'],size:1.7},
   spirals:{name:'Spirals & Spirograph',body:'purple',shapes:['ln_spiral','ln_coil','ln_spiro_a'],colors:['white','yellow','pink'],size:1.7},
@@ -1246,7 +1300,8 @@ async function putConcept(doc){
   if(!writeLocal(a))throw new Error('Could not save here. Use Export to keep a copy.');return 'local';
 }
 $('#ddCptBtn').addEventListener('click',()=>{if(!$('#ddCpt').hidden)loadConcepts();});
-Object.keys(PRESETS).forEach(k=>{const b=document.createElement('button');b.textContent=PRESETS[k].name;b.dataset.pre=k;$('#cpst').appendChild(b);});
+Object.keys(PRESETS).forEach(k=>{const b=document.createElement('button');b.textContent=PRESETS[k].name;b.dataset.pre=k;$(PRESETS[k].group==='art'?'#cpst2':'#cpst').appendChild(b);});
+$('#cpst2').addEventListener('click',e=>{const b=e.target.closest('button[data-pre]');if(b)loadPreset(b.dataset.pre);});
 $('#cpst').addEventListener('click',e=>{const b=e.target.closest('button[data-pre]');if(b)loadPreset(b.dataset.pre);});
 $('#cptSave').addEventListener('click',guard(async()=>{
   const name=($('#cptName').value||'').trim()||('Concept '+new Date().toLocaleDateString());
