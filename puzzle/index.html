@@ -186,6 +186,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row"><label for="bgDensity">Pattern amount</label><input id="bgDensity" type="range" min="10" max="100" step="5"><output id="bgDensity_o"></output></div>
       <div class="row"><label for="bgSize">Pattern size</label><input id="bgSize" type="range" min=".6" max="1.8" step=".1"><output id="bgSize_o"></output></div>
       <div class="row"><label for="bgColor">Pattern color</label><select id="bgColor"></select><span></span></div>
+      <label class="check"><input type="checkbox" id="bgTray"> Pattern on the tray rim too</label>
       <div class="row"><span></span><button id="bgRoll" type="button">Re-roll pattern</button><span></span></div>
       <label class="check"><input type="checkbox" id="trayMatch"> Border edges carry logos for the tray</label>
       <p class="note">Sizes are mm. Clearance shrinks each piece so it drops into the tray pocket. Nudge slides every logo toward one side of its edge.</p>
@@ -700,6 +701,7 @@ function fillBgColor(){const s=$('#bgColor');const want=['mix',...st.palette.map
 function syncBg(){
   if(!st.bg)st.bg={type:'none',density:55,size:1,color:'mix',seed:3};
   fillBgColor();$('#bgType').value=st.bg.type;$('#bgDensity').value=st.bg.density;$('#bgDensity_o').textContent=st.bg.density;$('#bgSize').value=st.bg.size;$('#bgSize_o').textContent=st.bg.size;
+  $('#bgTray').checked=st.bg.tray!==false;$('#bgTray').closest('label').hidden=st.bg.type==='none';
   ['bgDensity','bgSize','bgColor','bgRoll'].forEach(id=>{$('#'+id).closest('.row').hidden=st.bg.type==='none';});
 }
 function syncControls(){syncBg();
@@ -737,6 +739,7 @@ $('#bgType').addEventListener('change',e=>{st.bg.type=e.target.value;syncBg();re
 $('#bgDensity').addEventListener('input',e=>{st.bg.density=+e.target.value;$('#bgDensity_o').textContent=st.bg.density;refresh({insp:false});});
 $('#bgSize').addEventListener('input',e=>{st.bg.size=+e.target.value;$('#bgSize_o').textContent=st.bg.size;refresh({insp:false});});
 $('#bgColor').addEventListener('change',e=>{st.bg.color=e.target.value;refresh({insp:false});});
+$('#bgTray').addEventListener('change',e=>{st.bg.tray=e.target.checked;refresh({insp:false});});
 $('#bgRoll').addEventListener('click',()=>{st.bg.seed=1+Math.floor(Math.random()*9999);refresh({insp:false});});
 ['#showTray','#showTray2'].forEach(sel=>$(sel).addEventListener('change',e=>{st.showTray=e.target.checked;if(st.showTray&&st.view==='plate')st.view='solved';syncControls();refresh({insp:false});}));
 document.querySelectorAll('#camSeg button').forEach(b=>b.addEventListener('click',()=>{if(T){T.pol=+b.dataset.p;draw3D();}}));
@@ -891,9 +894,37 @@ function trayGeom(){
 }
 function trayBox(){const g=trayGeom();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.outer.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});return {x0,y0,x1,y1,w:x1-x0,h:y1-y0};}
 function borderLogos(){const out=[];slots.forEach((sl,i)=>edgeLogos(i).forEach(L=>{if(joints[sl.keys[L.j]].length===1)out.push(L);}));return out;}
+function trayDecor(){
+  const b=st.bg;if(!b||b.type==='none'||b.tray===false||!(b.density>0)||!st.showTray&&false)return [];
+  const g=trayGeom(),bb=trayBox(),rnd=rng((((b.seed||1)*7919)+999331)>>>0);
+  const inPoly=(x,y,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const a=P[i],q=P[j];if((a[1]>y)!==(q[1]>y)&&x<(q[0]-a[0])*(y-a[1])/(q[1]-a[1])+a[0])c=!c;}return c;};
+  const dSeg=(x,y,P)=>{let m=1e9;for(let i=0;i<P.length;i++){const a=P[i],q=P[(i+1)%P.length],dx=q[0]-a[0],dy=q[1]-a[1],L2=dx*dx+dy*dy||1e-9;let t=((x-a[0])*dx+(y-a[1])*dy)/L2;t=Math.max(0,Math.min(1,t));m=Math.min(m,Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy));}return m;};
+  const ringA=Math.abs(ringArea(g.outer))-Math.abs(ringArea(g.pocket));
+  const keepOut=borderLogos().map(L=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;L.parts.forEach(pt=>pt.forEach(r=>r.forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);})));
+    const cx=(x0+x1)/2,cy=(y0+y1)/2;let R=0;L.parts.forEach(pt=>pt.forEach(r=>r.forEach(q=>{R=Math.max(R,Math.hypot(q[0]-cx,q[1]-cy));})));return {cx,cy,R:R*.92};});
+  const stars=b.type==='stars',rmin=(stars?1.5:.9)*b.size,rmax=(stars?3.4:3.9)*b.size;
+  const cols=b.color&&b.color!=='mix'&&st.palette.some(p=>p.id===b.color)?[b.color]:[...new Set(st.tokens.map(t=>t.color))];
+  const n=Math.max(8,Math.round(ringA*(10+b.density*.7)/1310)),radii=[];for(let k=0;k<n;k++)radii.push(rmin+(rmax-rmin)*Math.pow(rnd(),2.2));radii.sort((x,y)=>y-x);
+  const margin=1.6,placed=[],out=[];
+  radii.forEach(r=>{
+    for(let tries=0;tries<60;tries++){
+      const x=bb.x0+rnd()*bb.w,y=bb.y0+rnd()*bb.h;
+      if(!inPoly(x,y,g.outer)||inPoly(x,y,g.pocket))continue;
+      if(dSeg(x,y,g.outer)<r+margin||dSeg(x,y,g.pocket)<r+margin)continue;
+      if(keepOut.some(k=>Math.hypot(x-k.cx,y-k.cy)<r+k.R+1.1))continue;
+      if(placed.some(q=>Math.hypot(x-q[0],y-q[1])<r+q[2]+1))continue;
+      placed.push([x,y,r]);
+      const ring=[];if(stars){const rot=rnd()*Math.PI*2;for(let k=0;k<10;k++){const t=rot+k/10*2*Math.PI,rr=k%2?r*.48:r;ring.push([x+rr*Math.cos(t),y+rr*Math.sin(t)]);}}
+      else for(let k=0;k<24;k++){const t=k/24*2*Math.PI;ring.push([x+r*Math.cos(t),y+r*Math.sin(t)]);}
+      out.push({t:-1,j:-1,decor:true,color:cols[Math.floor(rnd()*cols.length)],outline:false,line:0,parts:[[ring]]});break;
+    }
+  });
+  return out;
+}
 function traySVG(){
   const g=trayGeom(),tc=colorOf(st.trayColor).hex;
   let s=`<clipPath id="trayclip"><path clip-rule="evenodd" d="${pd(g.outer)}${pd(g.pocket)}"/></clipPath><path class="pt" d="${pd(g.outer)}" fill="${tc}"/><path d="${pd(g.pocket)}" fill="rgba(0,0,0,.28)"/><g clip-path="url(#trayclip)">`;
+  trayDecor().forEach(L=>{s+=logoEl(L);});
   borderLogos().forEach(L=>{s+=logoEl(L);});
   return s+'</g>';
 }
@@ -905,9 +936,9 @@ function trayLayers0(opts){
   if(!raw&&(bb.w>bed-4||bb.h>bed-4))throw new Error(`The tray is ${bb.w.toFixed(0)} × ${bb.h.toFixed(0)} mm and does not fit a ${bed} mm plate. Reduce piece side or wall width.`);
   const ox=raw?0:bed/2-(bb.x0+bb.x1)/2,oy=raw?0:bed/2-(bb.y0+bb.y1)/2;
   const ring=pc.difference([g.outer],[g.pocket]);let used=null;const logos={};
-  borderLogos().forEach(L=>{
+  borderLogos().concat(trayDecor()).forEach(L=>{
     const raw=logoMP(pc,L);
-    let cl=pc.intersection(raw,ring);if(used&&cl.length)cl=pc.difference(cl,used);
+    let cl=L.decor?raw:pc.intersection(raw,ring);if(used&&cl.length)cl=pc.difference(cl,used);
     if(!cl.length)return;used=used?pc.union(used,cl):cl;(logos[L.color]=logos[L.color]||[]).push(...cl);
   });
   const wall=(st.inlay&&used)?pc.difference(ring,used):ring;
