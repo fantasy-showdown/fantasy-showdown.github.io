@@ -159,6 +159,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row"><label>Color pool</label><div><div class="gchips" id="gColChips"></div><button type="button" class="cp" data-role="gc" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose colors</span></button></div></div>
       <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNC" min="1" max="3" step="1" aria-label="Number of accent colors"><select id="gCM" aria-label="How colors are chosen"><option value="pick">accents: first in pool</option><option value="random">accents: random from pool</option></select></div></div>
       <div class="row"><label>Pairing</label><div style="display:grid;grid-template-columns:1fr 56px;gap:6px"><select id="gPair" aria-label="Pairing"><option value="all">Every shape in every color</option><option value="random">Random pairs (set count)</option></select><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens for random pairs"></div></div>
+      <div class="row"><label>Size</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base logo size"><select id="gVar" aria-label="Size variety"><option value="none">Base size, all the same</option><option value="low">Vary a little (±10%)</option><option value="mid">Vary some (±25%)</option><option value="high">Vary a lot (±40%)</option></select></div></div>
       <div class="row"><label>Rotation steps (fewer = harder)</label><select id="gRot" aria-label="Rotation steps"><option value="8">8 angles (easiest)</option><option value="4">4 angles</option><option value="3">3 angles</option><option value="2">2 angles</option><option value="1">1 angle, all aligned (hardest)</option></select></div>
       <p class="note" id="gInfo" style="margin:4px 0 8px"></p>
       <button id="gGo" class="wide primary">Generate puzzle</button>
@@ -509,7 +510,7 @@ function renderGen(){
   g.shapes.forEach(id=>{const sh=shapeOf(id),s=document.createElement('span');s.title=sh.name;s.innerHTML=thumb(sh,'currentColor');sc.appendChild(s);});
   const cc=$('#gColChips');cc.textContent='';
   g.colors.forEach(id=>{const c=colorOf(id),s=document.createElement('i');s.style.background=c.hex;s.title=c.name+(id===st.body?' (same as tile, skipped)':'');cc.appendChild(s);});
-  $('#gNS').value=g.nShapes;$('#gSM').value=g.shapeMode;$('#gNC').value=g.nColors;$('#gCM').value=g.colorMode;$('#gPair').value=g.pair;$('#gCnt').value=g.count;$('#gCnt').disabled=g.pair!=='random';$('#gRot').value=String(rotN());$('#rotSel').value=String(rotN());
+  $('#gNS').value=g.nShapes;$('#gSM').value=g.shapeMode;$('#gNC').value=g.nColors;$('#gCM').value=g.colorMode;$('#gPair').value=g.pair;$('#gCnt').value=g.count;$('#gCnt').disabled=g.pair!=='random';$('#gBase').value=g.base||DEFSZ;$('#gVar').value=g.vary||'none';$('#gRot').value=String(rotN());$('#rotSel').value=String(rotN());
   const nC=Math.min(g.nColors,3,g.colors.filter(c=>c!==st.body).length),nS=Math.min(g.nShapes,g.shapes.length);
   const n=g.pair==='all'?nS*nC:Math.min(g.count,nS*nC);
   $('#gInfo').textContent='Filaments: tile + '+nC+' accent'+(nC===1?'':'s')+' = '+(nC+1)+' of 4. Makes '+n+' tokens'+(n<6?'. Hex layouts need about 6 or more to have one solution.':'.');
@@ -525,7 +526,8 @@ function generateSet(){
     const first=[];S.forEach(s=>{const k=combos.findIndex(x=>x[0]===s&&!first.includes(x));if(k>=0)first.push(combos[k]);});
     C.forEach(c=>{if(!first.some(x=>x[1]===c)){const k=combos.find(x=>x[1]===c);if(k)first.push(k);}});
     const rest=combos.filter(x=>!first.includes(x));combos=first.concat(rest).slice(0,Math.max(first.length,g.count));}
-  st.tokens=combos.map(([shape,color])=>({shape,color,size:/^ln_/.test(shape)?1.7:DEFSZ,style:'fill',line:1.2}));
+  const base=g.base||DEFSZ,sp={none:0,low:.1,mid:.25,high:.4}[g.vary||'none'];
+  st.tokens=combos.map(([shape,color])=>{const b=/^ln_/.test(shape)?base*1.7/DEFSZ:base,f=1+(Math.random()*2-1)*sp;return {shape,color,size:+Math.max(.4,Math.min(2.2,Math.round(b*f/.05)*.05)).toFixed(2),style:'fill',line:1.2};});
   st.trayColor=st.body;st.designs[st.layout]=null;st.sel=null;build();R=Math.random;const ok=autoDesign();
   syncControls();refresh({lists:true,solve:true});
   msg(ok?'Built '+st.tokens.length+' tokens ('+S.length+' shapes, '+C.length+' accent colors) with one solution.':'Built '+st.tokens.length+' tokens, but no single-solution arrangement was found. Press Generate again or add more variety.',ok?'ok':'warn');return ok;
@@ -604,7 +606,7 @@ function edgeLogos(i){
 
 /* Background pattern: small dots or stars inside each piece, clear of the piece edges and of the edge logos, so the matching shapes at the seams are the only thing that matters. */
 /* ---------- whole-puzzle artwork: one picture that runs across every piece ---------- */
-const ART_NAMES={waves:'Waves',mandala:'Mandala',mountains:'Mountains',circuit:'Circuit',spiral:'Spiral',stars:'Constellation',hex:'Nested hexagons',topo:'Topography'};
+const ART_NAMES={waves:'Waves',mandala:'Mandala',mountains:'Mountains',circuit:'Circuit',circ45:'Circuit, 45° traces',circbus:'Circuit, data bus',circchip:'Circuit, chips and pins',circtree:'Circuit, branching tree',spiral:'Spiral',stars:'Constellation',hex:'Nested hexagons',topo:'Topography'};
 function artSpec(kind,seed){
   const r=rng(((seed||1)*2654435761+7)>>>0),L=[],D=[],TAU=Math.PI*2;
   const circ=(x,y,rad,n=72)=>Array.from({length:n},(_,i)=>[x+rad*Math.cos(i/n*TAU),y+rad*Math.sin(i/n*TAU)]);
@@ -615,6 +617,18 @@ function artSpec(kind,seed){
   else if(kind==='mountains'){for(let j=0;j<7;j++){const base=-.95+j*.3,pts=[];let x=-1.2;while(x<1.25){pts.push([x,base+(pts.length%2?-.04:.22*r()+.08)]);x+=.1+.12*r();}L.push([pts,.026,false]);}}
   else if(kind==='circuit'){const g=.2;for(let t=0;t<38;t++){let x=Math.round((r()*2-1)*5)*g,y=Math.round((r()*2-1)*5)*g;const pts=[[x,y]];let dir=Math.floor(r()*4);const n=3+Math.floor(r()*4);for(let s=0;s<n;s++){if(r()<.45)dir=(dir+(r()<.5?1:3))%4;const len=g*(1+Math.floor(r()*2));x+=[len,0,-len,0][dir];y+=[0,len,0,-len][dir];pts.push([x,y]);}
       if(pts.length>1){L.push([pts,.02,false]);D.push([pts[0][0],pts[0][1],.04]);D.push([x,y,.04]);}}}
+  else if(kind==='circ45'){const g=.17,DX=[1,1,0,-1,-1,-1,0,1],DY=[0,1,1,1,0,-1,-1,-1];for(let t=0;t<34;t++){let x=Math.round((r()*2-1)*6)*g,y=Math.round((r()*2-1)*6)*g;const pts=[[x,y]];let dir=Math.floor(r()*8);const n=3+Math.floor(r()*5);for(let s=0;s<n;s++){if(r()<.55)dir=(dir+(r()<.5?1:7))%8;const len=1+Math.floor(r()*2);x+=DX[dir]*g*len;y+=DY[dir]*g*len;pts.push([x,y]);}
+      if(pts.length>1){L.push([pts,.02,false]);D.push([pts[0][0],pts[0][1],.04]);D.push([x,y,.04]);}}}
+  else if(kind==='circbus'){const s=.09,k=.0;for(let b=0;b<9;b++){const nl=3+Math.floor(r()*2),vert=b%2===1,c0=-.95+Math.floor(b/2)*.46+(r()-.5)*.12,xa=-1.2,xb=1.2,x1=(r()*2-1)*.6,dl=(r()<.5?-1:1)*(.18+r()*.3),w=.2+r()*.2;
+      for(let j=0;j<nl;j++){const y0=c0+j*s,xj=x1-Math.sign(dl)*j*s*(Math.SQRT2-1),pts=[[xa,y0],[xj,y0],[xj+Math.abs(dl),y0+dl],[xb,y0+dl]];const P=vert?pts.map(p=>[p[1],p[0]]):pts;L.push([P,.02,false]);
+        if(r()<.8)D.push([P[0][0],P[0][1],.035]);D.push([P[3][0],P[3][1],.035]);}}}
+  else if(kind==='circchip'){const C=[];for(let tries=0;tries<200&&C.length<5;tries++){const p=[(r()*2-1)*.7,(r()*2-1)*.7];if(C.every(q=>Math.hypot(p[0]-q[0],p[1]-q[1])>.5))C.push(p);}
+    C.forEach(([cx,cy])=>{const h2=.14;L.push([[[cx-h2,cy-h2],[cx+h2,cy-h2],[cx+h2,cy+h2],[cx-h2,cy+h2]],.024,true]);D.push([cx,cy,.05]);
+      [[1,0],[-1,0],[0,1],[0,-1]].forEach(([dx,dy])=>{for(let q=-1;q<=1;q+=2){const px=dx?cx+dx*h2:cx+q*.07,py=dy?cy+dy*h2:cy+q*.07,L1=.1+r()*.22,bend=r()<.6,L2=.08+r()*.2;const pts=[[px,py],[px+dx*L1,py+dy*L1]];if(bend){const sg=r()<.5?1:-1;pts.push([pts[1][0]+(dx?0:sg*L2),pts[1][1]+(dy?0:sg*L2)]);}
+        const e=pts[pts.length-1];L.push([pts,.018,false]);D.push([e[0],e[1],.04]);}});});}
+  else if(kind==='circtree'){const br=(x,y,dir,len,depth)=>{if(depth<0)return;const DXs=[1,0,-1,0],DYs=[0,1,0,-1],x2=x+DXs[dir]*len,y2=y+DYs[dir]*len;if(Math.hypot(x2,y2)>1.2)return;L.push([[[x,y],[x2,y2]],.02,false]);
+      if(depth===0||r()<.15){D.push([x2,y2,.032]);return;}br(x2,y2,dir,len*(.75+r()*.15),depth-1);if(r()<.45)br(x2,y2,(dir+1)%4,len*.8,depth-1);if(r()<.45)br(x2,y2,(dir+3)%4,len*.8,depth-1);};
+    [[0,0],[-.58,-.55],[.58,-.55],[-.58,.55],[.58,.55]].forEach(([ox,oy])=>{D.push([ox,oy,.07]);for(let d=0;d<4;d++)br(ox,oy,d,.3+r()*.08,3);});}
   else if(kind==='spiral'){const pts=[];for(let th=0;th<=7*TAU;th+=.05){const rad=th/(7*TAU)*1.2;pts.push([rad*Math.cos(th),rad*Math.sin(th)]);}L.push([pts,.032,false]);}
   else if(kind==='stars'){const P=[];for(let tries=0;tries<500&&P.length<28;tries++){const a=r()*TAU,rad=Math.sqrt(r())*1.05,p=[rad*Math.cos(a),rad*Math.sin(a)];if(P.every(q=>Math.hypot(p[0]-q[0],p[1]-q[1])>.22))P.push(p);}
     const seen=new Set();P.forEach((p,i)=>{P.map((q,j)=>[j,Math.hypot(p[0]-q[0],p[1]-q[1])]).filter(x=>x[0]!==i).sort((a,b)=>a[1]-b[1]).slice(0,2).forEach(([j])=>{const k=i<j?i+'-'+j:j+'-'+i;if(!seen.has(k)){seen.add(k);L.push([[p,P[j]],.016,false]);}});D.push([p[0],p[1],.03+.03*r()]);});}
@@ -944,7 +958,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!popFor)closeDD();}
 document.addEventListener('change',e=>{const t=e.target;if(!t.closest||!t.closest('#genPanel'))return;genInit();const g=st.gen;
   if(t.id==='gNS')g.nShapes=Math.max(1,Math.min(4,parseInt(t.value)||1));else if(t.id==='gNC')g.nColors=Math.max(1,Math.min(3,parseInt(t.value)||1));
   else if(t.id==='gCnt')g.count=Math.max(4,Math.min(12,parseInt(t.value)||8));else if(t.id==='gSM')g.shapeMode=t.value;else if(t.id==='gCM')g.colorMode=t.value;
-  else if(t.id==='gPair')g.pair=t.value;else if(t.id==='gRot')g.rot=t.value;renderGen();save();});
+  else if(t.id==='gPair')g.pair=t.value;else if(t.id==='gRot')g.rot=t.value;else if(t.id==='gBase')g.base=Math.max(.4,Math.min(1.6,parseFloat(t.value)||DEFSZ));else if(t.id==='gVar')g.vary=t.value;renderGen();save();});
 $('#rotSel').addEventListener('change',e=>{genInit();st.gen.rot=e.target.value;renderGen();save();});
 $('#gGo').addEventListener('click',()=>{const b=$('#gGo');b.disabled=true;b.textContent='Generating…';setTimeout(()=>{try{generateSet();}finally{b.disabled=false;b.textContent='Generate puzzle';}},30);});
 $('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:DEFSZ,style:'fill',line:1.2});refresh({lists:true,solve:true});});
@@ -1306,6 +1320,10 @@ const PRESETS={
   art_mandala:{name:'Mandala',group:'art',body:'black',dots:true,sizes:[.2,.3,.42],colors:["gold","white","red"],bg:{type:'art',art:'mandala',size:1,color:'gold',seed:3}},
   art_mountains:{name:'Mountains',group:'art',body:'blue',dots:true,sizes:[.2,.3,.42],colors:["white","orange","sky"],bg:{type:'art',art:'mountains',size:1,color:'white',seed:4}},
   art_circuit:{name:'Circuit',group:'art',body:'black',dots:true,sizes:[.2,.3,.42],colors:["lime","white","yellow"],bg:{type:'art',art:'circuit',size:1,color:'lime',seed:6}},
+  art_circ45:{name:'Circuit 45°',group:'art',body:'navy',dots:true,sizes:[.2,.3,.42],colors:["sky","white","lime"],bg:{type:'art',art:'circ45',size:1,color:'sky',seed:4}},
+  art_circbus:{name:'Data bus',group:'art',body:'black',dots:true,sizes:[.2,.3,.42],colors:["orange","white","yellow"],bg:{type:'art',art:'circbus',size:1,color:'orange',seed:5}},
+  art_circchip:{name:'Chip board',group:'art',body:'green',dots:true,sizes:[.2,.3,.42],colors:["gold","white","black"],bg:{type:'art',art:'circchip',size:1,color:'gold',seed:3}},
+  art_circtree:{name:'Circuit tree',group:'art',body:'purple',dots:true,sizes:[.2,.3,.42],colors:["pink","white","lime"],bg:{type:'art',art:'circtree',size:1,color:'pink',seed:2}},
   art_spiral:{name:'Spiral',group:'art',body:'purple',dots:true,sizes:[.2,.3,.42],colors:["yellow","white","pink"],bg:{type:'art',art:'spiral',size:1,color:'yellow',seed:3}},
   art_stars:{name:'Constellation',group:'art',body:'navy',dots:true,sizes:[.2,.3,.42],colors:["white","yellow","sky"],bg:{type:'art',art:'stars',size:1,color:'white',seed:5}},
   art_hex:{name:'Nested hexagons',group:'art',body:'teal',dots:true,sizes:[.2,.3,.42],colors:["white","gold","navy"],bg:{type:'art',art:'hex',size:1,color:'white',seed:3}},
