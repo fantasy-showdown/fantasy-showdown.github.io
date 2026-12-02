@@ -182,6 +182,10 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row"><label for="clr">Fit clearance</label><input id="clr" type="range" min="0" max="1.2" step=".1"><output id="clr_o"></output></div>
       <div class="row"><label for="logo">Logo size</label><input id="logo" type="range" min=".25" max=".9" step=".01"><output id="logo_o"></output></div>
       <div class="row"><label for="nudge">Logo nudge</label><input id="nudge" type="range" min="-3" max="3" step=".25"><output id="nudge_o"></output></div>
+      <label class="check"><input type="checkbox" id="trayMatch"> Border edges carry logos for the tray</label>
+      <p class="note">Sizes are mm. Clearance shrinks each piece so it drops into the tray pocket. Nudge slides every logo toward one side of its edge.</p>
+      </div></div>
+      <div class="dd"><button class="ddbtn" id="ddBgBtn" aria-expanded="false" aria-controls="ddBg">Background</button><div class="ddp" id="ddBg" hidden><div>
       <div class="row"><label for="bgType">Background</label><select id="bgType"><option value="none">None</option><option value="dots">Polka dots</option><option value="stars">Stars</option><option value="custom">Pick my own shapes</option></select><span></span></div>
       <div class="row" id="bgShapeRow"><label>Pattern shapes</label><div id="bgChips" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center"></div><span></span></div>
       <div class="row"><span></span><button type="button" class="cp" id="bgPick" data-role="bgs" data-i="0" aria-haspopup="listbox" aria-expanded="false">Choose shapes (up to 8)</button><span></span></div>
@@ -192,9 +196,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row"><label for="bgColor">Pattern color</label><select id="bgColor"></select><span></span></div>
       <label class="check"><input type="checkbox" id="bgTray"> Pattern on the tray rim too</label>
       <div style="display:flex;gap:6px;margin:0 0 8px"><button id="bgRoll" type="button" style="flex:1">Re-roll pattern</button><button id="bgRand" type="button" style="flex:1" title="Random amount, size, variety and layout">Randomize all</button></div>
-      <label class="check"><input type="checkbox" id="trayMatch"> Border edges carry logos for the tray</label>
-      <p class="note">Sizes are mm. Clearance shrinks each piece so it drops into the tray pocket. Nudge slides every logo toward one side of its edge.</p>
-      </div></div>
+      <p class="note">Dots, stars or any shapes you pick, scattered behind the logos and kept clear of the piece edges. It prints in your existing accent colors.</p>
+      </div></div></div>
       <span class="check" style="margin:0">Tile color <span class="cpw" id="bodySel"></span></span>
       <span class="check" id="trayColWrap" style="margin:0">Tray color <span class="cpw" id="traySel2"></span></span>
       <label class="check" style="margin:0"><input type="checkbox" id="showTray2"> Show tray</label>
