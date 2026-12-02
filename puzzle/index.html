@@ -155,6 +155,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 #genPanel .gchips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 #genPanel .gchips button{width:34px;height:34px;padding:0;display:flex;align-items:center;justify-content:center;position:relative;border-radius:8px;background:var(--stage)}
 #genPanel .gchips button svg{width:22px;height:22px}
+#genPanel .gchips button i{display:block;width:22px;height:22px;border-radius:6px;box-shadow:inset 0 0 0 1px rgba(128,128,128,.55)}
 #genPanel .gchips button.chip-x:hover::after{content:"×";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff;border-radius:8px;font-size:18px}
 #genPanel .gchips button.add::after{display:none}#genPanel .gchips button.add{border-style:dashed;color:var(--muted);font-size:18px;width:auto;padding:0 10px;gap:6px;font-size:12px}
 #genPanel .gsw{display:flex;flex-wrap:wrap;gap:6px}
@@ -196,6 +197,19 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 .stagewrap .bar button,.bar select,.acts button,.acts .ddbtn{padding:3px 9px;font-size:12px;border-radius:6px;line-height:1.35}
 .stagewrap .seg button{padding:3px 10px}
 @media (max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}.col.left{order:2}}
+.tokh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.mini{padding:3px 10px;font-size:12px;border-radius:999px}
+.tok{grid-template-columns:34px 34px 58px 84px 54px 22px!important;gap:8px!important;align-items:center;padding:3px 4px!important;margin:0 0 2px!important;border:0!important;border-radius:10px}
+.tok:hover{background:var(--chip)}
+.tokhead{grid-template-columns:34px 34px 58px 84px 54px 22px!important;gap:8px!important;padding:0 4px;font-size:10px;letter-spacing:.06em}
+.tok .cp{width:34px;height:34px;padding:0;border-radius:9px;background:var(--stage);justify-content:center}
+.tok .cp i{width:22px;height:22px;border-radius:6px}.tok .cp svg{width:22px;height:22px}
+.tok .tsz{padding:5px 4px;border-radius:8px;border:1px solid transparent;background:var(--stage);text-align:center}
+.tok .tsz:focus{border-color:var(--accent);outline:0}
+.tok .tfl button{padding:3px 9px;font-size:11.5px}
+.tok>button[data-f="del"]{border:0;background:transparent;color:var(--muted);padding:0;font-size:16px}
+.tok>button[data-f="del"]:hover{color:var(--bad)}
+.tokmore{margin-top:8px}.tokmore .check{margin:6px 0}
 </style>
 
 <div class="top">
@@ -213,6 +227,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     <div class="panel acts" id="acts">      <div class="dd"><button class="ddbtn" id="ddCptBtn" aria-expanded="false" aria-controls="ddCpt">Concepts</button><div class="ddp cdd" id="ddCpt" hidden><div>
       <b>Starter concepts</b>
       <div class="cpst" id="cpst"></div>
+      <b>College desk themes</b>
+      <div class="cpst" id="cpst3" style="margin-top:6px"></div>
       <b>Whole-picture templates</b>
       <div class="cpst" id="cpst2" style="margin-top:6px"></div><p class="note" style="margin:-4px 0 10px">Each starter uses only 3 shapes, each in 3 accent colors, plus the tile color, so it fits one AMS.</p>
       <b>Save the current design</b>
@@ -267,7 +283,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     <div class="panel" id="genSec"><h2>Logo set</h2>
 <div id="genPanel">
       <div class="gblk"><div class="gl">Shapes</div><div class="gchips" id="gShapeChips"></div></div>
-      <div class="gblk"><div class="gl">Accent colors <i>tile color is the 4th filament</i></div><div class="gsw" id="gColSw" role="group" aria-label="Accent color pool"></div></div>
+      <div class="gblk"><div class="gl">Accent colors <i>tile color is the 4th filament</i></div><div class="gchips" id="gColChips" role="group" aria-label="Accent color pool"></div></div>
       <div class="gtab">
         <div class="gr"><span>Shapes used</span><div class="seg gseg" data-g="nShapes" role="group"><button type="button" data-v="1" aria-pressed="false">1</button><button type="button" data-v="2" aria-pressed="false">2</button><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="4" aria-pressed="false">4</button></div><button type="button" class="gdice" data-gt="shapeMode" aria-pressed="false" title="Pick at random from the pool each time instead of using the first ones">Shuffle</button></div>
         <div class="gr"><span>Colors used</span><div class="seg gseg" data-g="nColors" role="group"><button type="button" data-v="1" aria-pressed="false">1</button><button type="button" data-v="2" aria-pressed="false">2</button><button type="button" data-v="3" aria-pressed="false">3</button></div><button type="button" class="gdice" data-gt="colorMode" aria-pressed="false" title="Pick at random from the pool each time instead of using the first ones">Shuffle</button></div>
@@ -279,17 +295,17 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     </div>
     </div>
     <div class="panel">
-      <h2>Token table</h2>
-      <div class="tokhead"><span>#</span><span>Shape</span><span>Color</span><span>Size</span><span title="Outline instead of filled">Outline</span><span>Line mm</span><span></span></div>
+      <div class="tokh"><h2 style="margin:0">Tokens</h2><button id="tokAdd" class="mini">+ Add token</button></div>
+      <div class="tokhead"><span>Shape</span><span>Color</span><span>Size</span><span>Style</span><span>Line mm</span><span></span></div>
       <div id="tokList"></div>
-      <button id="tokAdd" class="wide">Add token</button>
-      <div style="height:8px"></div>
+      <p class="note" id="svgMsg">Each token is a logo shape plus a filament color. A joint uses one token, split across two pieces.</p>
+      <details class="finder tokmore"><summary>Import logos and credits</summary>
       <label class="check"><input type="checkbox" id="skipWhite" checked> Ignore white shapes when importing</label>
       <input type="file" id="svgIn" accept=".svg,image/svg+xml" multiple hidden>
       <button id="svgBtn" class="wide">Import logos from SVG files</button>
-      <p class="note" id="svgMsg">Each token is a logo shape plus a filament color. A joint uses one token, split across two pieces.</p>
       <p class="note" style="margin:6px 0 4px">Fish, sea life and safari animal shapes: <a href="https://game-icons.net" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Game-icons.net</a> artists, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">CC BY 3.0</a>. Other icons: Material Design Icons (Apache 2.0).</p>
       <details class="finder"><summary>Where to find logos</summary><ul><li><a href="https://brand.vt.edu/downloads.html" target="_blank" rel="noopener noreferrer">Virginia Tech</a></li><li><a href="https://identity.unc.edu/brand/university-logo/" target="_blank" rel="noopener noreferrer">UNC Chapel Hill</a></li><li><a href="https://brand.ncsu.edu/downloads" target="_blank" rel="noopener noreferrer">NC State</a></li><li><a href="https://brand.psu.edu/additional-resources/master-downloads" target="_blank" rel="noopener noreferrer">Penn State</a></li><li><a href="https://www.trademark.af.mil/Branding" target="_blank" rel="noopener noreferrer">Air Force (official marks)</a></li><li><a href="https://www.af.mil/News/Art/igtag/Logos/" target="_blank" rel="noopener noreferrer">Air Force logos (af.mil)</a></li><li><a href="https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/goairforcefalcons.com/documents/2024/3/21/AF_Athletics_Style_Guide.pdf" target="_blank" rel="noopener noreferrer">Air Force Athletics style guide (PDF)</a></li><li><a href="https://news.alaskaair.com/images-videos/alaska-airlines-brand-assets/" target="_blank" rel="noopener noreferrer">Alaska Airlines brand assets</a></li><li><a href="https://www.boeing.com/company/brand" target="_blank" rel="noopener noreferrer">Boeing logos and trademarks</a></li><li><a href="https://commons.wikimedia.org/wiki/Category:SVG_logos_of_universities_and_colleges_in_the_United_States" target="_blank" rel="noopener noreferrer">Wikimedia Commons: US university SVG logos</a></li><li><a href="https://logotyp.us/" target="_blank" rel="noopener noreferrer">logotyp.us (NCAA and college logos)</a></li><li><a href="https://cannonfield.com" target="_blank" rel="noopener noreferrer">Cannon Field</a></li><li><a href="https://opcustomhomes.com" target="_blank" rel="noopener noreferrer">OP Custom Homes</a></li><li><a href="https://leggettcp.com" target="_blank" rel="noopener noreferrer">Leggett Capital Partners</a></li></ul><p class="note">Look for SVG downloads. Many brand pages offer EPS or PDF instead; open those in Inkscape or Illustrator and save as SVG. Choose bold, single-color marks. College and company logos are trademarked, so these are for personal gifts, not for sale.</p></details>
+      </details>
     </div>
     <div class="panel" id="designSec"><h2>Design</h2>
       <div class="bar menus" style="margin-bottom:8px">
@@ -586,8 +602,9 @@ function renderGen(){
   sc.textContent='';
   g.shapes.forEach(id=>{const sh=shapeOf(id),b=document.createElement('button');b.type='button';b.className='chip-x';b.dataset.rm=id;b.title=sh.name+' (click to remove)';b.setAttribute('aria-label','Remove '+sh.name);b.innerHTML=thumb(sh,'currentColor');sc.appendChild(b);});
   const add=document.createElement('button');add.type='button';add.className='cp add';add.dataset.role='gs';add.dataset.i='0';add.setAttribute('aria-haspopup','listbox');add.setAttribute('aria-expanded','false');add.textContent='+ Add';sc.appendChild(add);
-  const sw=$('#gColSw');sw.textContent='';
-  st.palette.forEach(c=>{const b=document.createElement('button');b.type='button';b.dataset.col=c.id;b.style.background=c.hex;const isBody=c.id===st.body;b.disabled=isBody;b.title=c.name+(isBody?' (tile color)':'');b.setAttribute('aria-label',c.name);b.setAttribute('aria-pressed',String(g.colors.includes(c.id)&&!isBody));sw.appendChild(b);});
+  const cc=$('#gColChips');cc.textContent='';
+  g.colors.forEach(id=>{const c=colorOf(id),b=document.createElement('button'),isBody=id===st.body;b.type='button';b.className='chip-x';b.dataset.rmc=id;b.title=c.name+(isBody?' (same as tile color, skipped)':' (click to remove)');b.setAttribute('aria-label','Remove '+c.name);b.innerHTML='<i style="background:'+c.hex+'"></i>';if(isBody)b.style.opacity='.35';cc.appendChild(b);});
+  const addc=document.createElement('button');addc.type='button';addc.className='cp add';addc.dataset.role='gc';addc.dataset.i='0';addc.setAttribute('aria-haspopup','listbox');addc.setAttribute('aria-expanded','false');addc.textContent='+ Add';cc.appendChild(addc);
   const sizeMode=['low','mid','high'].includes(g.vary)?'rnd':(g.vary||'none');
   document.querySelectorAll('#genPanel .gseg').forEach(sg=>{const k=sg.dataset.g;const cur=k==='nShapes'?g.nShapes:k==='nColors'?g.nColors:k==='pair'?g.pair:k==='rot'?String(rotN()):sizeMode;sg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(String(b.dataset.v)===String(cur))));});
   document.querySelectorAll('#genPanel .gdice').forEach(b=>b.setAttribute('aria-pressed',String(g[b.dataset.gt]==='random')));
@@ -899,7 +916,7 @@ const cpHTML=(role,i,cid)=>{const c=colorOf(cid);return `<button type="button" c
 const shapeOpts=sel=>Object.values(SHAPES).map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('');
 function renderLists(){
   $('#bodySel').innerHTML=cpHTML('body',0,st.body);$('#traySel2').innerHTML=cpHTML('tray',0,st.trayColor);
-  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}"><span class="tn">${i+1}</span>${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}<input type="number" class="tsz" data-f="size" min=".2" max="2.2" step=".05" value="${(tk.size||1).toFixed(2)}" aria-label="Token ${i+1} size multiplier"><label class="otl" title="Outline instead of filled"><input type="checkbox" data-f="outline"${tk.style==='outline'?' checked':''} aria-label="Token ${i+1} outline"></label><input type="number" class="tsz tln" data-f="line" min=".6" max="3" step=".1" value="${(tk.line||1.2).toFixed(1)}" aria-label="Token ${i+1} line width in mm"${tk.style==='outline'?'':' disabled'}><button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button></div>`).join('');
+  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}">${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}<input type="number" class="tsz" data-f="size" min=".2" max="2.2" step=".05" value="${(tk.size||1).toFixed(2)}" aria-label="Token ${i+1} size multiplier"><span class="seg tfl" role="group" aria-label="Token ${i+1} style"><button type="button" data-v="fill" aria-pressed="${tk.style!=='outline'}">Fill</button><button type="button" data-v="outline" aria-pressed="${tk.style==='outline'}">Line</button></span><input type="number" class="tsz tln" data-f="line" min=".6" max="3" step=".1" value="${(tk.line||1.2).toFixed(1)}" aria-label="Token ${i+1} line width in mm"${tk.style==='outline'?'':' disabled'}><button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button></div>`).join('');
   renderGen();
   $('#palEdit').innerHTML=st.palette.map((c,i)=>`<div class="palrow" data-i="${i}"><input type="color" value="${esc(c.hex)}" data-f="hex" aria-label="Color of ${esc(c.name)}"><input type="text" value="${esc(c.name)}" data-f="name" aria-label="Name"><button data-f="del" aria-label="Delete ${esc(c.name)}">×</button></div>`).join('');
 }
@@ -1096,7 +1113,7 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
     renderGen();save();return;}
   const dd=e.target.closest('.gdice');if(dd){const k=dd.dataset.gt;g[k]=g[k]==='random'?'pick':'random';renderGen();save();return;}
   const rm=e.target.closest('button[data-rm]');if(rm){if(g.shapes.length>1){g.shapes=g.shapes.filter(x=>x!==rm.dataset.rm);renderGen();save();}return;}
-  const cb=e.target.closest('button[data-col]');if(cb&&!cb.disabled){const id=cb.dataset.col,a=g.colors.slice(),k=a.indexOf(id);if(k>=0){if(a.filter(x=>x!==st.body).length>1)a.splice(k,1);}else a.push(id);g.colors=a;renderGen();save();return;}
+  const rc=e.target.closest('button[data-rmc]');if(rc){if(g.colors.length>1){g.colors=g.colors.filter(x=>x!==rc.dataset.rmc);renderGen();save();}return;}
 });
 $('#rotSel').addEventListener('change',e=>{genInit();st.gen.rot=e.target.value;renderGen();save();});
 $('#gGo').addEventListener('click',()=>{const b=$('#gGo');b.disabled=true;b.textContent='Generating…';setTimeout(()=>{try{generateSet();closeDD();}finally{b.disabled=false;b.textContent='Generate';}},30);});
@@ -1116,6 +1133,7 @@ $('#tokList').addEventListener('input',e=>{
 $('#tokList').addEventListener('click',e=>{
   const au=e.target.closest('button[data-f="auto"]');
   if(au){const tk=st.tokens[+au.closest('.tok').dataset.i];tk.size=autoSize(tk.shape);refresh({lists:true,insp:false});return;}
+  const fl=e.target.closest('.tfl button');if(fl){const tk=st.tokens[+fl.closest('.tok').dataset.i];tk.style=fl.dataset.v;refresh({lists:true});return;}
   const b=e.target.closest('button[data-f="del"]');if(!b)return;
   if(st.tokens.length<=2){return;}
   const i=+b.closest('.tok').dataset.i;st.tokens.splice(i,1);
@@ -1484,6 +1502,10 @@ const PRESETS={
   sports:{name:'Sports',body:'black',shapes:['g_basketball-ball','g_american-football-ball','g_soccer-ball'],colors:['orange','white','gold']},
   cards:{name:'Cards (all four suits)',body:'black',shapes:['g_spades','g_hearts','g_clubs','g_diamonds'],colors:['white','red','gold']},
   aero:{name:'Air & Space (jet, rocket, star)',body:'navy',shapes:['g_jet','g_rocket','star'],colors:['white','red','silver']},
+  vt_hokies:{name:'Virginia Tech · Hokies',group:'college',body:'burg',shapes:['vt','m_football-helmet','g_american-football-ball'],colors:['orange','white','silver'],bg:{type:'dots',density:7,size:.9,color:'orange',seed:11}},
+  vt_gameday:{name:'Virginia Tech · Gameday',group:'college',body:'orange',shapes:['vt','g_trophy','g_american-football-ball'],colors:['burg','white','black']},
+  unc_heels:{name:'UNC · Tar Heels',group:'college',body:'sky',shapes:['unc_traced','unc_foot','g_basketball-ball'],colors:['white','navy','black']},
+  unc_night:{name:'UNC · Carolina Night',group:'college',body:'navy',shapes:['unc_traced','unc_foot','g_trophy'],colors:['sky','white','silver'],bg:{type:'stars',density:7,size:.9,color:'sky',seed:7}},
   holiday:{name:'Holiday',body:'green',shapes:['g_snowman','g_pine_tree','g_ringing-bell'],colors:['white','red','gold']}
 };
 function loadPreset(k){
@@ -1528,8 +1550,9 @@ async function putConcept(doc){
   if(!writeLocal(a))throw new Error('Could not save here. Use Export to keep a copy.');return 'local';
 }
 $('#ddCptBtn').addEventListener('click',()=>{if(!$('#ddCpt').hidden)loadConcepts();});
-Object.keys(PRESETS).forEach(k=>{const b=document.createElement('button');b.textContent=PRESETS[k].name;b.dataset.pre=k;$(PRESETS[k].group==='art'?'#cpst2':'#cpst').appendChild(b);});
+Object.keys(PRESETS).forEach(k=>{const b=document.createElement('button');b.textContent=PRESETS[k].name;b.dataset.pre=k;$(PRESETS[k].group==='art'?'#cpst2':PRESETS[k].group==='college'?'#cpst3':'#cpst').appendChild(b);});
 $('#cpst2').addEventListener('click',e=>{const b=e.target.closest('button[data-pre]');if(b)loadPreset(b.dataset.pre);});
+$('#cpst3').addEventListener('click',e=>{const b=e.target.closest('button[data-pre]');if(b)loadPreset(b.dataset.pre);});
 $('#cpst').addEventListener('click',e=>{const b=e.target.closest('button[data-pre]');if(b)loadPreset(b.dataset.pre);});
 $('#cptSave').addEventListener('click',guard(async()=>{
   const name=($('#cptName').value||'').trim()||('Concept '+new Date().toLocaleDateString());
