@@ -159,7 +159,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row"><label>Color pool</label><div><div class="gchips" id="gColChips"></div><button type="button" class="cp" data-role="gc" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose colors</span></button></div></div>
       <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNC" min="1" max="3" step="1" aria-label="Number of accent colors"><select id="gCM" aria-label="How colors are chosen"><option value="pick">accents: first in pool</option><option value="random">accents: random from pool</option></select></div></div>
       <div class="row"><label>Pairing</label><div style="display:grid;grid-template-columns:1fr 56px;gap:6px"><select id="gPair" aria-label="Pairing"><option value="all">Every shape in every color</option><option value="random">Random pairs (set count)</option></select><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens for random pairs"></div></div>
-      <div class="row"><label>Rotation</label><select id="gRot" aria-label="Logo rotation"><option value="free">Free, 8 angles</option><option value="few">Three angles</option><option value="aligned">All aligned to the seam</option></select></div>
+      <div class="row"><label>Rotation steps (fewer = harder)</label><select id="gRot" aria-label="Rotation steps"><option value="8">8 angles (easiest)</option><option value="4">4 angles</option><option value="3">3 angles</option><option value="2">2 angles</option><option value="1">1 angle, all aligned (hardest)</option></select></div>
       <p class="note" id="gInfo" style="margin:4px 0 8px"></p>
       <button id="gGo" class="wide primary">Generate puzzle</button>
     </div>
@@ -189,6 +189,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     <div class="bar design">
       <span class="barlbl">Design</span>
       <select id="diff" aria-label="Difficulty"><option value="easy">Easier</option><option value="medium">Medium</option><option value="hard">Harder</option></select>
+      <select id="rotSel" aria-label="Rotation steps: fewer angles make a harder puzzle" title="Rotation steps: fewer angles make a harder puzzle"><option value="8">Rotation: 8 angles (easiest)</option><option value="4">Rotation: 4 angles</option><option value="3">Rotation: 3 angles</option><option value="2">Rotation: 2 angles</option><option value="1">Rotation: 1 angle, all aligned (hardest)</option></select>
       <button class="primary" id="newBtn">New design with one solution</button>
       <button id="shuffleBtn">Reshuffle plate order</button>
     </div>
@@ -499,14 +500,16 @@ function genInit(){
   const sh=[...new Set(st.tokens.map(t=>t.shape))],cl=[...new Set(st.tokens.map(t=>t.color))].filter(c=>c!==st.body);
   st.gen={shapes:sh.length?sh:['circle'],nShapes:Math.min(3,sh.length||1),shapeMode:'pick',colors:cl.length?cl:['white'],nColors:Math.min(3,cl.length||1),colorMode:'pick',pair:'all',count:8,rot:'free'};
 }
-function angPool(){const r=(st.gen&&st.gen.rot)||'free';return r==='aligned'?[0]:r==='few'?[-90,0,90]:[-90,-60,-30,0,30,60,90,120];}
+const ROTMAP={free:8,few:3,aligned:1};
+function rotN(){let r=st.gen&&st.gen.rot;r=ROTMAP[r]||parseInt(r)||8;return r;}
+function angPool(){return {1:[0],2:[0,90],3:[-90,0,90],4:[-90,0,90,180],8:[-90,-60,-30,0,30,60,90,120]}[rotN()]||[0];}
 function renderGen(){
   genInit();const g=st.gen;
   const sc=$('#gShapeChips');if(!sc)return;sc.textContent='';
   g.shapes.forEach(id=>{const sh=shapeOf(id),s=document.createElement('span');s.title=sh.name;s.innerHTML=thumb(sh,'currentColor');sc.appendChild(s);});
   const cc=$('#gColChips');cc.textContent='';
   g.colors.forEach(id=>{const c=colorOf(id),s=document.createElement('i');s.style.background=c.hex;s.title=c.name+(id===st.body?' (same as tile, skipped)':'');cc.appendChild(s);});
-  $('#gNS').value=g.nShapes;$('#gSM').value=g.shapeMode;$('#gNC').value=g.nColors;$('#gCM').value=g.colorMode;$('#gPair').value=g.pair;$('#gCnt').value=g.count;$('#gCnt').disabled=g.pair!=='random';$('#gRot').value=g.rot;
+  $('#gNS').value=g.nShapes;$('#gSM').value=g.shapeMode;$('#gNC').value=g.nColors;$('#gCM').value=g.colorMode;$('#gPair').value=g.pair;$('#gCnt').value=g.count;$('#gCnt').disabled=g.pair!=='random';$('#gRot').value=String(rotN());$('#rotSel').value=String(rotN());
   const nC=Math.min(g.nColors,3,g.colors.filter(c=>c!==st.body).length),nS=Math.min(g.nShapes,g.shapes.length);
   const n=g.pair==='all'?nS*nC:Math.min(g.count,nS*nC);
   $('#gInfo').textContent='Filaments: tile + '+nC+' accent'+(nC===1?'':'s')+' = '+(nC+1)+' of 4. Makes '+n+' tokens'+(n<6?'. Hex layouts need about 6 or more to have one solution.':'.');
@@ -942,6 +945,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.closest||!t.closes
   if(t.id==='gNS')g.nShapes=Math.max(1,Math.min(4,parseInt(t.value)||1));else if(t.id==='gNC')g.nColors=Math.max(1,Math.min(3,parseInt(t.value)||1));
   else if(t.id==='gCnt')g.count=Math.max(4,Math.min(12,parseInt(t.value)||8));else if(t.id==='gSM')g.shapeMode=t.value;else if(t.id==='gCM')g.colorMode=t.value;
   else if(t.id==='gPair')g.pair=t.value;else if(t.id==='gRot')g.rot=t.value;renderGen();save();});
+$('#rotSel').addEventListener('change',e=>{genInit();st.gen.rot=e.target.value;renderGen();save();});
 $('#gGo').addEventListener('click',()=>{const b=$('#gGo');b.disabled=true;b.textContent='Generating…';setTimeout(()=>{try{generateSet();}finally{b.disabled=false;b.textContent='Generate puzzle';}},30);});
 $('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:DEFSZ,style:'fill',line:1.2});refresh({lists:true,solve:true});});
 $('#tokList').addEventListener('change',e=>{
