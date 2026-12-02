@@ -29,7 +29,7 @@ h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chip{font-family:var(--f-mono);font-size:12px;background:var(--chip);border-radius:999px;padding:5px 11px;white-space:nowrap}
 .chip.ok{color:var(--ok)} .chip.warn{color:var(--warn)} .chip.bad{color:var(--bad)}
-.grid{display:grid;grid-template-columns:300px minmax(0,1fr);gap:14px;align-items:start}
+.grid{display:grid;grid-template-columns:350px minmax(0,1fr);gap:14px;align-items:start}
 .col{display:flex;flex-direction:column;gap:14px;min-width:0}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
 .stagewrap{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
@@ -79,6 +79,19 @@ input[type=range]{width:100%;accent-color:var(--accent);min-width:0}
 .tok{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,1fr) 26px;gap:6px;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .tok svg{width:34px;height:34px;border-radius:6px;display:block}
 .tok>button[data-f="del"]{padding:2px 0}
+.tok{grid-template-columns:18px minmax(0,1.25fr) minmax(0,1fr) 56px 24px!important;gap:6px;margin-bottom:6px!important;padding-bottom:6px!important}
+.tok .tn{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);text-align:center}
+.tok .tsz{width:100%;min-width:0;box-sizing:border-box;padding:4px;font-family:var(--f-mono);font-size:12px;text-align:right}
+.tok .cp svg{width:18px;height:18px;flex:none}
+.tokhead{display:grid;grid-template-columns:18px minmax(0,1.25fr) minmax(0,1fr) 56px 24px;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
+.tmore{grid-column:1 / -1;font-size:12px;color:var(--muted)} .tmore summary{cursor:pointer}
+.tmore .tok2{margin-top:6px;grid-template-columns:44px minmax(0,1fr) auto!important}
+.gchips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-height:26px}
+.gchips span{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:6px;border:1px solid var(--line)}
+.gchips svg{width:18px;height:18px}
+.gchips i{display:block;width:22px;height:22px;border-radius:6px;border:1px solid rgba(128,128,128,.5)}
+#genPanel .row{grid-template-columns:1fr!important;gap:4px;margin-bottom:10px}#genPanel .row>label{font-size:12px}
+#genPanel select,#genPanel input[type=number]{min-width:0;width:100%;box-sizing:border-box}
 .tok2{grid-column:1 / -1;display:grid;grid-template-columns:40px minmax(0,1fr) 40px 50px;gap:6px;align-items:center;font-size:12px}
 .tok2 label{color:var(--muted)} .tok2 output{font-family:var(--f-mono);font-size:11.5px;text-align:right}
 .tok2 button{padding:2px 6px;font-size:12px}
@@ -138,8 +151,21 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 
 
   <aside class="col left">
+    <div class="panel" id="genPanel">
+      <h2>Build my logo set</h2>
+      <p class="note" style="margin:0 0 8px">Choose a pool of shapes and accent colors, then let the program pick and pair them. Your tile color is the 4th filament.</p>
+      <div class="row"><label>Shape pool</label><div><div class="gchips" id="gShapeChips"></div><button type="button" class="cp" data-role="gs" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose shapes</span></button></div></div>
+      <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNS" min="1" max="4" step="1" aria-label="Number of shapes"><select id="gSM" aria-label="How shapes are chosen"><option value="pick">shapes: first in pool</option><option value="random">shapes: random from pool</option></select></div></div>
+      <div class="row"><label>Color pool</label><div><div class="gchips" id="gColChips"></div><button type="button" class="cp" data-role="gc" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose colors</span></button></div></div>
+      <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNC" min="1" max="3" step="1" aria-label="Number of accent colors"><select id="gCM" aria-label="How colors are chosen"><option value="pick">accents: first in pool</option><option value="random">accents: random from pool</option></select></div></div>
+      <div class="row"><label>Pairing</label><div style="display:grid;grid-template-columns:1fr 56px;gap:6px"><select id="gPair" aria-label="Pairing"><option value="all">Every shape in every color</option><option value="random">Random pairs (set count)</option></select><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens for random pairs"></div></div>
+      <div class="row"><label>Rotation</label><select id="gRot" aria-label="Logo rotation"><option value="free">Free, 8 angles</option><option value="few">Three angles</option><option value="aligned">All aligned to the seam</option></select></div>
+      <p class="note" id="gInfo" style="margin:4px 0 8px"></p>
+      <button id="gGo" class="wide primary">Generate puzzle</button>
+    </div>
     <div class="panel">
-      <h2>Logo tokens</h2>
+      <h2>Token table</h2>
+      <div class="tokhead"><span>#</span><span>Shape</span><span>Color</span><span>Size</span><span></span></div>
       <div id="tokList"></div>
       <button id="tokAdd" class="wide">Add token</button>
       <div style="height:8px"></div>
@@ -468,6 +494,39 @@ function distinctPieces(){
   }
   return true;
 }
+function genInit(){
+  if(st.gen&&Array.isArray(st.gen.shapes))return;
+  const sh=[...new Set(st.tokens.map(t=>t.shape))],cl=[...new Set(st.tokens.map(t=>t.color))].filter(c=>c!==st.body);
+  st.gen={shapes:sh.length?sh:['circle'],nShapes:Math.min(3,sh.length||1),shapeMode:'pick',colors:cl.length?cl:['white'],nColors:Math.min(3,cl.length||1),colorMode:'pick',pair:'all',count:8,rot:'free'};
+}
+function angPool(){const r=(st.gen&&st.gen.rot)||'free';return r==='aligned'?[0]:r==='few'?[-90,0,90]:[-90,-60,-30,0,30,60,90,120];}
+function renderGen(){
+  genInit();const g=st.gen;
+  const sc=$('#gShapeChips');if(!sc)return;sc.textContent='';
+  g.shapes.forEach(id=>{const sh=shapeOf(id),s=document.createElement('span');s.title=sh.name;s.innerHTML=thumb(sh,'currentColor');sc.appendChild(s);});
+  const cc=$('#gColChips');cc.textContent='';
+  g.colors.forEach(id=>{const c=colorOf(id),s=document.createElement('i');s.style.background=c.hex;s.title=c.name+(id===st.body?' (same as tile, skipped)':'');cc.appendChild(s);});
+  $('#gNS').value=g.nShapes;$('#gSM').value=g.shapeMode;$('#gNC').value=g.nColors;$('#gCM').value=g.colorMode;$('#gPair').value=g.pair;$('#gCnt').value=g.count;$('#gCnt').disabled=g.pair!=='random';$('#gRot').value=g.rot;
+  const nC=Math.min(g.nColors,3,g.colors.filter(c=>c!==st.body).length),nS=Math.min(g.nShapes,g.shapes.length);
+  const n=g.pair==='all'?nS*nC:Math.min(g.count,nS*nC);
+  $('#gInfo').textContent='Filaments: tile + '+nC+' accent'+(nC===1?'':'s')+' = '+(nC+1)+' of 4. Makes '+n+' tokens'+(n<6?'. Hex layouts need about 6 or more to have one solution.':'.');
+}
+function generateSet(){
+  genInit();const g=st.gen,msgEl=$('#designNote');
+  const shapes=g.shapes.filter(id=>SHAPES[id]),cols=g.colors.filter(id=>id!==st.body&&st.palette.some(p=>p.id===id));
+  if(!shapes.length||!cols.length){msg('Pick at least one shape and one accent color that differs from the tile color.','warn');return false;}
+  const pick=(arr,n,mode)=>(mode==='random'?shuffle(arr.slice(),Math.random):arr.slice()).slice(0,n);
+  const S=pick(shapes,Math.max(1,Math.min(4,g.nShapes)),g.shapeMode),C=pick(cols,Math.max(1,Math.min(3,g.nColors)),g.colorMode);
+  let combos=[];C.forEach(c=>S.forEach(s=>combos.push([s,c])));
+  if(g.pair==='random'){combos=shuffle(combos,Math.random);
+    const first=[];S.forEach(s=>{const k=combos.findIndex(x=>x[0]===s&&!first.includes(x));if(k>=0)first.push(combos[k]);});
+    C.forEach(c=>{if(!first.some(x=>x[1]===c)){const k=combos.find(x=>x[1]===c);if(k)first.push(k);}});
+    const rest=combos.filter(x=>!first.includes(x));combos=first.concat(rest).slice(0,Math.max(first.length,g.count));}
+  st.tokens=combos.map(([shape,color])=>({shape,color,size:/^ln_/.test(shape)?1.7:DEFSZ,style:'fill',line:1.2}));
+  st.trayColor=st.body;st.designs[st.layout]=null;st.sel=null;build();R=Math.random;const ok=autoDesign();
+  syncControls();refresh({lists:true,solve:true});
+  msg(ok?'Built '+st.tokens.length+' tokens ('+S.length+' shapes, '+C.length+' accent colors) with one solution.':'Built '+st.tokens.length+' tokens, but no single-solution arrangement was found. Press Generate again or add more variety.',ok?'ok':'warn');return ok;
+}
 function autoDesign(){
   const t0=performance.now(),nt=st.tokens.length,keys=Object.keys(joints);
   const inter=keys.filter(k=>joints[k].length===2),bord=keys.filter(k=>joints[k].length===1);
@@ -475,7 +534,7 @@ function autoDesign(){
   while(performance.now()-t0<1800&&tries<500&&cands.length<14){
     tries++;
     const J={};
-    const assign=ks=>{const pool=ks.map((_,i)=>i%nt);shuffle(pool);ks.forEach((k,i)=>{J[k]={t:pool[i],ang:[-90,-60,-30,0,30,60,90,120][Math.floor(R()*8)],shift:0,sc:1};});};
+    const assign=ks=>{const pool=ks.map((_,i)=>i%nt);shuffle(pool);ks.forEach((k,i)=>{J[k]={t:pool[i],ang:(()=>{const A=angPool();return A[Math.floor(R()*A.length)];})(),shift:0,sc:1};});};
     assign(inter);assign(bord);
     st.designs[st.layout]=J;
     if(!distinctPieces())continue;
@@ -731,11 +790,9 @@ const cpHTML=(role,i,cid)=>{const c=colorOf(cid);return `<button type="button" c
 const shapeOpts=sel=>Object.values(SHAPES).map(s=>`<option value="${esc(s.id)}"${s.id===sel?' selected':''}>${esc(s.name)}</option>`).join('');
 function renderLists(){
   $('#bodySel').innerHTML=cpHTML('body',0,st.body);$('#traySel2').innerHTML=cpHTML('tray',0,st.trayColor);
-  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}">${miniShape(tk)}${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}<button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button>
-    <div class="tok2"><label for="sz${i}">Size</label><input id="sz${i}" type="range" data-f="size" min=".4" max="2.2" step=".05" value="${tk.size||1}"><output>${(tk.size||1).toFixed(2)}×</output><button data-f="auto" title="Pick a size that gives this shape about the same visual weight as a circle">Auto</button>
-    <label for="st${i}">Style</label><select id="st${i}" data-f="style"><option value="fill"${tk.style!=='outline'?' selected':''}>Filled</option><option value="outline"${tk.style==='outline'?' selected':''}>Outline</option></select>
-    ${tk.style==='outline'?`<span style="grid-column:3 / -1"></span><label for="ln${i}">Line</label><input id="ln${i}" type="range" data-f="line" min=".6" max="3" step=".1" value="${tk.line||1.2}"><output style="grid-column:3 / -1;text-align:left">${(tk.line||1.2).toFixed(1)} mm</output>`:''}
-    </div></div>`).join('');
+  $('#tokList').innerHTML=st.tokens.map((tk,i)=>`<div class="tok" data-i="${i}"><span class="tn">${i+1}</span>${spHTML(i,tk.shape)}${cpHTML('tok',i,tk.color)}<input type="number" class="tsz" data-f="size" min=".4" max="2.2" step=".05" value="${(tk.size||1).toFixed(2)}" aria-label="Token ${i+1} size multiplier"><button data-f="del" title="Remove token" aria-label="Remove token ${i+1}">×</button>
+    <details class="tmore"><summary>Style and auto size</summary><div class="tok2"><label for="st${i}">Style</label><select id="st${i}" data-f="style"><option value="fill"${tk.style!=='outline'?' selected':''}>Filled</option><option value="outline"${tk.style==='outline'?' selected':''}>Outline</option></select><button data-f="auto" title="Match the visual weight of a circle">Auto size</button>${tk.style==='outline'?`<label for="ln${i}">Line</label><input id="ln${i}" type="range" data-f="line" min=".6" max="3" step=".1" value="${tk.line||1.2}"><output>${(tk.line||1.2).toFixed(1)} mm</output>`:''}</div></details></div>`).join('');
+  renderGen();
   $('#palEdit').innerHTML=st.palette.map((c,i)=>`<div class="palrow" data-i="${i}"><input type="color" value="${esc(c.hex)}" data-f="hex" aria-label="Color of ${esc(c.name)}"><input type="text" value="${esc(c.name)}" data-f="name" aria-label="Name"><button data-f="del" aria-label="Delete ${esc(c.name)}">×</button></div>`).join('');
 }
 function renderInspector(){
@@ -834,10 +891,10 @@ function closePop(focus){if(!popFor)return;popFor.btn.setAttribute('aria-expande
 function openPop(btn){
   if(popFor&&popFor.btn===btn){closePop();return;}
   closePop();
-  const role=btn.dataset.role,i=+btn.dataset.i,cur=role==='bgs'?null:role==='shape'?st.tokens[i].shape:role==='body'?st.body:role==='tray'?st.trayColor:st.tokens[i].color;
+  const role=btn.dataset.role,i=+btn.dataset.i,cur=(role==='bgs'||role==='gs'||role==='gc')?null:role==='shape'?st.tokens[i].shape:role==='body'?st.body:role==='tray'?st.trayColor:st.tokens[i].color;
   popFor={btn,role,i};btn.setAttribute('aria-expanded','true');
-  pop.classList.toggle('shapes',role==='shape'||role==='bgs');
-  pop.innerHTML=(role==='shape'||role==='bgs')?Object.values(SHAPES).map(sh=>`<button type="button" class="ps sh" role="option" data-id="${esc(sh.id)}" aria-selected="${role==='bgs'?(st.bg.shapes||[]).includes(sh.id):sh.id===cur}" title="${esc(sh.name)}">${thumb(sh,'currentColor')}<span>${esc(sh.name)}</span></button>`).join(''):st.palette.map(c=>`<button type="button" class="ps" role="option" data-id="${esc(c.id)}" aria-selected="${c.id===cur}"><i style="background:${esc(c.hex)}"></i><span>${esc(c.name)}</span></button>`).join('');
+  pop.classList.toggle('shapes',role==='shape'||role==='bgs'||role==='gs');
+  pop.innerHTML=(role==='shape'||role==='bgs'||role==='gs')?Object.values(SHAPES).map(sh=>`<button type="button" class="ps sh" role="option" data-id="${esc(sh.id)}" aria-selected="${role==='bgs'?(st.bg.shapes||[]).includes(sh.id):role==='gs'?st.gen.shapes.includes(sh.id):sh.id===cur}" title="${esc(sh.name)}">${thumb(sh,'currentColor')}<span>${esc(sh.name)}</span></button>`).join(''):st.palette.map(c=>`<button type="button" class="ps" role="option" data-id="${esc(c.id)}" aria-selected="${role==='gc'?st.gen.colors.includes(c.id):c.id===cur}"><i style="background:${esc(c.hex)}"></i><span>${esc(c.name)}</span></button>`).join('');
   pop.hidden=false;
   const r=btn.getBoundingClientRect(),pw=pop.offsetWidth,ph=pop.offsetHeight;
   let x=Math.min(Math.max(8,r.left),window.innerWidth-pw-8),y=r.bottom+4;
@@ -849,6 +906,7 @@ document.addEventListener('click',e=>{
   const cp=e.target.closest('.cp');
   if(cp){openPop(cp);return;}
   const ps=e.target.closest('.ps');
+  if(ps&&popFor&&(popFor.role==='gs'||popFor.role==='gc')){const key=popFor.role==='gs'?'shapes':'colors',id=ps.dataset.id,arr=st.gen[key].slice(),k=arr.indexOf(id);if(k>=0){if(arr.length>1)arr.splice(k,1);}else arr.push(id);st.gen[key]=arr;ps.setAttribute('aria-selected',arr.includes(id));renderGen();save();return;}
   if(ps&&popFor&&popFor.role==='bgs'){
     const id=ps.dataset.id,a=st.bg.shapes=(st.bg.shapes||[]).slice(),k=a.indexOf(id);
     if(k>=0){if(a.length>1)a.splice(k,1);}else if(a.length<8)a.push(id);else msg('Up to 8 pattern shapes. Click a selected one to remove it.','warn');
@@ -880,6 +938,11 @@ document.querySelectorAll('.ddbtn').forEach(b=>b.addEventListener('click',e=>{
 document.addEventListener('click',e=>{if(!e.target.closest('.dd')&&!e.target.closest('#pop'))closeDD();
   const eb=e.target.closest('#ddExp button');if(eb)closeDD();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!popFor)closeDD();});
+document.addEventListener('change',e=>{const t=e.target;if(!t.closest||!t.closest('#genPanel'))return;genInit();const g=st.gen;
+  if(t.id==='gNS')g.nShapes=Math.max(1,Math.min(4,parseInt(t.value)||1));else if(t.id==='gNC')g.nColors=Math.max(1,Math.min(3,parseInt(t.value)||1));
+  else if(t.id==='gCnt')g.count=Math.max(4,Math.min(12,parseInt(t.value)||8));else if(t.id==='gSM')g.shapeMode=t.value;else if(t.id==='gCM')g.colorMode=t.value;
+  else if(t.id==='gPair')g.pair=t.value;else if(t.id==='gRot')g.rot=t.value;renderGen();save();});
+$('#gGo').addEventListener('click',()=>{const b=$('#gGo');b.disabled=true;b.textContent='Generating…';setTimeout(()=>{try{generateSet();}finally{b.disabled=false;b.textContent='Generate puzzle';}},30);});
 $('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:DEFSZ,style:'fill',line:1.2});refresh({lists:true,solve:true});});
 $('#tokList').addEventListener('change',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
@@ -889,9 +952,8 @@ $('#tokList').addEventListener('change',e=>{
 $('#tokList').addEventListener('input',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
   if(f!=='size'&&f!=='line')return;
-  tk[f]=parseFloat(e.target.value);
+  const v=parseFloat(e.target.value);if(!(v>0))return;tk[f]=v;
   const o=e.target.parentNode.querySelector(f==='size'?'output':'input[data-f="line"]+output');if(o)o.textContent=f==='size'?tk.size.toFixed(2)+'×':tk.line.toFixed(1)+' mm';
-  const m=row.querySelector('svg');if(m){const t=document.createElement('div');t.innerHTML=miniShape(tk);m.replaceWith(t.firstChild);}
   refresh({insp:false});
 });
 $('#tokList').addEventListener('click',e=>{
