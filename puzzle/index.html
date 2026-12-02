@@ -159,7 +159,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row"><label>Color pool</label><div><div class="gchips" id="gColChips"></div><button type="button" class="cp" data-role="gc" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose colors</span></button></div></div>
       <div class="row"><label>Use</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gNC" min="1" max="3" step="1" aria-label="Number of accent colors"><select id="gCM" aria-label="How colors are chosen"><option value="pick">accents: first in pool</option><option value="random">accents: random from pool</option></select></div></div>
       <div class="row"><label>Pairing</label><div style="display:grid;grid-template-columns:1fr 56px;gap:6px"><select id="gPair" aria-label="Pairing"><option value="all">Every shape in every color</option><option value="random">Random pairs (set count)</option></select><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens for random pairs"></div></div>
-      <div class="row"><label>Size</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base logo size"><select id="gVar" aria-label="Size variety"><option value="none">Base size, all the same</option><option value="low">Vary a little (±10%)</option><option value="mid">Vary some (±25%)</option><option value="high">Vary a lot (±40%)</option></select></div></div>
+      <div class="row"><label>Size</label><div style="display:grid;grid-template-columns:56px 1fr;gap:6px"><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base logo size"><select id="gVar" aria-label="Size variety"><option value="none">Base size, all the same</option><option value="s3">3 size steps: small, medium, large</option><option value="s2">2 size steps: small, large</option><option value="low">Vary a little (±10%)</option><option value="mid">Vary some (±25%)</option><option value="high">Vary a lot (±40%)</option></select></div></div>
       <div class="row"><label>Rotation steps (fewer = harder)</label><select id="gRot" aria-label="Rotation steps"><option value="8">8 angles (easiest)</option><option value="4">4 angles</option><option value="3">3 angles</option><option value="2">2 angles</option><option value="1">1 angle, all aligned (hardest)</option></select></div>
       <p class="note" id="gInfo" style="margin:4px 0 8px"></p>
       <button id="gGo" class="wide primary">Generate puzzle</button>
@@ -512,7 +512,7 @@ function renderGen(){
   g.colors.forEach(id=>{const c=colorOf(id),s=document.createElement('i');s.style.background=c.hex;s.title=c.name+(id===st.body?' (same as tile, skipped)':'');cc.appendChild(s);});
   $('#gNS').value=g.nShapes;$('#gSM').value=g.shapeMode;$('#gNC').value=g.nColors;$('#gCM').value=g.colorMode;$('#gPair').value=g.pair;$('#gCnt').value=g.count;$('#gCnt').disabled=g.pair!=='random';$('#gBase').value=g.base||DEFSZ;$('#gVar').value=g.vary||'none';$('#gRot').value=String(rotN());$('#rotSel').value=String(rotN());
   const nC=Math.min(g.nColors,3,g.colors.filter(c=>c!==st.body).length),nS=Math.min(g.nShapes,g.shapes.length);
-  const n=g.pair==='all'?nS*nC:Math.min(g.count,nS*nC);
+  const stp=g.vary==='s3'?3:g.vary==='s2'?2:0,tot=(nS===1&&stp)?nC*stp:nS*nC,n=g.pair==='all'?tot:Math.min(g.count,tot);
   $('#gInfo').textContent='Filaments: tile + '+nC+' accent'+(nC===1?'':'s')+' = '+(nC+1)+' of 4. Makes '+n+' tokens'+(n<6?'. Hex layouts need about 6 or more to have one solution.':'.');
 }
 function generateSet(){
@@ -526,8 +526,14 @@ function generateSet(){
     const first=[];S.forEach(s=>{const k=combos.findIndex(x=>x[0]===s&&!first.includes(x));if(k>=0)first.push(combos[k]);});
     C.forEach(c=>{if(!first.some(x=>x[1]===c)){const k=combos.find(x=>x[1]===c);if(k)first.push(k);}});
     const rest=combos.filter(x=>!first.includes(x));combos=first.concat(rest).slice(0,Math.max(first.length,g.count));}
-  const base=g.base||DEFSZ,sp={none:0,low:.1,mid:.25,high:.4}[g.vary||'none'];
-  st.tokens=combos.map(([shape,color])=>{const b=/^ln_/.test(shape)?base*1.7/DEFSZ:base,f=1+(Math.random()*2-1)*sp;return {shape,color,size:+Math.max(.4,Math.min(2.2,Math.round(b*f/.05)*.05)).toFixed(2),style:'fill',line:1.2};});
+  const base=g.base||DEFSZ,vary=g.vary||'none',steps=vary==='s3'?3:vary==='s2'?2:0,sp={none:0,low:.1,mid:.25,high:.4}[vary]||0;
+  const dotOnly=S.length===1&&S[0]==='circle',ladder=steps===3?(dotOnly?[.2,.3,.42]:[.7,1,1.35].map(f=>f*base)):steps===2?(dotOnly?[.22,.4]:[.8,1.25].map(f=>f*base)):[];
+  const rnd=v=>+Math.max(.15,Math.min(2.2,Math.round(v/.05)*.05)).toFixed(2);
+  if(steps){
+    if(S.length===1){let all=[];C.forEach(c=>ladder.forEach(z=>all.push([S[0],c,z])));if(g.pair==='random'){all=shuffle(all,Math.random).slice(0,Math.max(4,g.count));}combos=all;}
+    else{combos=combos.map(([s,c])=>[s,c,ladder[(S.indexOf(s)+C.indexOf(c))%steps]]);}
+  }
+  st.tokens=combos.map(([shape,color,z])=>{const ln=/^ln_/.test(shape)?1.7/DEFSZ:1,f=1+(Math.random()*2-1)*sp;return {shape,color,size:z?+(Math.round(z*ln*100)/100).toFixed(2):rnd(base*ln*f),style:'fill',line:1.2};});
   st.trayColor=st.body;st.designs[st.layout]=null;st.sel=null;build();R=Math.random;const ok=autoDesign();
   syncControls();refresh({lists:true,solve:true});
   msg(ok?'Built '+st.tokens.length+' tokens ('+S.length+' shapes, '+C.length+' accent colors) with one solution.':'Built '+st.tokens.length+' tokens, but no single-solution arrangement was found. Press Generate again or add more variety.',ok?'ok':'warn');return ok;
