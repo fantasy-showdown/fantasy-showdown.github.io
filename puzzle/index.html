@@ -218,7 +218,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row" id="bgArtRow"><label for="bgArt">Artwork</label><select id="bgArt"></select><span></span></div>
       <div class="row" id="bgShapeRow"><label>Pattern shapes</label><div id="bgChips" style="display:flex;flex-wrap:wrap;gap:4px;align-items:center"></div><span></span></div>
       <div class="row"><span></span><button type="button" class="cp" id="bgPick" data-role="bgs" data-i="0" aria-haspopup="listbox" aria-expanded="false">Choose shapes (up to 8)</button><span></span></div>
-      <div class="row"><label for="bgDensity">Sparse to full</label><input id="bgDensity" type="range" min="10" max="100" step="5"><output id="bgDensity_o"></output></div>
+      <div class="row"><label for="bgDensity">Sparse to full</label><input id="bgDensity" type="range" min="2" max="100" step="1"><output id="bgDensity_o"></output></div>
       <div class="row"><label for="bgSize">Pattern size</label><input id="bgSize" type="range" min=".6" max="1.8" step=".1"><output id="bgSize_o"></output></div>
       <div class="row"><label for="bgVar">Size variety</label><input id="bgVar" type="range" min="0" max="100" step="5"><output id="bgVar_o"></output></div>
       <label class="check"><input type="checkbox" id="bgRot"> Random rotation</label>
@@ -677,7 +677,7 @@ function decorLogos(i){
     const cx=(x0+x1)/2,cy=(y0+y1)/2;let R=0;L.parts.forEach(pt=>pt.forEach(r=>r.forEach(q=>{R=Math.max(R,Math.hypot(q[0]-cx,q[1]-cy));})));return {cx,cy,R:R*.92};});
   const bsl=bgShapes(b),onlyDot=bsl.every(s=>s==='circle'),rmin=(onlyDot?.9:2.3)*b.size,rmax=(onlyDot?3.9:4.2)*b.size;
   const cols=b.color&&b.color!=='mix'&&st.palette.some(p=>p.id===b.color)?[b.color]:[...new Set(st.tokens.map(t=>t.color))];
-  const n=Math.round(10+b.density*.7),radii=[];for(let k=0;k<n;k++)radii.push(bgRadius(rnd,b,rmin,rmax));radii.sort((x,y)=>y-x);
+  const n=Math.max(1,Math.round(b.density*.9)),radii=[];for(let k=0;k<n;k++)radii.push(bgRadius(rnd,b,rmin,rmax));radii.sort((x,y)=>y-x);
   const margin=st.clr/2+st.CR*.15+1.1,placed=[],out=[];
   radii.forEach(r=>{
     for(let tries=0;tries<40;tries++){
@@ -884,7 +884,7 @@ $('#bgTray').addEventListener('change',e=>{st.bg.tray=e.target.checked;refresh({
 $('#bgArt').addEventListener('change',e=>{st.bg.art=e.target.value;refresh({insp:false});});
 $('#bgVar').addEventListener('input',e=>{st.bg.var=+e.target.value;$('#bgVar_o').textContent=st.bg.var;refresh({insp:false});});
 $('#bgRot').addEventListener('change',e=>{st.bg.rot=e.target.checked;refresh({insp:false});});
-$('#bgRand').addEventListener('click',()=>{const r=Math.random;Object.assign(st.bg,{seed:1+Math.floor(r()*9999),density:20+5*Math.floor(r()*14),var:30+5*Math.floor(r()*15),size:+(.8+Math.floor(r()*8)/10).toFixed(1)});syncBg();refresh({insp:false});});
+$('#bgRand').addEventListener('click',()=>{const r=Math.random;Object.assign(st.bg,{seed:1+Math.floor(r()*9999),density:10+5*Math.floor(r()*16),var:30+5*Math.floor(r()*15),size:+(.8+Math.floor(r()*8)/10).toFixed(1)});syncBg();refresh({insp:false});});
 $('#bgRoll').addEventListener('click',()=>{st.bg.seed=1+Math.floor(Math.random()*9999);refresh({insp:false});});
 ['#showTray','#showTray2'].forEach(sel=>$(sel).addEventListener('change',e=>{st.showTray=e.target.checked;if(st.showTray&&st.view==='plate')st.view='solved';syncControls();refresh({insp:false});}));
 document.querySelectorAll('#camSeg button').forEach(b=>b.addEventListener('click',()=>{if(T){T.pol=+b.dataset.p;draw3D();}}));
@@ -1060,7 +1060,7 @@ function trayDecor(){
     const cx=(x0+x1)/2,cy=(y0+y1)/2;let R=0;L.parts.forEach(pt=>pt.forEach(r=>r.forEach(q=>{R=Math.max(R,Math.hypot(q[0]-cx,q[1]-cy));})));return {cx,cy,R:R*.92};});
   const bsl=bgShapes(b),onlyDot=bsl.every(s=>s==='circle'),rmin=(onlyDot?.9:2.3)*b.size,rmax=(onlyDot?3.9:4.2)*b.size;
   const cols=b.color&&b.color!=='mix'&&st.palette.some(p=>p.id===b.color)?[b.color]:[...new Set(st.tokens.map(t=>t.color))];
-  const n=Math.max(8,Math.round(ringA*(10+b.density*.7)/1310)),radii=[];for(let k=0;k<n;k++)radii.push(bgRadius(rnd,b,rmin,rmax));radii.sort((x,y)=>y-x);
+  const n=Math.max(2,Math.round(ringA*(b.density*.9)/1310)),radii=[];for(let k=0;k<n;k++)radii.push(bgRadius(rnd,b,rmin,rmax));radii.sort((x,y)=>y-x);
   const margin=1.6,placed=[],out=[];
   radii.forEach(r=>{
     for(let tries=0;tries<60;tries++){
