@@ -300,7 +300,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row"><label for="pgap">Plate spacing</label><input id="pgap" type="range" min="1" max="8" step=".5"><output id="pgap_o"></output></div>
       <label class="check"><input type="checkbox" id="inlay"> Inlay logos (flat top, tile has cutouts)</label>
       <div class="row" style="grid-template-columns:104px 1fr"><label>Pieces print</label><span class="seg" id="faceSeg" role="group" aria-label="Piece print orientation"><button type="button" data-v="up" aria-pressed="true">Face up</button><button type="button" data-v="down" aria-pressed="false">Face down</button></span></div>
-      <p class="note" id="faceNote" style="margin:2px 0 8px"></p>
+      <p class="note" id="faceNote" style="margin:2px 0 6px"></p>
+      <div class="row" id="mfRow" style="grid-template-columns:104px 1fr"><label for="minFeat">Drop specks</label><span><input id="minFeat" type="number" min="0" max="20" step=".5" style="width:64px"> mm² and smaller (face down, 0 = off)</span></div>
       <button class="primary wide" id="bambuBtn">Bambu Studio files (.zip)</button>
       <p class="note" style="margin:4px 0 10px">Ready-made 3MF for the pieces and the tray, plus one STL per color. No OpenSCAD needed.</p>
       <button class="wide" id="zipBtn">SVG layers (.zip)</button>
@@ -532,7 +533,7 @@ const DEFSZ=0.8;
 function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
-  return {face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
+  return {minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
     trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
@@ -1322,7 +1323,22 @@ function layersFor0(mode,opts){
       if(!cl.length)return;
       used=used?pc.union(used,cl):cl;parts.push({color:L.color,mp:cl});
     });
+    const MF=(opts&&opts.clean&&st.minFeat>0)?st.minFeat:0;
+    if(MF&&parts.length){
+      used=null;
+      parts.forEach(pt=>{pt.mp=pt.mp.filter(po=>polyArea(po)>=MF);if(pt.mp.length)used=used?pc.union(used,pt.mp):pt.mp;});
+    }
     let bmp=(st.inlay&&used)?pc.difference([outline],used):[[outline.concat([outline[0]])]];
+    if(MF&&used&&parts.length){
+      const keep=[];
+      bmp.forEach(po=>{
+        if(polyArea(po)>=MF){keep.push(po);return;}
+        const grown=pc.union([po],strokeMP(pc,[po],.4));let best=null,ba=0;
+        parts.forEach(pt=>{if(!pt.mp.length)return;const a=pc.intersection(grown,pt.mp).reduce((s,q)=>s+polyArea(q),0);if(a>ba){ba=a;best=pt;}});
+        if(best&&ba>0)best.mp=pc.union(best.mp,[po]);else keep.push(po);
+      });
+      bmp=keep;
+    }
     let f;
     if(pl){const it=place.get(i),c=sl.c;f=p=>{let x=p[0],y=p[1];if(it.rot===180){x=2*c[0]-x;y=2*c[1]-y;}return [x+it.target[0]-c[0],y+it.target[1]-c[1]];};}
     else f=p=>[p[0]+ex[i][0],p[1]+ex[i][1]];
@@ -1404,7 +1420,7 @@ function extrude(mp,z,h,flipH){
 function buildMeshes(kind,opts){
   if(!window.THREE)throw new Error('The 3D library did not load. Check your connection and reload.');
   const raw=!!(opts&&opts.raw);
-  const r=kind==='tray'?trayLayers({raw}):layersFor(raw?'solved':'plate',{raw});
+  const r=kind==='tray'?trayLayers({raw}):layersFor(raw?'solved':'plate',{raw,clean:!!(opts&&opts.clean)});
   const flipH=raw?0:r.h;
   return r.layers.map(L=>{
     let z=L.z!==undefined?L.z:0,h=L.h!==undefined?L.h:st.TH;
@@ -1413,8 +1429,9 @@ function buildMeshes(kind,opts){
   }).filter(m=>m.pos.length);
 }
 function flipPieces(ms){let H=0;ms.forEach(m=>{for(let i=2;i<m.pos.length;i+=3)H=Math.max(H,m.pos[i]);});const c=st.bed;ms.forEach(m=>{const a=m.pos;for(let i=0;i<a.length;i+=3){a[i]=c-a[i];a[i+2]=H-a[i+2];}});return ms;}
-const FACE_NOTES={up:'Logos on top. Print with ironing on the top surface (see README in the zip) for a smooth finish.',down:'Turned over so the finished face prints against the plate: glossy on a smooth PEI plate, flat and line-free. Needs "Inlay logos" on.'};
-function syncFace(){const d=st.face==='down';document.querySelectorAll('#faceSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(d?'down':'up'))));const n=$('#faceNote');if(n)n.textContent=FACE_NOTES[d?'down':'up']+(d&&!st.inlay?' (Inlay is off, so this export will fall back to face up.)':'');}
+const FACE_NOTES={up:'Logos on top. Print with ironing on the top surface (see README in the zip) for a smooth finish.',down:'Turned over so the finished face prints against the plate: glossy on a smooth PEI plate, flat and line-free. Needs "Inlay logos" on. Tiny specks are cleaned up so nothing floats loose on the first layer.'};
+function syncFace(){const d=st.face==='down';document.querySelectorAll('#faceSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(d?'down':'up'))));const mf=$('#minFeat');if(mf&&document.activeElement!==mf)mf.value=st.minFeat==null?3:st.minFeat;const mr=$('#mfRow');if(mr)mr.style.opacity=d?1:.45;const n=$('#faceNote');if(n)n.textContent=FACE_NOTES[d?'down':'up']+(d&&!st.inlay?' (Inlay is off, so this export will fall back to face up.)':'');}
+document.addEventListener('input',e=>{if(e.target.id==='minFeat'){const v=parseFloat(e.target.value);st.minFeat=isNaN(v)?0:Math.max(0,Math.min(20,v));save();}});
 document.addEventListener('click',e=>{const b=e.target.closest('#faceSeg button');if(b){st.face=b.dataset.v;syncFace();save();}});
 function stlBytes(pos,name){
   const n=pos.length/9,buf=new ArrayBuffer(84+n*50),dv=new DataView(buf);
@@ -1457,7 +1474,7 @@ $('#bambuBtn').addEventListener('click',guard(async()=>{
   const z=new JSZip(),notes=[];
   const down=st.face==='down'&&st.inlay;
   if(st.face==='down'&&!st.inlay)notes.push('Face down needs Inlay logos, so the pieces were exported face up.');
-  const pieces=buildMeshes('pieces',{});if(down)flipPieces(pieces);
+  const pieces=buildMeshes('pieces',{clean:down});if(down)flipPieces(pieces);
   z.file('puzzle_pieces.3mf',await make3MF(pieces,'Puzzle pieces'));
   pieces.forEach((m,i)=>z.file(`stl_pieces/pieces_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
   try{
