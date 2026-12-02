@@ -299,6 +299,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
         <select id="bed"><option value="256">P2S / A1 · 256 mm</option><option value="180">A1 mini · 180 mm</option></select></div>
       <div class="row"><label for="pgap">Plate spacing</label><input id="pgap" type="range" min="1" max="8" step=".5"><output id="pgap_o"></output></div>
       <label class="check"><input type="checkbox" id="inlay"> Inlay logos (flat top, tile has cutouts)</label>
+      <div class="row" style="grid-template-columns:104px 1fr"><label>Pieces print</label><span class="seg" id="faceSeg" role="group" aria-label="Piece print orientation"><button type="button" data-v="up" aria-pressed="true">Face up</button><button type="button" data-v="down" aria-pressed="false">Face down</button></span></div>
+      <p class="note" id="faceNote" style="margin:2px 0 8px"></p>
       <button class="primary wide" id="bambuBtn">Bambu Studio files (.zip)</button>
       <p class="note" style="margin:4px 0 10px">Ready-made 3MF for the pieces and the tray, plus one STL per color. No OpenSCAD needed.</p>
       <button class="wide" id="zipBtn">SVG layers (.zip)</button>
@@ -530,7 +532,7 @@ const DEFSZ=0.8;
 function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
-  return {layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
+  return {face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
     trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
@@ -982,7 +984,7 @@ function syncBg(){
   if(st.bg.type==='none'){$('#bgShapeRow').hidden=true;$('#bgPick').closest('.row').hidden=true;}
   if(st.bg.type==='art'){['bgShapeRow'].forEach(id=>$('#'+id).hidden=true);$('#bgPick').closest('.row').hidden=true;['bgDensity','bgVar'].forEach(id=>$('#'+id).closest('.row').hidden=true);$('#bgRot').closest('label').hidden=true;}
 }
-function syncControls(){syncBg();
+function syncControls(){syncFace();syncBg();
   [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['trayW','mm'],['trayFloor','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
   $('#gap').value=st.gap;$('#gap_o').textContent=st.gap+' mm';
   $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#diff').value=st.diff;$('#bed').value=String(st.bed);
@@ -1029,7 +1031,7 @@ $('#lift').addEventListener('input',e=>{st.lift=+e.target.value;$('#lift_o').tex
 $('#gap').addEventListener('input',e=>{st.gap=parseFloat(e.target.value);$('#gap_o').textContent=st.gap+' mm';refresh({insp:false});});
 $('#trayMatch').addEventListener('change',e=>{st.trayMatch=e.target.checked;refresh({solve:true});});
 $('#ids').addEventListener('change',e=>{st.ids=e.target.checked;refresh({insp:false});});
-$('#inlay').addEventListener('change',e=>{st.inlay=e.target.checked;save();});
+$('#inlay').addEventListener('change',e=>{st.inlay=e.target.checked;syncFace();save();});
 $('#diff').addEventListener('change',e=>{st.diff=e.target.value;save();});
 $('#bed').addEventListener('change',e=>{st.bed=+e.target.value;refresh({insp:false});});
 document.querySelectorAll('#layoutSeg button').forEach(b=>b.addEventListener('click',()=>{
@@ -1138,7 +1140,7 @@ document.querySelectorAll('.ddbtn').forEach(b=>b.addEventListener('click',e=>{
   if(open){const r=b.getBoundingClientRect(),w=d.offsetWidth,hh=d.offsetHeight;let x=d.classList.contains('right')?r.right-w:r.left;x=Math.max(8,Math.min(x,innerWidth-w-8));let y=r.bottom+6;if(y+hh>innerHeight-8)y=Math.max(8,innerHeight-hh-8);d.style.left=x+'px';d.style.top=y+'px';d.style.right='auto';}
 }));
 document.addEventListener('click',e=>{if(!e.target.closest('.dd')&&!e.target.closest('#pop'))closeDD();
-  const eb=e.target.closest('#ddExp button');if(eb)closeDD();});
+  const eb=e.target.closest('#ddExp button');if(eb&&!eb.closest('#faceSeg'))closeDD();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!popFor)closeDD();});
 document.addEventListener('change',e=>{const t=e.target;if(!t.closest||!t.closest('#genPanel'))return;genInit();const g=st.gen;
   if(t.id==='gCnt')g.count=Math.max(4,Math.min(12,parseInt(t.value)||8));else if(t.id==='gBase')g.base=Math.max(.4,Math.min(1.6,parseFloat(t.value)||DEFSZ));else if(t.id==='gVarPct')g.vary=t.value;
@@ -1410,6 +1412,10 @@ function buildMeshes(kind,opts){
     return {name:`${L.role} ${L.name}`,role:L.role,hex:L.hex,pos:extrude(L.mp,z,h,flipH)};
   }).filter(m=>m.pos.length);
 }
+function flipPieces(ms){let H=0;ms.forEach(m=>{for(let i=2;i<m.pos.length;i+=3)H=Math.max(H,m.pos[i]);});const c=st.bed;ms.forEach(m=>{const a=m.pos;for(let i=0;i<a.length;i+=3){a[i]=c-a[i];a[i+2]=H-a[i+2];}});return ms;}
+const FACE_NOTES={up:'Logos on top. Print with ironing on the top surface (see README in the zip) for a smooth finish.',down:'Turned over so the finished face prints against the plate: glossy on a smooth PEI plate, flat and line-free. Needs "Inlay logos" on.'};
+function syncFace(){const d=st.face==='down';document.querySelectorAll('#faceSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(d?'down':'up'))));const n=$('#faceNote');if(n)n.textContent=FACE_NOTES[d?'down':'up']+(d&&!st.inlay?' (Inlay is off, so this export will fall back to face up.)':'');}
+document.addEventListener('click',e=>{const b=e.target.closest('#faceSeg button');if(b){st.face=b.dataset.v;syncFace();save();}});
 function stlBytes(pos,name){
   const n=pos.length/9,buf=new ArrayBuffer(84+n*50),dv=new DataView(buf);
   for(let i=0;i<name.length&&i<79;i++)dv.setUint8(i,name.charCodeAt(i)&127);
@@ -1443,11 +1449,15 @@ async function make3MF(meshes,title){
   z.file('Metadata/model_settings.config',`<?xml version="1.0" encoding="UTF-8"?>\n<config><object id="${asm}"><metadata key="name" value="${esc(title)}"/><metadata key="extruder" value="1"/>${parts}</object></config>`);
   return z.generateAsync({type:'uint8array',compression:'DEFLATE'});
 }
+const FACE_UP_README='PIECES: FACE UP (logos on top)\nFor a smooth top, in Bambu Studio process settings:\n- Strength > Ironing type: Top surfaces (or Topmost surface only); ironing flow 10-15%, speed 15-30 mm/s, spacing 0.1 mm\n- Quality > Layer height 0.12 mm if you can; Top surface pattern: Archimedean Chords or Hilbert Curve (no visible parallel lines)\n- Strength > Top shell layers 6; Quality > Wall printing order inner/outer/inner or outer last for cleaner edges\n- Speed: outer wall and top surface 60-100 mm/s\n- Dry the filament first. Wet PLA makes rough tops regardless of settings.';
+const FACE_DOWN_README='PIECES: FACE DOWN (the finished face is printed against the plate)\nEach piece was flipped over and mirrored for you, so once printed the face reads correctly.\n- Use a clean SMOOTH PEI plate for a glossy, flat, line-free face (textured PEI gives an even matte pebble).\n- Layer 1 covers the whole piece, so bed adhesion is the full tile area, not just the logos.\n- First layer: slow (about 30-50 mm/s), 0.2 mm, bed 55-60 C for PLA. Wash the plate if the face looks hazy.\n- The back of each piece (printed last) is the rough side; ironing there is optional.\n- Colored logo layers are at the bottom, so expect a purge/prime tower; use a small wipe tower or enable Flush into infill/objects to save filament.\n- The tray is exported face up (its walls need to face up); use ironing for its floor.';
 $('#bambuBtn').addEventListener('click',guard(async()=>{
   if(!window.JSZip)throw new Error('The zip library did not load. Reload and try again.');
   msg('Building meshes…');
   const z=new JSZip(),notes=[];
-  const pieces=buildMeshes('pieces',{});
+  const down=st.face==='down'&&st.inlay;
+  if(st.face==='down'&&!st.inlay)notes.push('Face down needs Inlay logos, so the pieces were exported face up.');
+  const pieces=buildMeshes('pieces',{});if(down)flipPieces(pieces);
   z.file('puzzle_pieces.3mf',await make3MF(pieces,'Puzzle pieces'));
   pieces.forEach((m,i)=>z.file(`stl_pieces/pieces_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
   try{
@@ -1455,7 +1465,7 @@ $('#bambuBtn').addEventListener('click',guard(async()=>{
     z.file('puzzle_tray.3mf',await make3MF(tray,'Puzzle tray'));
     tray.forEach((m,i)=>z.file(`stl_tray/tray_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
   }catch(e){notes.push('Tray skipped: '+e.message);}
-  z.file('README.txt',`Inland Puzzle Designer, Bambu Studio files\n\nUnzip, then drag puzzle_pieces.3mf (and puzzle_tray.3mf) onto Bambu Studio.\nEach color is its own part. Check the object list and assign a filament to each part if they are not already set.\n\nFallback: select every STL in stl_pieces together and import them. If Bambu Studio asks whether to load them as one object with multiple parts, say yes. All parts share one coordinate frame, so they line up.\n\nPieces: ${st.TH} mm tall. Tray floor ${st.trayFloor} mm, wall ${st.TH} mm. Units are millimeters.\n${notes.join('\n')}\n`);
+  z.file('README.txt',`Inland Puzzle Designer, Bambu Studio files\n\nUnzip, then drag puzzle_pieces.3mf (and puzzle_tray.3mf) onto Bambu Studio.\nEach color is its own part. Check the object list and assign a filament to each part if they are not already set.\n\nFallback: select every STL in stl_pieces together and import them. If Bambu Studio asks whether to load them as one object with multiple parts, say yes. All parts share one coordinate frame, so they line up.\n\n${down?FACE_DOWN_README:FACE_UP_README}\n\nPieces: ${st.TH} mm tall. Tray floor ${st.trayFloor} mm, wall ${st.TH} mm. Units are millimeters.\n${notes.join('\n')}\n`);
   await deliver('puzzle_bambu_studio.zip',await z.generateAsync({type:'blob'}));
   if(notes.length)msg(notes.join(' '),'warn');
 }));
@@ -1692,7 +1702,7 @@ function lineShapes(){
   if(!D()){R=rng(11);autoDesign();R=Math.random;}
   syncControls();renderLists();renderInspector();render();scheduleSolve();syncNums();
 })();
-window.__designer={lineIds:()=>Object.keys(SHAPES).filter(k=>k.startsWith("ln_")),shapeById:id=>SHAPES[id],shapeOk:id=>!!SHAPES[id],PRESETS,applyState,loadPreset,loadConcepts,st:()=>st,solve,layersFor,autoDesign,slots:()=>slots,flatten:flattenSVG,trayLayers,buildMeshes,polyArea};
+window.__designer={flipPieces,lineIds:()=>Object.keys(SHAPES).filter(k=>k.startsWith("ln_")),shapeById:id=>SHAPES[id],shapeOk:id=>!!SHAPES[id],PRESETS,applyState,loadPreset,loadConcepts,st:()=>st,solve,layersFor,autoDesign,slots:()=>slots,flatten:flattenSVG,trayLayers,buildMeshes,polyArea};
 })();
 </script>
 </body></html>
