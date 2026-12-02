@@ -149,13 +149,34 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 .tok .cp span,.tok .cp::after{display:none}.tok .cp{justify-content:center;padding:4px;width:38px}.tok .cp i{width:20px;height:20px}.tok .cp svg{width:20px;height:20px}
 .tok .tln:disabled{opacity:.4}
 .tok .tsz::-webkit-inner-spin-button,.tok .tsz::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.tok .tsz{padding:4px 3px}
-#genSec #genPanel .row{align-items:start}
+#genPanel .gl{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;margin-bottom:5px}
+#genPanel .gl i{font-style:normal;text-transform:none;letter-spacing:0;font-weight:400;opacity:.75;margin-left:6px}
+#genPanel .gblk{margin-bottom:10px}
+#genPanel .gchips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+#genPanel .gchips button{width:34px;height:34px;padding:0;display:flex;align-items:center;justify-content:center;position:relative;border-radius:8px;background:var(--stage)}
+#genPanel .gchips button svg{width:22px;height:22px}
+#genPanel .gchips button.chip-x:hover::after{content:"×";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff;border-radius:8px;font-size:18px}
+#genPanel .gchips button.add::after{display:none}#genPanel .gchips button.add{border-style:dashed;color:var(--muted);font-size:18px;width:auto;padding:0 10px;gap:6px;font-size:12px}
+#genPanel .gsw{display:flex;flex-wrap:wrap;gap:6px}
+#genPanel .gsw button{width:22px;height:22px;padding:0;border-radius:50%;border:2px solid transparent;box-shadow:inset 0 0 0 1px rgba(128,128,128,.55);position:relative}
+#genPanel .gsw button[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent)}
+#genPanel .gsw button:disabled{opacity:.25;cursor:not-allowed}
+#genPanel .gtab{border-top:1px solid var(--line);padding-top:8px;margin-bottom:8px}
+#genPanel .gr{display:flex;align-items:center;gap:8px;margin-bottom:6px;min-height:28px}
+#genPanel .gr>span{width:78px;flex:none;color:var(--muted);font-size:12px}
+#genPanel .gr em{font-style:normal;font-size:11px;color:var(--muted)}
+#genPanel .gr .seg button{padding:3px 10px;font-size:12px}
+#genPanel .gdice{padding:3px 8px;font-size:11.5px;border-radius:999px;color:var(--muted)}
+#genPanel .gdice[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+#genPanel .gr select,#genPanel .gr input[type=number]{width:62px;padding:3px 4px;font-size:12px;box-sizing:border-box;border-radius:6px}
+#genPanel .gr select{width:auto}
+#genPanel .gfoot{display:flex;align-items:center;gap:10px}
+#genPanel #gInfo{flex:1;font-size:11.5px;color:var(--muted);line-height:1.3}
+#genPanel #gGo{padding:8px 22px;font-size:13.5px}
 .acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px}
 .acts .dd{position:static}
 .ddp{position:fixed;z-index:60}
-#genSec #genPanel{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
-#genSec #genPanel>.note,#genSec #genPanel>#gGo{grid-column:1 / -1}
-#genSec #genPanel .row{margin-bottom:8px!important}
+
 .panel h2{margin-bottom:8px}
 #bgSec .row{grid-template-columns:104px 1fr 40px}
 @media (min-width:1100px){
@@ -245,15 +266,16 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       </div></div></div>
     <div class="panel" id="genSec"><h2>Logo set</h2>
 <div id="genPanel">
-                  <div class="row"><label>Shape pool</label><div><div class="gchips" id="gShapeChips"></div><button type="button" class="cp" data-role="gs" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose shapes</span></button></div></div>
-      <div class="row"><label>Shapes to use</label><div style="display:grid;grid-template-columns:50px 1fr;gap:6px"><input type="number" id="gNS" min="1" max="4" step="1" aria-label="Number of shapes"><select id="gSM" aria-label="How shapes are chosen"><option value="pick">First in pool</option><option value="random">Random from pool</option></select></div></div>
-      <div class="row"><label>Color pool</label><div><div class="gchips" id="gColChips"></div><button type="button" class="cp" data-role="gc" data-i="0" aria-haspopup="listbox" aria-expanded="false" style="margin-top:4px"><span>Choose colors</span></button></div></div>
-      <div class="row"><label>Colors to use</label><div style="display:grid;grid-template-columns:50px 1fr;gap:6px"><input type="number" id="gNC" min="1" max="3" step="1" aria-label="Number of accent colors"><select id="gCM" aria-label="How colors are chosen"><option value="pick">First in pool</option><option value="random">Random from pool</option></select></div></div>
-      <div class="row"><label>Pairing</label><div style="display:grid;grid-template-columns:1fr 50px;gap:6px"><select id="gPair" aria-label="Pairing"><option value="all">All combinations</option><option value="random">Random pairs, count:</option></select><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens for random pairs"></div></div>
-      <div class="row"><label>Base size and variety</label><div style="display:grid;grid-template-columns:50px 1fr;gap:6px"><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base logo size"><select id="gVar" aria-label="Size variety"><option value="none">All the same</option><option value="s3">3 steps (S, M, L)</option><option value="s2">2 steps (S, L)</option><option value="low">Random ±10%</option><option value="mid">Random ±25%</option><option value="high">Random ±40%</option></select></div></div>
-      <div class="row"><label>Rotation (fewer = harder)</label><select id="gRot" aria-label="Rotation steps"><option value="8">8 angles (easiest)</option><option value="4">4 angles</option><option value="3">3 angles</option><option value="2">2 angles</option><option value="1">1 angle (hardest)</option></select></div>
-      <p class="note" id="gInfo" style="margin:4px 0 8px"></p>
-      <button id="gGo" class="wide primary">Generate puzzle</button>
+      <div class="gblk"><div class="gl">Shapes</div><div class="gchips" id="gShapeChips"></div></div>
+      <div class="gblk"><div class="gl">Accent colors <i>tile color is the 4th filament</i></div><div class="gsw" id="gColSw" role="group" aria-label="Accent color pool"></div></div>
+      <div class="gtab">
+        <div class="gr"><span>Shapes used</span><div class="seg gseg" data-g="nShapes" role="group"><button type="button" data-v="1" aria-pressed="false">1</button><button type="button" data-v="2" aria-pressed="false">2</button><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="4" aria-pressed="false">4</button></div><button type="button" class="gdice" data-gt="shapeMode" aria-pressed="false" title="Pick at random from the pool each time instead of using the first ones">Shuffle</button></div>
+        <div class="gr"><span>Colors used</span><div class="seg gseg" data-g="nColors" role="group"><button type="button" data-v="1" aria-pressed="false">1</button><button type="button" data-v="2" aria-pressed="false">2</button><button type="button" data-v="3" aria-pressed="false">3</button></div><button type="button" class="gdice" data-gt="colorMode" aria-pressed="false" title="Pick at random from the pool each time instead of using the first ones">Shuffle</button></div>
+        <div class="gr"><span>Pairing</span><div class="seg gseg" data-g="pair" role="group"><button type="button" data-v="all" aria-pressed="false">All combos</button><button type="button" data-v="random" aria-pressed="false">Random</button></div><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens" title="Number of tokens"></div>
+        <div class="gr"><span>Sizes</span><div class="seg gseg" data-g="sizeMode" role="group"><button type="button" data-v="none" aria-pressed="false">Same</button><button type="button" data-v="s3" aria-pressed="false">3 steps</button><button type="button" data-v="s2" aria-pressed="false">2 steps</button><button type="button" data-v="rnd" aria-pressed="false">Random</button></div><select id="gVarPct" aria-label="Random size range"><option value="low">±10%</option><option value="mid">±25%</option><option value="high">±40%</option></select><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base size" title="Base size"></div>
+        <div class="gr"><span>Angles</span><div class="seg gseg" data-g="rot" role="group"><button type="button" data-v="8" aria-pressed="false">8</button><button type="button" data-v="4" aria-pressed="false">4</button><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="2" aria-pressed="false">2</button><button type="button" data-v="1" aria-pressed="false">1</button></div><em>fewer = harder</em></div>
+      </div>
+      <div class="gfoot"><span id="gInfo"></span><button id="gGo" class="primary">Generate</button></div>
     </div>
     </div>
     <div class="panel">
@@ -560,15 +582,21 @@ const ROTMAP={free:8,few:3,aligned:1};
 function rotN(){let r=st.gen&&st.gen.rot;r=ROTMAP[r]||parseInt(r)||8;return r;}
 function angPool(){return {1:[0],2:[0,90],3:[-90,0,90],4:[-90,0,90,180],8:[-90,-60,-30,0,30,60,90,120]}[rotN()]||[0];}
 function renderGen(){
-  genInit();const g=st.gen;
-  const sc=$('#gShapeChips');if(!sc)return;sc.textContent='';
-  g.shapes.forEach(id=>{const sh=shapeOf(id),s=document.createElement('span');s.title=sh.name;s.innerHTML=thumb(sh,'currentColor');sc.appendChild(s);});
-  const cc=$('#gColChips');cc.textContent='';
-  g.colors.forEach(id=>{const c=colorOf(id),s=document.createElement('i');s.style.background=c.hex;s.title=c.name+(id===st.body?' (same as tile, skipped)':'');cc.appendChild(s);});
-  $('#gNS').value=g.nShapes;$('#gSM').value=g.shapeMode;$('#gNC').value=g.nColors;$('#gCM').value=g.colorMode;$('#gPair').value=g.pair;$('#gCnt').value=g.count;$('#gCnt').disabled=g.pair!=='random';$('#gBase').value=g.base||DEFSZ;$('#gVar').value=g.vary||'none';$('#gRot').value=String(rotN());$('#rotSel').value=String(rotN());
-  const nC=Math.min(g.nColors,3,g.colors.filter(c=>c!==st.body).length),nS=Math.min(g.nShapes,g.shapes.length);
+  genInit();const g=st.gen;const sc=$('#gShapeChips');if(!sc)return;
+  sc.textContent='';
+  g.shapes.forEach(id=>{const sh=shapeOf(id),b=document.createElement('button');b.type='button';b.className='chip-x';b.dataset.rm=id;b.title=sh.name+' (click to remove)';b.setAttribute('aria-label','Remove '+sh.name);b.innerHTML=thumb(sh,'currentColor');sc.appendChild(b);});
+  const add=document.createElement('button');add.type='button';add.className='cp add';add.dataset.role='gs';add.dataset.i='0';add.setAttribute('aria-haspopup','listbox');add.setAttribute('aria-expanded','false');add.textContent='+ Add';sc.appendChild(add);
+  const sw=$('#gColSw');sw.textContent='';
+  st.palette.forEach(c=>{const b=document.createElement('button');b.type='button';b.dataset.col=c.id;b.style.background=c.hex;const isBody=c.id===st.body;b.disabled=isBody;b.title=c.name+(isBody?' (tile color)':'');b.setAttribute('aria-label',c.name);b.setAttribute('aria-pressed',String(g.colors.includes(c.id)&&!isBody));sw.appendChild(b);});
+  const sizeMode=['low','mid','high'].includes(g.vary)?'rnd':(g.vary||'none');
+  document.querySelectorAll('#genPanel .gseg').forEach(sg=>{const k=sg.dataset.g;const cur=k==='nShapes'?g.nShapes:k==='nColors'?g.nColors:k==='pair'?g.pair:k==='rot'?String(rotN()):sizeMode;sg.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(String(b.dataset.v)===String(cur))));});
+  document.querySelectorAll('#genPanel .gdice').forEach(b=>b.setAttribute('aria-pressed',String(g[b.dataset.gt]==='random')));
+  $('#gCnt').value=g.count;$('#gCnt').style.display=g.pair==='random'?'':'none';$('#gBase').value=g.base||DEFSZ;
+  $('#gVarPct').style.display=sizeMode==='rnd'?'':'none';if(sizeMode==='rnd')$('#gVarPct').value=g.vary;
+  $('#rotSel').value=String(rotN());
+  const avail=g.colors.filter(c=>c!==st.body).length,nC=Math.min(g.nColors,3,avail),nS=Math.min(g.nShapes,g.shapes.length);
   const stp=g.vary==='s3'?3:g.vary==='s2'?2:0,tot=(nS===1&&stp)?nC*stp:nS*nC,n=g.pair==='all'?tot:Math.min(g.count,tot);
-  $('#gInfo').textContent='Filaments: tile + '+nC+' accent'+(nC===1?'':'s')+' = '+(nC+1)+' of 4. Makes '+n+' tokens'+(n<6?'. Hex layouts need about 6 or more to have one solution.':'.');
+  $('#gInfo').textContent=n+' tokens · '+(nC+1)+' of 4 filaments'+(n<6?' · need about 6 or more':'');
 }
 function generateSet(){
   genInit();const g=st.gen,msgEl=$('#designNote');
@@ -1060,11 +1088,18 @@ document.addEventListener('click',e=>{if(!e.target.closest('.dd')&&!e.target.clo
   const eb=e.target.closest('#ddExp button');if(eb)closeDD();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!popFor)closeDD();});
 document.addEventListener('change',e=>{const t=e.target;if(!t.closest||!t.closest('#genPanel'))return;genInit();const g=st.gen;
-  if(t.id==='gNS')g.nShapes=Math.max(1,Math.min(4,parseInt(t.value)||1));else if(t.id==='gNC')g.nColors=Math.max(1,Math.min(3,parseInt(t.value)||1));
-  else if(t.id==='gCnt')g.count=Math.max(4,Math.min(12,parseInt(t.value)||8));else if(t.id==='gSM')g.shapeMode=t.value;else if(t.id==='gCM')g.colorMode=t.value;
-  else if(t.id==='gPair')g.pair=t.value;else if(t.id==='gRot')g.rot=t.value;else if(t.id==='gBase')g.base=Math.max(.4,Math.min(1.6,parseFloat(t.value)||DEFSZ));else if(t.id==='gVar')g.vary=t.value;renderGen();save();});
+  if(t.id==='gCnt')g.count=Math.max(4,Math.min(12,parseInt(t.value)||8));else if(t.id==='gBase')g.base=Math.max(.4,Math.min(1.6,parseFloat(t.value)||DEFSZ));else if(t.id==='gVarPct')g.vary=t.value;
+  renderGen();save();});
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('#genPanel');if(!t)return;genInit();const g=st.gen;
+  const sb=e.target.closest('.gseg button');if(sb){const k=sb.parentNode.dataset.g,v=sb.dataset.v;
+    if(k==='nShapes')g.nShapes=+v;else if(k==='nColors')g.nColors=+v;else if(k==='pair')g.pair=v;else if(k==='rot')g.rot=v;else if(k==='sizeMode')g.vary=v==='rnd'?(['low','mid','high'].includes(g.vary)?g.vary:'mid'):v;
+    renderGen();save();return;}
+  const dd=e.target.closest('.gdice');if(dd){const k=dd.dataset.gt;g[k]=g[k]==='random'?'pick':'random';renderGen();save();return;}
+  const rm=e.target.closest('button[data-rm]');if(rm){if(g.shapes.length>1){g.shapes=g.shapes.filter(x=>x!==rm.dataset.rm);renderGen();save();}return;}
+  const cb=e.target.closest('button[data-col]');if(cb&&!cb.disabled){const id=cb.dataset.col,a=g.colors.slice(),k=a.indexOf(id);if(k>=0){if(a.filter(x=>x!==st.body).length>1)a.splice(k,1);}else a.push(id);g.colors=a;renderGen();save();return;}
+});
 $('#rotSel').addEventListener('change',e=>{genInit();st.gen.rot=e.target.value;renderGen();save();});
-$('#gGo').addEventListener('click',()=>{const b=$('#gGo');b.disabled=true;b.textContent='Generating…';setTimeout(()=>{try{generateSet();closeDD();}finally{b.disabled=false;b.textContent='Generate puzzle';}},30);});
+$('#gGo').addEventListener('click',()=>{const b=$('#gGo');b.disabled=true;b.textContent='Generating…';setTimeout(()=>{try{generateSet();closeDD();}finally{b.disabled=false;b.textContent='Generate';}},30);});
 $('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:DEFSZ,style:'fill',line:1.2});refresh({lists:true,solve:true});});
 $('#tokList').addEventListener('change',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
