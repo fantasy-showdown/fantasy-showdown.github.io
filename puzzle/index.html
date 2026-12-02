@@ -359,6 +359,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <span class="barlbl">Heights</span>
       <label class="check hs" title="Total thickness of each tile. The tray wall is the same height so the tops sit flush.">Tile height <input type="range" id="TH" min="2" max="6" step=".2"><output id="TH_o"></output></label>
       <label class="check hs" title="How far the logo colors go down from the top. Shallow means color changes in only the top layers, so it prints faster. Set it to the tile height or more for full-depth logos.">Logo depth <input type="range" id="logoDepth" min="0.4" max="6" step=".2"><output id="logoDepth_o"></output></label>
+      <span class="barlbl" style="margin-left:6px">Pegs</span><span class="seg" id="pegSeg" role="group" aria-label="Tray pegs"><button type="button" data-v="off" aria-pressed="false">Off</button><button type="button" data-v="3" aria-pressed="true">3</button><button type="button" data-v="6" aria-pressed="false">6</button></span>
+      <label class="check hs" title="Extra clearance between each peg and its socket. Raise it if pieces are tight, lower it if they feel loose. A test print will tell you.">Peg fit <input type="range" id="pegFit" min="0" max="0.5" step=".05"><output id="pegFit_o"></output></label>
       <label class="check hs" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height.">Tray floor <input type="range" id="trayFloor" min="1" max="4" step=".2"><output id="trayFloor_o"></output></label>
     </div>
 
@@ -533,7 +535,7 @@ const DEFSZ=0.8;
 function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
-  return {minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
+  return {peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
     trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
@@ -985,8 +987,8 @@ function syncBg(){
   if(st.bg.type==='none'){$('#bgShapeRow').hidden=true;$('#bgPick').closest('.row').hidden=true;}
   if(st.bg.type==='art'){['bgShapeRow'].forEach(id=>$('#'+id).hidden=true);$('#bgPick').closest('.row').hidden=true;['bgDensity','bgVar'].forEach(id=>$('#'+id).closest('.row').hidden=true);$('#bgRot').closest('label').hidden=true;}
 }
-function syncControls(){syncFace();syncBg();
-  [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['trayW','mm'],['trayFloor','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
+function syncControls(){syncFace();syncPeg();syncBg();
+  [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['trayW','mm'],['trayFloor','mm'],['pegFit','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
   $('#gap').value=st.gap;$('#gap_o').textContent=st.gap+' mm';
   $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#diff').value=st.diff;$('#bed').value=String(st.bed);
   document.querySelectorAll('#layoutSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===st.layout));
@@ -1015,7 +1017,7 @@ function bindRange(id,key,solveToo){
   $('#'+id).addEventListener('input',e=>{st[key]=parseFloat(e.target.value);$('#'+id+'_o').textContent=st[key]+(['logo'].includes(key)?'':' mm');
     if(key==='S'){build();} refresh({insp:key==='S',solve:solveToo});});
 }
-bindRange('S','S',false);bindRange('CR','CR');bindRange('clr','clr');bindRange('logo','logo');bindRange('nudge','nudge');bindRange('pgap','pgap');bindRange('TH','TH');bindRange('logoDepth','logoDepth');bindRange('trayW','trayW');bindRange('trayR','trayR');bindRange('trayFloor','trayFloor');
+bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindRange('clr','clr');bindRange('logo','logo');bindRange('nudge','nudge');bindRange('pgap','pgap');bindRange('TH','TH');bindRange('logoDepth','logoDepth');bindRange('trayW','trayW');bindRange('trayR','trayR');bindRange('trayFloor','trayFloor');
 $('#bgType').addEventListener('change',e=>{st.bg.type=e.target.value;if(st.bg.type==='custom'&&!(st.bg.shapes&&st.bg.shapes.length))st.bg.shapes=['circle','star','heart'];syncBg();refresh({insp:false});});
 $('#bgDensity').addEventListener('input',e=>{st.bg.density=+e.target.value;$('#bgDensity_o').textContent=st.bg.density;refresh({insp:false});});
 $('#bgSize').addEventListener('input',e=>{st.bg.size=+e.target.value;$('#bgSize_o').textContent=st.bg.size;refresh({insp:false});});
@@ -1299,6 +1301,7 @@ function trayLayers0(opts){
   if(D)layers.push({role:'base',name:tc.name,hex:tc.hex,mp:fin(ring),z:F,h:TH-D},{role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F+TH-D,h:D});
   else layers.push({role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F,h:TH});
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?F+TH-D:F,h:D||TH}));
+  if(pegsOn()){const pts=slots.flatMap(pegPts);let z=F;PEG_R.forEach((r,j)=>{layers.push({role:'peg',name:tc.name,hex:tc.hex,mp:fin(pc.union(...pts.map(p=>[cir(p,r)]))),z,h:PEG_H[j]});z+=PEG_H[j];});}
   return {layers:layers.filter(l=>l.mp.length),w:bed,h:bed};
 }
 
@@ -1306,12 +1309,17 @@ function trayLayers0(opts){
 function ringArea(r){let a=0;for(let i=0;i<r.length;i++){const p=r[i],q=r[(i+1)%r.length];a+=p[0]*q[1]-q[0]*p[1];}return a/2;}
 function polyArea(poly){return Math.abs(ringArea(poly[0]))-poly.slice(1).reduce((s,r)=>s+Math.abs(ringArea(r)),0);}
 function xfMP(mp,f){return mp.map(poly=>poly.map(ring=>ring.map(f)));}
+const PEG_R=[2,1.85,1.7],PEG_H=[.8,.6,.6],PEG_T=PEG_H.reduce((a,b)=>a+b,0);
+const cir=(c,r,n=28)=>{const a=[];for(let i=0;i<n;i++){const t=i/n*2*Math.PI;a.push([c[0]+r*Math.cos(t),c[1]+r*Math.sin(t)]);}a.push(a[0]);return a;};
+const pegsOn=()=>(st.peg||'3')!=='off'&&logoD()>0&&(st.TH-logoD())>=1.2;
+const pegPts=sl=>{const n=st.peg==='6'?6:3,r=.14*st.S;return Array.from({length:n},(_,k)=>{const a=(-90+k*360/n)*Math.PI/180;return [sl.c[0]+r*Math.cos(a),sl.c[1]+r*Math.sin(a)];});};
+const sockPts=sl=>{const r=.14*st.S;return Array.from({length:6},(_,k)=>{const a=(-90+k*60)*Math.PI/180;return [sl.c[0]+r*Math.cos(a),sl.c[1]+r*Math.sin(a)];});};
 function layersFor(mode,opts){return retry(()=>layersFor0(mode,opts));}
 const logoD=()=>(st.inlay&&st.logoDepth>0&&st.logoDepth<st.TH-.05)?st.logoDepth:0;
 function layersFor0(mode,opts){
   const raw=!!(opts&&opts.raw);
   const pc=PC();if(!pc)throw new Error('The geometry library did not load. Check your connection and reload.');
-  const body=[],solid=[],logos={},ex=raw?slots.map(()=>[0,0]):explode(),pl=mode==='plate'?plateLayout():null;
+  const body=[],solid=[],solidLo=[],PO=pegsOn(),logos={},ex=raw?slots.map(()=>[0,0]):explode(),pl=mode==='plate'?plateLayout():null;
   const place=new Map();
   if(pl)pl.items.forEach(it=>place.set(it.i,it));
   slots.forEach((sl,i)=>{
@@ -1343,6 +1351,7 @@ function layersFor0(mode,opts){
     if(pl){const it=place.get(i),c=sl.c;f=p=>{let x=p[0],y=p[1];if(it.rot===180){x=2*c[0]-x;y=2*c[1]-y;}return [x+it.target[0]-c[0],y+it.target[1]-c[1]];};}
     else f=p=>[p[0]+ex[i][0],p[1]+ex[i][1]];
     body.push(...xfMP(bmp,f));solid.push(...xfMP([[outline.concat([outline[0]])]],f));
+    if(PO){const sock=pc.union(...sockPts(slots[i]).map(p=>[cir(p,PEG_R[0]+(st.pegFit||0)/2)]));solidLo.push(...xfMP(pc.difference([outline.concat([outline[0]])],sock),f));}
     parts.forEach(pt=>{(logos[pt.color]=logos[pt.color]||[]).push(...xfMP(pt.mp,f));});
   });
   let all=[...body,...Object.values(logos).flat()];
@@ -1351,7 +1360,8 @@ function layersFor0(mode,opts){
     ox=5-x0;oy=5-y0;w=Math.ceil(x1-x0+10);h=Math.ceil(y1-y0+10);}
   const fin=mp=>mp.filter(poly=>polyArea(poly)>.25).map(poly=>poly.map(r=>r.map(p=>[p[0]+ox,p[1]+oy])));
   const D=logoD(),TH=st.TH,bc=colorOf(st.body);
-  const layers=D?[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:0,h:TH-D},{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:TH-D,h:D}]:[{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:0,h:TH}];
+  const sd=PO?Math.min(PEG_T+.3,TH-D-.4):0;
+  const layers=D?[...(PO?[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solidLo),z:0,h:sd},{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:sd,h:TH-D-sd}]:[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:0,h:TH-D}]),{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:TH-D,h:D}]:[{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:0,h:TH}];
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?TH-D:0,h:D||TH}));
   return {layers:layers.filter(l=>l.mp.length),w,h};
 }
@@ -1432,6 +1442,8 @@ function flipPieces(ms){let H=0;ms.forEach(m=>{for(let i=2;i<m.pos.length;i+=3)H
 const FACE_NOTES={up:'Logos on top. Print with ironing on the top surface (see README in the zip) for a smooth finish.',down:'Turned over so the finished face prints against the plate: glossy on a smooth PEI plate, flat and line-free. Needs "Inlay logos" on. Tiny specks are cleaned up so nothing floats loose on the first layer.'};
 function syncFace(){const d=st.face==='down';document.querySelectorAll('#faceSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(d?'down':'up'))));const mf=$('#minFeat');if(mf&&document.activeElement!==mf)mf.value=st.minFeat==null?3:st.minFeat;const mr=$('#mfRow');if(mr)mr.style.opacity=d?1:.45;const n=$('#faceNote');if(n)n.textContent=FACE_NOTES[d?'down':'up']+(d&&!st.inlay?' (Inlay is off, so this export will fall back to face up.)':'');}
 document.addEventListener('input',e=>{if(e.target.id==='minFeat'){const v=parseFloat(e.target.value);st.minFeat=isNaN(v)?0:Math.max(0,Math.min(20,v));save();}});
+function syncPeg(){document.querySelectorAll('#pegSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(st.peg||'3'))));}
+document.addEventListener('click',e=>{const pb=e.target.closest('#pegSeg button');if(pb){st.peg=pb.dataset.v;syncPeg();save();refresh({});}});
 document.addEventListener('click',e=>{const b=e.target.closest('#faceSeg button');if(b){st.face=b.dataset.v;syncFace();save();}});
 function stlBytes(pos,name){
   const n=pos.length/9,buf=new ArrayBuffer(84+n*50),dv=new DataView(buf);
@@ -1719,7 +1731,7 @@ function lineShapes(){
   if(!D()){R=rng(11);autoDesign();R=Math.random;}
   syncControls();renderLists();renderInspector();render();scheduleSolve();syncNums();
 })();
-window.__designer={flipPieces,lineIds:()=>Object.keys(SHAPES).filter(k=>k.startsWith("ln_")),shapeById:id=>SHAPES[id],shapeOk:id=>!!SHAPES[id],PRESETS,applyState,loadPreset,loadConcepts,st:()=>st,solve,layersFor,autoDesign,slots:()=>slots,flatten:flattenSVG,trayLayers,buildMeshes,polyArea};
+window.__designer={trayLayers,flipPieces,lineIds:()=>Object.keys(SHAPES).filter(k=>k.startsWith("ln_")),shapeById:id=>SHAPES[id],shapeOk:id=>!!SHAPES[id],PRESETS,applyState,loadPreset,loadConcepts,st:()=>st,solve,layersFor,autoDesign,slots:()=>slots,flatten:flattenSVG,trayLayers,buildMeshes,polyArea};
 })();
 </script>
 </body></html>
