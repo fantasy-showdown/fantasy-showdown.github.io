@@ -360,6 +360,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <span class="barlbl">Heights</span>
       <label class="check hs" title="Total thickness of each tile. The tray wall is the same height so the tops sit flush.">Tile height <input type="range" id="TH" min="2" max="6" step=".2"><output id="TH_o"></output></label>
       <label class="check hs" title="How far the logo colors go down from the top. Shallow means color changes in only the top layers, so it prints faster. Set it to the tile height or more for full-depth logos.">Logo depth <input type="range" id="logoDepth" min="0.4" max="6" step=".2"><output id="logoDepth_o"></output></label>
+      <span class="barlbl" style="margin-left:6px">Texture</span><span class="seg" id="texSeg" role="group" aria-label="Surface texture"><button type="button" data-v="off" aria-pressed="true">Off</button><button type="button" data-v="dots" aria-pressed="false">Dots</button></span>
       <span class="barlbl" style="margin-left:6px">Pegs</span><span class="seg" id="pegSeg" role="group" aria-label="Tray pegs"><button type="button" data-v="off" aria-pressed="false">Off</button><button type="button" data-v="3" aria-pressed="true">3</button><button type="button" data-v="6" aria-pressed="false">6</button></span>
       <label class="check hs" title="Extra clearance between each peg and its socket. Raise it if pieces are tight, lower it if they feel loose. A test print will tell you.">Peg fit <input type="range" id="pegFit" min="0" max="0.5" step=".05"><output id="pegFit_o"></output></label>
       <label class="check hs" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height.">Tray floor <input type="range" id="trayFloor" min="1" max="4" step=".2"><output id="trayFloor_o"></output></label>
@@ -536,7 +537,7 @@ const DEFSZ=0.8;
 function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
-  return {peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
+  return {tex:'off',peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
     trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
@@ -990,7 +991,7 @@ function syncBg(){
   if(st.bg.type==='none'){$('#bgShapeRow').hidden=true;$('#bgPick').closest('.row').hidden=true;}
   if(st.bg.type==='art'){['bgShapeRow'].forEach(id=>$('#'+id).hidden=true);$('#bgPick').closest('.row').hidden=true;['bgDensity','bgVar'].forEach(id=>$('#'+id).closest('.row').hidden=true);$('#bgRot').closest('label').hidden=true;}
 }
-function syncControls(){syncFace();syncPeg();syncBg();
+function syncControls(){syncFace();syncPeg();syncTex();syncBg();
   [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['trayW','mm'],['trayFloor','mm'],['pegFit','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
   $('#gap').value=st.gap;$('#gap_o').textContent=st.gap+' mm';
   $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#diff').value=st.diff;$('#bed').value=String(st.bed);
@@ -1316,6 +1317,10 @@ function trayLayers0(opts){
   if(D)layers.push({role:'base',name:tc.name,hex:tc.hex,mp:fin(ring),z:F,h:TH-D},{role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F+TH-D,h:D});
   else layers.push({role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F,h:TH});
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?F+TH-D:F,h:D||TH}));
+  if(st.tex==='dots'){const pk=pegsOn()?slots.flatMap(pegPts).map(p=>[p[0]+ox,p[1]+oy,PEG_R[0]+2.2]):[];
+    for(let k=layers.length-1;k>=0;k--){const L=layers[k];
+      if(L.role==='wall'&&L.mp.length)layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));
+      else if(L.role==='floor'){const pocket=fin([[g.pocket.concat([g.pocket[0]])]]);layers.splice(k,1,...texSplit(pc,L,texHoles(pc,pocket,pk)));}}}
   if(pegsOn()){const pts=slots.flatMap(pegPts);let z=F;PEG_R.forEach((r,j)=>{layers.push({role:'peg',name:tc.name,hex:tc.hex,mp:fin(pc.union(...pts.map(p=>[cir(p,r)]))),z,h:PEG_H[j]});z+=PEG_H[j];});}
   return {layers:layers.filter(l=>l.mp.length),w:bed,h:bed};
 }
@@ -1326,6 +1331,28 @@ function polyArea(poly){return Math.abs(ringArea(poly[0]))-poly.slice(1).reduce(
 function xfMP(mp,f){return mp.map(poly=>poly.map(ring=>ring.map(f)));}
 const PEG_R=[2,1.85,1.7],PEG_H=[.8,.6,.6],PEG_T=PEG_H.reduce((a,b)=>a+b,0);
 const cir=(c,r,n=28)=>{const a=[];for(let i=0;i<n;i++){const t=i/n*2*Math.PI;a.push([c[0]+r*Math.cos(t),c[1]+r*Math.sin(t)]);}a.push(a[0]);return a;};
+const TEX={pitch:3.2,r:.75,dep:.4,margin:1};
+function texHoles(pc,region,excl){
+  if(!region.length)return [];
+  const segs=[];let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  region.forEach(po=>po.forEach(r=>{for(let i=0;i<r.length-1;i++){const p=r[i],q=r[i+1];segs.push([p[0],p[1],q[0],q[1]]);x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}}));
+  const m=TEX.r+TEX.margin,m2=m*m,CS=8,gw=Math.ceil((x1-x0)/CS)+1,gh=Math.ceil((y1-y0)/CS)+1,grid=new Array(gw*gh);
+  segs.forEach((s,k)=>{const ax=Math.floor((Math.min(s[0],s[2])-m-x0)/CS),bx=Math.floor((Math.max(s[0],s[2])+m-x0)/CS),ay=Math.floor((Math.min(s[1],s[3])-m-y0)/CS),by=Math.floor((Math.max(s[1],s[3])+m-y0)/CS);
+    for(let i=Math.max(0,ax);i<=Math.min(gw-1,bx);i++)for(let j=Math.max(0,ay);j<=Math.min(gh-1,by);j++)(grid[i*gh+j]||(grid[i*gh+j]=[])).push(k);});
+  const inside=(x,y)=>{let c=false;for(let k=0;k<segs.length;k++){const s=segs[k];if((s[1]>y)!==(s[3]>y)&&x<(s[2]-s[0])*(y-s[1])/(s[3]-s[1])+s[0])c=!c;}return c;};
+  const holes=[],dy=TEX.pitch*.866;let row=0;
+  for(let y=y0;y<=y1;y+=dy,row++)for(let x=x0+(row%2?TEX.pitch/2:0);x<=x1;x+=TEX.pitch){
+    if(excl&&excl.some(e=>(e[0]-x)**2+(e[1]-y)**2<e[2]*e[2]))continue;
+    const cell=grid[Math.floor((x-x0)/CS)*gh+Math.floor((y-y0)/CS)];let ok=true;
+    if(cell)for(const k of cell){const s=segs[k],dx=s[2]-s[0],dyy=s[3]-s[1],L2=dx*dx+dyy*dyy;let t=L2?((x-s[0])*dx+(y-s[1])*dyy)/L2:0;t=Math.max(0,Math.min(1,t));const px=s[0]+t*dx-x,py=s[1]+t*dyy-y;if(px*px+py*py<m2){ok=false;break;}}
+    if(ok&&inside(x,y))holes.push([cir([x,y],TEX.r,10)]);
+  }
+  return holes;
+}
+function texSplit(pc,L,holes){
+  if(!holes.length||L.h<TEX.dep+.19)return [L];
+  return [{...L,h:L.h-TEX.dep},{...L,mp:pc.difference(L.mp,holes),z:L.z+L.h-TEX.dep,h:TEX.dep}];
+}
 const pegsOn=()=>(st.peg||'3')!=='off'&&logoD()>0&&(st.TH-logoD())>=1.2;
 const pegPts=sl=>{const n=st.peg==='6'?6:3,r=.14*st.S;return Array.from({length:n},(_,k)=>{const a=(-90+k*360/n)*Math.PI/180;return [sl.c[0]+r*Math.cos(a),sl.c[1]+r*Math.sin(a)];});};
 const sockPts=sl=>{const r=.14*st.S;return Array.from({length:6},(_,k)=>{const a=(-90+k*60)*Math.PI/180;return [sl.c[0]+r*Math.cos(a),sl.c[1]+r*Math.sin(a)];});};
@@ -1378,6 +1405,7 @@ function layersFor0(mode,opts){
   const sd=PO?Math.min(PEG_T+.3,TH-D-.4):0;
   const layers=D?[...(PO?[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solidLo),z:0,h:sd},{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:sd,h:TH-D-sd}]:[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:0,h:TH-D}]),{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:TH-D,h:D}]:[{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:0,h:TH}];
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?TH-D:0,h:D||TH}));
+  if(st.tex==='dots'){for(let k=layers.length-1;k>=0;k--){const L=layers[k];if(L.role==='body'&&L.mp.length){layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));}}}
   return {layers:layers.filter(l=>l.mp.length),w,h};
 }
 const mpD=mp=>mp.map(poly=>poly.map(r=>'M'+r.slice(0,-1).map(p=>p[0].toFixed(3)+' '+p[1].toFixed(3)).join('L')+'Z').join('')).join('');
@@ -1457,6 +1485,8 @@ function flipPieces(ms){let H=0;ms.forEach(m=>{for(let i=2;i<m.pos.length;i+=3)H
 const FACE_NOTES={up:'Logos on top. Print with ironing on the top surface (see README in the zip) for a smooth finish.',down:'Turned over so the finished face prints against the plate: glossy on a smooth PEI plate, flat and line-free. Needs "Inlay logos" on. Tiny specks are cleaned up so nothing floats loose on the first layer.'};
 function syncFace(){const d=st.face==='down';document.querySelectorAll('#faceSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(d?'down':'up'))));const mf=$('#minFeat');if(mf&&document.activeElement!==mf)mf.value=st.minFeat==null?3:st.minFeat;const mr=$('#mfRow');if(mr)mr.style.opacity=d?1:.45;const n=$('#faceNote');if(n)n.textContent=FACE_NOTES[d?'down':'up']+(d&&!st.inlay?' (Inlay is off, so this export will fall back to face up.)':'');}
 document.addEventListener('input',e=>{if(e.target.id==='minFeat'){const v=parseFloat(e.target.value);st.minFeat=isNaN(v)?0:Math.max(0,Math.min(20,v));save();}});
+function syncTex(){document.querySelectorAll('#texSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(st.tex||'off'))));}
+document.addEventListener('click',e=>{const tb=e.target.closest('#texSeg button');if(tb){st.tex=tb.dataset.v;syncTex();save();refresh({});}});
 function syncPeg(){document.querySelectorAll('#pegSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(st.peg||'3'))));}
 document.addEventListener('click',e=>{const pb=e.target.closest('#pegSeg button');if(pb){st.peg=pb.dataset.v;syncPeg();save();refresh({});}});
 document.addEventListener('click',e=>{const b=e.target.closest('#faceSeg button');if(b){st.face=b.dataset.v;syncFace();save();}});
