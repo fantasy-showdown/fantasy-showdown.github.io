@@ -45,6 +45,9 @@
   /* games */
   .calloff{display:flex;align-items:center;gap:10px;justify-content:space-between;background:#fbfaf7;border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin:8px 0;font-size:13px;color:var(--mute)} .calloff.on{background:#fff7ed;border-color:#fed7aa;color:#7c2d12}
   .minilbl{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;margin-top:4px}
+  .hmset{margin-top:12px;padding-top:10px;border-top:1px solid var(--soft)} .hmv{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700} .hmv input{width:64px;padding:6px 8px;font-size:14px}
+  .hmb{display:inline-block;margin-left:5px;font-size:10.5px;font-weight:800;color:#fff;background:#b45309;border-radius:6px;padding:1px 5px;vertical-align:1px}
+  .hamcard select{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:9px;font-size:14px;background:#fff} .hamrow{display:grid;grid-template-columns:58px 1fr;gap:8px;align-items:center;margin-top:6px}
   .sorttg{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin:6px 0 8px;font-size:12px;color:var(--mute)} .sorttg span{margin-right:4px}
   .sorttg button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer;color:var(--ink)} .sorttg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
   .slothd{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:12px 0 6px}
@@ -277,7 +280,7 @@ const C = {
 };
 const PRE = {};  // requests started early at boot, used once
 const take = (k, f) => { const p=PRE[k]; delete PRE[k]; return p || f(); };
-const savePL = () => C.set('pl'+LG+DATE+'-'+WEEK, PL);
+const savePL = () => C.set('pl'+LG+DATE+'-'+WEEK, Object.fromEntries(Object.entries(PL).filter(([k])=>!/x\d+$/.test(k))));
 function restoreCache(){ const sb=C.get('sb'+LG+DATE); if(!sb) return false; gamesFrom(sb); const pl=C.get('pl'+LG+DATE+'-'+WEEK); if(pl) Object.assign(PL, pl); return true; }
 async function loadGames(){
   const sb = await fetch(`${ESPN}/scoreboard?dates=${DATE}${LG==='cfb'?'&groups=80&limit=100':''}`).then(r=>r.json());
@@ -386,7 +389,7 @@ async function cfbLoadPlayers(){
 async function cfbLive(first){
   const gids=GAMES.filter(g=>g.state!=='pre').map(g=>g.id); if(!gids.length) return;
   await loadPbp(gids);
-  gids.forEach(gid=>{ const b=boxStats(PBP[gid]); Object.values(PL).forEach(p=>{ if(p.gid!==gid) return; const o=b[p.id]; p.pts = o ? +fpOf(o).toFixed(1) : 0; }); });
+  gids.forEach(gid=>{ const b=boxStats(PBP[gid]); Object.values(PL).forEach(p=>{ if(p.virt || p.gid!==gid) return; const o=b[p.id]; p.pts = o ? +fpOf(o).toFixed(1) : 0; }); });
 }
 
 /* ============================== backend + sign-in ============================== */
@@ -474,7 +477,7 @@ function freshState(preset){
   preset = preset || 'classic';
   const P = PRESETS[preset];
   const games={}; GAMES.forEach(g=>games[g.id]={on:true});
-  const st = { k:2, allGames:true, games, preset, cfg:{}, cap:P.cap||0, slots:null, slotsManual:false, excl:[], lock:[], seed:0, qd:1, opp:null, wager:'', wnote:'' };
+  const st = { k:2, allGames:true, games, preset, cfg:{}, cap:P.cap||0, slots:null, slotsManual:false, excl:[], lock:[], seed:0, qd:1, hm:[], opp:null, wager:'', wnote:'' };
   fitSlots(st);
   return st;
 }
@@ -537,7 +540,7 @@ function eligible(st, p){
 function fitsSpot(spot, p){ return spot==='FLEX' ? FLEXOK.has(p.pos) : p.pos===spot; }
 // Candidate list for a roster spot in a time slot: locked players first, then by projection.
 function cands(st, spot, slot, used){
-  return Object.values(PL).filter(p=>fitsSpot(spot,p) && G[p.gid] && G[p.gid].slot===slot && eligible(st,p) && !(used&&used.has(p.id)))
+  return Object.values(PL).filter(p=>!p.virt && fitsSpot(spot,p) && G[p.gid] && G[p.gid].slot===slot && eligible(st,p) && !(used&&used.has(p.id)))
     .sort((a,b)=>(st.lock.includes(b.id)-st.lock.includes(a.id)) || b.proj-a.proj);
 }
 // Step 1: decide how many pairs of each position come from each time slot (DP over positions),
@@ -664,17 +667,66 @@ function rosterOne(ids, i, o){
       const cls = !live ? '' : g.state==='in' ? 'live' : g.state==='post' ? 'done' : '';
       const val = live && g.state!=='pre' ? `${fmt(p.pts)}<small>proj ${fmt(p.proj)}</small>` : `<span class="isproj">${fmt(p.proj)}</span>`;
       const meta = live && g.state==='in' ? `${p.pos} · ${vs} · ${esc(g.detail)}` : live && g.state==='post' ? `${p.pos} · ${vs} · Final` : `${p.pos} · ${vs}`;
-      h+=`<div class="rp ${cls}" ${o.edit?'data-edit':'data-pl'}="${id}"><img src="${headshot(p)}" alt="" loading="lazy"><div style="min-width:0"><div class="nm">${o.edit&&S&&S.lock.includes(id)?'🔒 ':''}${esc(shortName(p))}${stTag(p.inj)}</div><div class="meta">${swaps[id]?'↪ in for '+esc(shortName(PL[swaps[id]]))+' (out) · ':''}${meta}</div></div><div class="fp ${live&&g.state!=='pre'?'':'isproj'}">${val}</div></div>`; });
+      h+=`<div class="rp ${cls}" ${o.edit?'data-edit':'data-pl'}="${id}"><img src="${headshot(p)}" alt="" loading="lazy"><div style="min-width:0"><div class="nm">${o.edit&&S&&S.lock.includes(id)?'🔒 ':''}${esc(shortName(p))}${p.hm?`<span class="hmb">🔨${p.hm}x</span>`:''}${stTag(p.inj)}</div><div class="meta">${swaps[id]?'↪ in for '+esc(shortName(PL[swaps[id]]))+' (out) · ':''}${meta}</div></div><div class="fp ${live&&g.state!=='pre'?'':'isproj'}">${val}</div></div>`; });
   });
   return h+'</div>';
 }
 function rosterGrid(R, o){ return rWrap(rosterGridRaw, [R, o]); }
 function rosterGridRaw(R, o){ o=o||{}; return `${R.length>2?`<div class="swipehint">Swipe for all ${R.length} rosters →</div>`:''}<div class="rgrid">${R.map((ids,i)=>rosterOne(ids,i,Object.assign({}, o, {name:(o.names||[])[i], take:o.take&&o.take[i], taken:(o.taken||[])[i]}))).join('')}</div>`; }
+/* hammers: each player's choices are small records in their own account (no backend change), each with the
+   server's timestamp; a hammer on a player only counts from the last record saved before his kickoff. */
+const HAM={}, HAMT={};
+function hamId(id, m){ const vid=id+'x'+Math.round(m*100);
+  if(!PL[vid]) PL[vid]=new Proxy({}, { get:(_,k)=>{ const b=PL[id]; if(k==='id') return vid; if(k==='base') return id; if(k==='hm') return m; if(k==='virt') return true; if(!b) return undefined;
+      if(k==='pts') return (b.pts||0)*m; if(k==='proj') return (b.proj||0)*m; return b[k]; },
+    set:(_,k,v)=>{ const b=PL[id]; if(b && k==='pts') b.pts=v/m; return true; } });
+  return vid; }
+function hammerMap(Mx, key){
+  const rows=(HAM[Mx.id]||{})[key]||[], hm=Mx.hm||[]; if(!rows.length || !hm.length) return {};
+  const out={}, used=new Set(), ids=[...new Set(rows.flatMap(r=>Object.keys(r.h)))].filter(id=>PL[id] && G[PL[id].gid])
+    .sort((a,b)=>new Date(G[PL[a].gid].date)-new Date(G[PL[b].gid].date));
+  ids.forEach(id=>{ const g=G[PL[id].gid], k0=new Date(g.date).getTime(), started=g.state!=='pre' || Date.now()>=k0;
+    const row = started ? rows.filter(r=>r.t<k0).pop() : rows[rows.length-1]; const slot=row ? row.h[id] : null;
+    if(slot!=null && hm[slot]>1 && !used.has(slot)){ used.add(slot); out[id]=slot; } });
+  return out;   // playerId -> hammer slot
+}
+const applyHam = (Mx, ids, key) => { if(!(Mx.hm||[]).length || !key) return ids; const H=hammerMap(Mx, key); return ids.map(id=>H[id]!=null ? hamId(id, Mx.hm[H[id]]) : id); };
+async function loadHammers(Mx, force){
+  if(!(Mx.hm||[]).length) return; if(!force && Date.now()-(HAMT[Mx.id]||0)<90000) return; HAMT[Mx.id]=Date.now();
+  const keys=playersOf(Mx).map(p=>p.key); const res=await Promise.all(keys.map(k=>api({action:'ssMine', key:k}).catch(()=>null)));
+  HAM[Mx.id]={}; keys.forEach((k,i)=>{ HAM[Mx.id][k]=(((res[i]||{}).list)||[]).filter(m=>m.data && m.data.type==='hammer' && m.data.m===Mx.id && m.byKey===k)
+    .map(m=>({t:Date.parse(m.created)||0, h:m.data.h||{}})).sort((a,b)=>a.t-b.t); });
+}
+let HAMDIRTY=false;
+function hamCard(Mx, baseIds, key){
+  if(!(Mx.hm||[]).length) return '';
+  if(!ME || !key || key!==ME.key) return `<div class="card hamcard"><b>🔨 Hammers</b> <span class="muted">· ${Mx.hm.map(m=>m+'x').join(', ')} · each player sets theirs before kickoff</span></div>`;
+  const H=hammerMap(Mx, key), slotOf={}; Object.entries(H).forEach(([id,sl])=>slotOf[sl]=id);
+  const started=id=>{ const g=G[PL[id].gid]; return g.state!=='pre' || Date.now()>=new Date(g.date).getTime(); };
+  const rows=Mx.hm.map((m,sl)=>{ const cur=slotOf[sl], lock=cur && started(cur);
+    const opts=baseIds.filter(id=>PL[id] && (!started(id) || id===cur)).sort((a,b)=>PL[b].proj-PL[a].proj)
+      .map(id=>`<option value="${id}" ${id===cur?'selected':''}>${esc(shortName(PL[id]))} · ${PL[id].pos} · ${fmt(PL[id].proj)} proj${started(id)?' 🔒':''}</option>`).join('');
+    return `<div class="hamrow"><b>🔨 ${m}x</b><select data-hslot="${sl}" ${lock?'disabled':''}><option value="">— none —</option>${opts}</select></div>`; }).join('');
+  return `<div class="card hamcard"><b>🔨 Your hammers</b> <span class="muted">· locks at each player’s kickoff</span>${rows}<button class="btn sm" id="hamsave" style="margin-top:10px">Save hammers</button></div>`;
+}
+function wireHam(Mx, repaint){
+  document.querySelectorAll('[data-hslot]').forEach(sel=>sel.onchange=()=>{ HAMDIRTY=true; });
+  const b=$('#hamsave'); if(!b) return; b.onclick=async()=>{
+    const h={}; let dup=false;
+    document.querySelectorAll('[data-hslot]').forEach(sel=>{ if(!sel.value) return; if(h[sel.value]!=null) dup=true; h[sel.value]=+sel.dataset.hslot; });
+    if(dup){ toast('One hammer per player'); return; }
+    b.disabled=true; b.textContent='Saving…';
+    const r=await api({action:'ssCreate', key:ME.key, date:DATE, data:{type:'hammer', m:Mx.id, h}, wager:0, note:'hammer'});
+    if(!r.ok){ toast(r.error||'Could not save'); b.disabled=false; b.textContent='Save hammers'; return; }
+    HAMDIRTY=false; await loadHammers(Mx, true); toast('Hammers saved'); repaint(); };
+}
 function effectiveR(Mx){
   const R=Mx.R.map(r=>r.slice()), used=new Set(R.flat()), swaps={};
   R.forEach((ids,i)=>{ R[i]=ids.map(id=>{ const p=PL[id]; if(!p) return id; const g=G[p.gid]; if(!g || g.state!=='pre' || !GONE.has(p.inj)) return id;
     const alt=Mx.alt&&Mx.alt[p.pos+'|'+g.slot]; if(alt && PL[alt] && !used.has(alt) && !GONE.has(PL[alt].inj)){ used.add(alt); swaps[alt]=id; return alt; } return id; }); });
-  return {R, swaps};
+  const base=R.map(r=>r.slice());
+  R.forEach((ids,i)=>{ R[i]=applyHam(Mx, ids, Mx.seats && Mx.seats[i] && Mx.seats[i].key); });
+  return {R, swaps, base};
 }
 // Win chances for any number of rosters: each roster's final total ~ normal(live projection, its variance), simulated.
 // Pre-game chances (everyone at full projection), used as the chart's starting point at kickoff.
@@ -760,6 +812,7 @@ function bigPlays(R){
             else if(Math.abs(y)>=20 && !isSack){ pts= asPasser ? y/25 : y/10+(isPass?1:0); tag=`↗ ${y}-yd ${isPass?(asPasser?'pass':'catch'):'run'}`; }
           }
           if(!tag) return;
+          if(p.hm){ pts*=p.hm; tag+=` 🔨${p.hm}x`; }
           let txt=t.replace(/^\([^)]*\)\s*/,'').replace(/\s*\([^)]*\)/g,'').replace(/\s+/g,' ');
           const m=/TOUCHDOWN/.test(txt) ? txt.match(/^.*?TOUCHDOWN/) : txt.match(/^.*?(is GOOD|INTERCEPTED by [A-Z]\.[A-Za-z'\-]+|FUMBLES|for -?\d+ yards?|sacked[^,]*)/);
           txt=(m?m[0]:txt).replace(/,\s*$/,''); if(txt.length>90) txt=txt.slice(0,88)+'…';
@@ -900,7 +953,10 @@ function renderBuilder(){
     <div class="posgrid" style="margin-top:8px">` +
     POSLIST.map(k=>`<div class="posc ${S.cfg[k]?'':'zero'}"><b>${POSLBL[k]}</b>${stepper('pos-'+k, S.cfg[k]||0, POSLBL[k])}</div>`).join('') + `</div>
     ${S.cfg.FLEX?'<div class="muted" style="font-size:12px;margin-top:4px">Flex = any RB, WR or TE.</div>':''}
-    <div class="row" style="margin-top:8px"><span class="muted">Max projection per player</span>${stepper('cap', S.cap?S.cap:'Off', 'cap')}</div></details></div>`;
+    <div class="row" style="margin-top:8px"><span class="muted">Max projection per player</span>${stepper('cap', S.cap?S.cap:'Off', 'cap')}</div></details>
+    <div class="hmset"><div class="row"><span class="muted" style="font-weight:700">🔨 Hammers</span>${[0,1,2,3].map(n=>`<button class="pill ${(S.hm||[]).length===n?'on':''}" data-hmn="${n}">${n?n:'Off'}</button>`).join('')}</div>
+      ${(S.hm||[]).length?`<div class="row" style="margin-top:6px">${S.hm.map((m,i)=>`<label class="hmv">#${i+1} <input type="number" step="0.05" min="1.05" max="3" inputmode="decimal" value="${m}" data-hmv="${i}">x</label>`).join('')}</div>
+      <div class="muted" style="font-size:12px;margin-top:4px">Each player puts these on players from their own roster, up to that player’s kickoff. A hammered player’s points are multiplied.</div>`:''}</div></div>`;
   // 4 · rosters
   h += `<div class="card"><div class="step"><b>4</b><h2 style="margin:0">Balanced rosters</h2></div>`;
   let res=null;
@@ -955,6 +1011,8 @@ function wireBuilder(){
   document.querySelectorAll('[data-gon]').forEach(b=>b.onchange=()=>keep(()=>{ S.games[b.dataset.gon].on=b.checked; }));
   document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>keep(()=>setPreset(S, b.dataset.preset)));
   const tw=$('#tweak'); if(tw) tw.ontoggle=()=>{ S._tw=tw.open; };
+  document.querySelectorAll('[data-hmn]').forEach(b=>b.onclick=()=>keep(()=>{ const n=+b.dataset.hmn, D=[2,1.5,1.25]; S.hm=Array.from({length:n},(_,i)=>(S.hm||[])[i]||D[i]); }));
+  document.querySelectorAll('[data-hmv]').forEach(inp=>inp.onchange=()=>{ const v=Math.max(1.05, Math.min(3, Math.round((+inp.value||1)*100)/100)); S.hm[+inp.dataset.hmv]=v; inp.value=v; });
   POSLIST.forEach(k=>document.querySelectorAll(`[data-pos-${k}]`).forEach(b=>b.onclick=()=>keep(()=>{
     S.cfg[k]=Math.max(0,Math.min(8,(S.cfg[k]||0)+ +b.getAttribute('data-pos-'+k))); if(S.preset!=='custom'){ const keepCap=S.cap; S.preset='custom'; S.cap=keepCap; } })));
   document.querySelectorAll('[data-cap]').forEach(b=>b.onclick=()=>keep(()=>{ const d=+b.dataset.cap; S.cap = !S.cap ? (d>0?12:0) : (S.cap+2*d<6 ? 0 : Math.min(30,S.cap+2*d)); }));
@@ -984,7 +1042,7 @@ function wireBuilder(){
     keepFields();
     if(!ME){ const u=await signIn('Sign in so this matchup and its bet show up on your My bets page.'); if(!u) return; }
     const res=S._res, P=PRESETS[S.preset];
-    const data={v:3, lg:LG, k:S.k, d:DATE, w:WEEK, m:S.preset, mn:(S.preset==='custom'?'Custom':P.n), cfg:S.cfg, q:S.qd, A:res.A, B:res.B, R:res.R, alt:res.alt, t:Date.now()};
+    const data={v:3, lg:LG, k:S.k, d:DATE, w:WEEK, m:S.preset, mn:(S.preset==='custom'?'Custom':P.n), cfg:S.cfg, q:S.qd, hm:(S.hm||[]).filter(x=>x>1), A:res.A, B:res.B, R:res.R, alt:res.alt, t:Date.now()};
     mk.disabled=true; mk.textContent='Saving…';
     try{
       const r=await api({action:'ssCreate', key:ME.key, data, date:DATE, oppKey:S.opp?S.opp.key:'', wager:+S.wager||0, note:S.wnote||''});
@@ -1017,6 +1075,8 @@ function effectiveRosters(Mx){
     if(alt && PL[alt] && !used.has(alt) && !GONE.has(PL[alt].inj)){ used.add(alt); out.swaps[alt]=id; return alt; }
     return id;
   }));
+  out.baseA=out.A.slice(); out.baseB=out.B.slice();
+  out.A=applyHam(Mx, out.A, Mx.kA); out.B=applyHam(Mx, out.B, Mx.kB);
   return out;
 }
 function rosterCols(A, B, o){ return rWrap(rosterColsRaw, [A, B, o]); }
@@ -1035,7 +1095,7 @@ function rosterColsRaw(A, B, o){
         const cls = !live ? '' : g.state==='in' ? 'live' : g.state==='post' ? 'done' : '';
         const val = live && g.state!=='pre' ? `${fmt(p.pts)}<small>proj ${fmt(p.proj)}</small>` : `<span class="isproj">${fmt(p.proj)}</span><small>${live?'projected':''}</small>`;
         const meta = live && g.state==='in' ? `${p.pos} · ${vs} · ${esc(g.detail)}` : live && g.state==='post' ? `${p.pos} · ${vs} · Final` : `${p.pos} · ${vs}`;
-        h+=`<div class="rp ${cls} ${swaps[id]?'swapped':''} ${o.edit&&S&&S.lock.includes(id)?'locked':''}" ${o.edit?'data-edit':'data-pl'}="${id}"><img src="${headshot(p)}" alt="" loading="lazy"><div style="min-width:0"><div class="nm">${o.edit&&S&&S.lock.includes(id)?'🔒 ':''}${esc(shortName(p))}${stTag(p.inj)}</div><div class="meta">${swaps[id]?'↪ in for '+esc(shortName(PL[swaps[id]]))+' (out) · ':''}${meta}</div></div><div class="fp ${live&&g.state!=='pre'?'':'isproj'}">${val}</div></div>`;
+        h+=`<div class="rp ${cls} ${swaps[id]?'swapped':''} ${o.edit&&S&&S.lock.includes(id)?'locked':''}" ${o.edit?'data-edit':'data-pl'}="${id}"><img src="${headshot(p)}" alt="" loading="lazy"><div style="min-width:0"><div class="nm">${o.edit&&S&&S.lock.includes(id)?'🔒 ':''}${esc(shortName(p))}${p.hm?`<span class="hmb">🔨${p.hm}x</span>`:''}${stTag(p.inj)}</div><div class="meta">${swaps[id]?'↪ in for '+esc(shortName(PL[swaps[id]]))+' (out) · ':''}${meta}</div></div><div class="fp ${live&&g.state!=='pre'?'':'isproj'}">${val}</div></div>`;
       });
     });
     return h+'</div>';
@@ -1048,7 +1108,7 @@ function toM(m){
   const d=m.data||{}, nameOf=k=> k===m.byKey ? m.byName : k===m.oppKey ? m.oppName : '';
   return Object.assign({}, d, { id:m.id, by:m.byName, byKey:m.byKey, oppKey:m.oppKey, oppName:m.oppName, wager:m.wager, note:m.note, status:m.status, result:m.result,
     settledAt:m.settledAt, settledBy:m.settledBy, kA:m.sideA, kB:m.sideB, nA:nameOf(m.sideA), nB:nameOf(m.sideB), date:m.date,
-    k:(d.k||2), R:(d.R||[d.A,d.B]), seats:m.seats||{}, paid:m.paid||{}, views:m.views, viewers:m.viewers, wp:m.wp||[], calloff:m.calloff||{} });
+    hm:d.hm||[], k:(d.k||2), R:(d.R||[d.A,d.B]), seats:m.seats||{}, paid:m.paid||{}, views:m.views, viewers:m.viewers, wp:m.wp||[], calloff:m.calloff||{} });
 }
 const seatNames = Mx => Mx.R.map((_,i)=> (Mx.seats[i]&&Mx.seats[i].name) || 'Roster '+(i+1));
 const money = n => '$'+(Math.round(n*100)/100).toLocaleString(undefined,{minimumFractionDigits: n%1?2:0, maximumFractionDigits:2});
@@ -1129,6 +1189,7 @@ function renderLiveMulti(){
   $('#subtitle').textContent = (M.mn?M.mn+' · ':'') + `${M.k}-way showdown · official ESPN Fantasy points`;
   app.innerHTML = `<div class="lb" id="lb"></div>
     <div id="calloff"></div>
+    <div id="hamcard"></div>
     <div class="views" id="views"></div>
     ${stakeText(M)?`<div class="betstrip">💵 ${M.wager>0?`${money(M.wager)} each · winner takes ${money(M.wager*M.k)}`:''}${M.note?' · '+esc(M.note):''}</div>`:''}
     <div class="slots" id="slots"></div>
@@ -1144,7 +1205,7 @@ function renderLiveMulti(){
 }
 async function refreshMulti(manual){
   try{ await loadGames(); const ids=[...new Set([...(M.R||[M.A,M.B]).flat(),...Object.values(M.alt||{})])]; await loadLive(ids);
-    await loadPbp([...new Set(M.R.flat().map(id=>PL[id]&&PL[id].gid).filter(Boolean))]); lastRefresh=Date.now(); paintLiveMulti(); if(manual) logHit(M.id,'refresh'); }catch(e){ console.warn(e); }
+    await loadPbp([...new Set(M.R.flat().map(id=>PL[id]&&PL[id].gid).filter(Boolean))]); await loadHammers(M).catch(()=>{}); lastRefresh=Date.now(); paintLiveMulti(); if(manual) logHit(M.id,'refresh'); }catch(e){ console.warn(e); }
   const anyLive=GAMES.some(g=>g.state==='in'); clearTimeout(timer); timer=setTimeout(refreshMulti, anyLive?30000:180000);
 }
 function paintLiveMulti(){
@@ -1166,6 +1227,7 @@ function paintLiveMulti(){
     return `<div class="slotc"><div class="t"><span>${s.n}</span>${st}</div><div class="v" style="flex-wrap:wrap;gap:6px">${R.map((r,i)=>`<span style="color:${RC[i]}">${fmt(v(r))}</span>`).join('')}</div><div>${watchLine(R,s.k)}</div></div>`; }).join('');
   $('#feed').innerHTML = feedHtml(R, names);
   if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M);
+  if($('#hamcard') && !HAMDIRTY){ const ms=ME?Object.keys(M.seats||{}).find(x=>M.seats[x]&&M.seats[x].key===ME.key):null; $('#hamcard').innerHTML=hamCard(M, ms!=null?E.base[+ms]:[], ms!=null?ME.key:null); wireHam(M, paintLiveMulti); }
   recordWP(wp, started);
   $('#wpchart').innerHTML = wpChart(wp, started, names, preWP(R), started ? wpSeries(R) : null);
   $('#buildchart').innerHTML = buildChart(R, names);
@@ -1181,6 +1243,7 @@ function renderChooseSaved(){
   $('#subtitle').textContent = mine ? `${M.oppName||'Your opponent'} picks a roster — you get the other one. This page switches to the live scoreboard once they do.`
      : `${M.by} built ${M.mn?'a '+M.mn+' matchup':'this matchup'}${M.oppName?' for '+M.oppName:''}. Both rosters have the same positions and are balanced on ESPN projections. Pick one — ${M.by} gets the other.`;
   app.innerHTML = (stake?`<div class="betstrip">💵 On the line: ${esc(stake)}</div>`:'') +
+    ((M.hm||[]).length ? `<div class="muted" style="margin:0 0 8px">🔨 This matchup has hammers (${M.hm.map(m=>m+'x').join(', ')}). After you pick, put them on your own players on the live page, any time before each player's kickoff.</div>` : '') +
     (!mine ? `<div class="row" style="margin-bottom:10px"><button class="btn ghost" id="flip" style="flex:1">🪙 Can't decide? Flip for it</button>${ME&&M.oppKey===ME.key?'<button class="btn ghost" id="decline">Decline</button>':''}</div>` : '') +
     (mine ? `<div class="card">${shareBox(location.href, 'Send this link to '+(M.oppName||'your opponent')+' if you haven\'t yet.')}<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="recheck">↻ Check again</button><button class="btn ghost sm" id="cancelm">Cancel matchup</button></div></div>` : '') +
     slotChart(M.A, M.B, {names:['Roster 1','Roster 2']}) +
@@ -1267,6 +1330,7 @@ function renderLive(){
   </div>
   ${stakeText(M)?`<div class="betstrip">💵 On the line: ${esc(stakeText(M))}${M.result&&M.result.winner&&M.result.winner!=='tie'?' · '+esc(M.result.winner==='A'?M.nA:M.nB)+' won':''}${M.settledAt?' · Paid ✓':''}</div>`:''}
   <div id="calloff"></div>
+  <div id="hamcard"></div>
   <div class="views" id="views"></div>
   <div class="slots" id="slots"></div>
   <div class="chartcard"><h3>⚡ Big plays</h3><div id="feed"></div></div>
@@ -1288,6 +1352,7 @@ async function refreshLive(){
     const ids=[...new Set([...(M.R||[M.A,M.B]).flat(),...Object.values(M.alt||{})])];
     await loadLive(ids);
     await loadPbp([...new Set((M.R||[M.A,M.B]).flat().map(id=>PL[id]&&PL[id].gid).filter(Boolean))]);
+    await loadHammers(M).catch(()=>{});
     lastRefresh=Date.now();
     paintLive();
   }catch(e){ console.warn(e); }
@@ -1323,6 +1388,7 @@ function paintLive(){
     return `<div class="slotc"><div class="t"><span>${s.n}</span>${st}</div><div class="v"><span class="a">${fmt(v('A'))}</span><span class="b">${fmt(v('B'))}</span></div><div>${watchLine([R.A,R.B], s.k)}</div></div>`; }).join('');
   $('#feed').innerHTML = feedHtml([R.A,R.B], [M.nA, M.nB]);
   if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M);
+  if($('#hamcard') && !HAMDIRTY){ const mine=!ME?null:ME.key===M.kA?R.baseA:ME.key===M.kB?R.baseB:null; $('#hamcard').innerHTML=hamCard(M, mine||[], mine?ME.key:null); wireHam(M, paintLive); }
   $('#views').textContent = M.views ? `👀 ${M.views} view${M.views===1?'':'s'}${M.viewers>1?` · ${M.viewers} people`:''}` : '';
   $('#rosters').innerHTML = rosterCols(R.A, R.B, {names:[M.nA, M.nB], mode:'live', swaps:R.swaps});
   wirePlayerTaps();
@@ -1540,9 +1606,9 @@ async function renderBets(fromCache){
   const app=$('#app');
   if(!ME){ app.innerHTML=`<div class="card"><div class="muted" style="margin-bottom:10px">Sign in with your username or phone number to see your matchups and bets.</div><button class="btn" id="bsi">Sign in</button></div>`; $('#bsi').onclick=()=>signIn().then(u=>{ if(u) renderBets(); }); return; }
   let list=[];
-  if(fromCache){ const c=C.get('mine-'+ME.key); if(!c) return false; list=c.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key) && !(m.data && m.data.type==='pickem')); }
+  if(fromCache){ const c=C.get('mine-'+ME.key); if(!c) return false; list=c.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key) && !(m.data && (m.data.type==='pickem' || m.data.type==='hammer'))); }
   else try{ if(!app.querySelector('.bet,.sum')) app.innerHTML='<div class="loading">Loading your matchups…</div>';
-    const r=await take('mine', ()=>api({action:'ssMine', key:ME.key})); if(!r.ok) throw new Error(r.error); C.set('mine-'+ME.key, r.list); list=r.list.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key) && !(m.data && m.data.type==='pickem')); }
+    const r=await take('mine', ()=>api({action:'ssMine', key:ME.key})); if(!r.ok) throw new Error(r.error); C.set('mine-'+ME.key, r.list); list=r.list.filter(m=>m.status!=='cancelled' && !(m.status==='declined' && m.byKey!==ME.key) && !(m.data && (m.data.type==='pickem' || m.data.type==='hammer'))); }
   catch(e){ if(app.querySelector('.bet,.sum')) return; app.innerHTML=`<div class="card">Couldn't load your bets. <button class="btn sm" onclick="renderBets()">Try again</button></div>`; return; }
   const ids=[...new Set(list.filter(m=>m.date===DATE).flatMap(m=>[...(m.data.R?m.data.R.flat():[...(m.data.A||[]),...(m.data.B||[])]),...Object.values(m.data.alt||{})]))];
   if(!fromCache){ try{ await loadLive(ids); }catch(e){} }
