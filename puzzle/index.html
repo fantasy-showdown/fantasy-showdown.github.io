@@ -238,6 +238,10 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 #gGo{padding:6px 16px;border-radius:999px;font-weight:600}
 .chips{align-items:center}
 .ghint{font-size:11.5px;color:var(--muted)}
+#pop .pq{top:0;margin:0}
+#pop .pcats{position:sticky;top:var(--pqh,54px);z-index:2;display:flex;gap:6px;overflow-x:auto;padding:6px 4px;background:var(--panel,#fff);grid-column:1/-1;border-bottom:1px solid var(--line,#e5e7eb);-webkit-overflow-scrolling:touch}
+#pop .pcats button{flex:0 0 auto;border:1px solid var(--line,#d1d5db);background:transparent;border-radius:999px;padding:4px 10px;font-size:12px;white-space:nowrap;color:inherit}
+.tok.flash{outline:2px solid #2563eb;outline-offset:2px;border-radius:8px;transition:outline-color .4s}
 </style>
 
 <div class="top">
@@ -1097,6 +1101,8 @@ function catOf(sh){if(SHAPE_CAT[sh.id])return SHAPE_CAT[sh.id];if(/^ln_/.test(sh
 function shapePickerHTML(selIds){
   const sel=new Set(selIds),all=Object.values(SHAPES),btn=sh=>'<button type="button" class="ps sh" role="option" data-id="'+esc(sh.id)+'" data-q="'+esc((sh.name+' '+catOf(sh)).toLowerCase())+'" aria-selected="'+sel.has(sh.id)+'" title="'+esc(sh.name)+'">'+thumb(sh,'currentColor')+'<span>'+esc(sh.name)+'</span></button>';
   let s='<div class="pq"><input type="search" id="shapeQ" placeholder="Search shapes or categories…" aria-label="Search shapes" autocomplete="off"></div><div class="pnone" hidden>No shapes match.</div>';
+  const cats=CAT_ORDER.filter(c=>all.some(sh=>catOf(sh)===c));
+  s+='<div class="pcats">'+cats.map(c=>'<button type="button" data-jump="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div>';
   const chosen=selIds.map(id=>SHAPES[id]).filter(Boolean);
   if(chosen.length)s+='<div class="phd" data-h="1">Selected</div>'+chosen.map(btn).join('');
   CAT_ORDER.forEach(c=>{const l=all.filter(sh=>catOf(sh)===c&&!sel.has(sh.id));if(l.length)s+='<div class="phd" data-h="1">'+esc(c)+' <span>'+l.length+'</span></div>'+l.map(btn).join('');});
@@ -1118,6 +1124,7 @@ function openPop(btn){
   pop.classList.toggle('shapes',role==='shape'||role==='bgs'||role==='gs');
   pop.innerHTML=(role==='shape'||role==='bgs'||role==='gs')?shapePickerHTML(role==='bgs'?(st.bg.shapes||[]):role==='gs'?st.gen.shapes:[st.tokens[i].shape]):st.palette.map(c=>`<button type="button" class="ps" role="option" data-id="${esc(c.id)}" aria-selected="${role==='gc'?st.gen.colors.includes(c.id):c.id===cur}"><i style="background:${esc(c.hex)}"></i><span>${esc(c.name)}</span></button>`).join('');
   pop.hidden=false;
+  {const pq=pop.querySelector('.pq');pop.style.setProperty('--pqh',(pq?pq.offsetHeight:54)+'px');}
   const r=btn.getBoundingClientRect(),pw=pop.offsetWidth,ph=pop.offsetHeight;
   let x=Math.min(Math.max(8,r.left),window.innerWidth-pw-8),y=r.bottom+4;
   if(y+ph>window.innerHeight-8)y=Math.max(8,r.top-ph-4);
@@ -1125,6 +1132,8 @@ function openPop(btn){
   const q=pop.querySelector('#shapeQ');if(q){q.value='';q.focus();}else{const sel=pop.querySelector('[aria-selected="true"]')||pop.firstChild;if(sel)sel.focus();}
 }
 document.addEventListener('click',e=>{
+  const jb=e.target.closest('[data-jump]');
+  if(jb){const h=[...pop.querySelectorAll('.phd')].find(x=>x.firstChild.textContent.trim()===jb.dataset.jump);if(h)pop.scrollTo({top:h.offsetTop-pop.querySelector('.pq').offsetHeight-pop.querySelector('.pcats').offsetHeight,behavior:'smooth'});return;}
   const cp=e.target.closest('.cp');
   if(cp){openPop(cp);return;}
   const ps=e.target.closest('.ps');
@@ -1176,7 +1185,7 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
 });
 $('#rotSel').addEventListener('change',e=>{genInit();st.gen.rot=e.target.value;renderGen();save();});
 $('#gGo').addEventListener('click',()=>{const b=$('#gGo');b.disabled=true;b.textContent='Generating…';setTimeout(()=>{try{generateSet();closeDD();}finally{b.disabled=false;b.textContent='Generate';}},30);});
-$('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:DEFSZ,style:'fill',line:1.2,g:Math.max(0,...st.tokens.map(t=>t.g||0))+1});refresh({lists:true,solve:true});});
+$('#tokAdd').addEventListener('click',()=>{const shapes=Object.keys(SHAPES),sh=shapes[st.tokens.length%shapes.length];st.tokens.push({shape:sh,color:st.palette[(st.tokens.length*3+7)%st.palette.length].id,size:DEFSZ,style:'fill',line:1.2,g:Math.max(0,...st.tokens.map(t=>t.g||0))+1});refresh({lists:true,solve:true});setTimeout(()=>{const rows=document.querySelectorAll('#tokRows .tok,.tok');const r=rows[rows.length-1];if(!r)return;r.scrollIntoView({block:'center',behavior:'smooth'});r.classList.add('flash');setTimeout(()=>r.classList.remove('flash'),1600);const b=r.querySelector('[data-role=shape]');if(b)setTimeout(()=>openPop(b),350);},60);});
 $('#tokList').addEventListener('change',e=>{
   const row=e.target.closest('.tok');if(!row)return;const tk=st.tokens[+row.dataset.i],f=e.target.dataset.f;
   if(f==='shape'){tk.shape=e.target.value;tk.size=/^ln_/.test(e.target.value)?1.7:DEFSZ;refresh({lists:true});}
@@ -1664,7 +1673,7 @@ const PRESETS={
   xc_trail:{name:'Trail runner',group:'th_run',body:'navy',shapes:['m_run-fast','o_winged-shoe','m_timer'],colors:['orange','white','sky']},
   xc_forest:{name:'Forest course',group:'th_run',body:'green',shapes:['o_pine-pair','o_trail-peaks','m_run'],colors:['white','yellow','black'],bg:{'type':'dots','density':7,'size':0.8,'color':'lime','seed':5}},
   xc_champ:{name:'Finish line',group:'th_run',body:'black',shapes:['m_flag-checkered','m_trophy','o_runner-shoe'],colors:['red','white','gold']},
-  uni_magic:{name:'Magic unicorn',group:'th_uni',body:'pink',shapes:['m_unicorn','o_sparkle-trio','o_rainbow'],colors:['white','purple','gold'],bg:{'type':'stars','density':7,'size':0.9,'color':'white','seed':3}},
+  uni_magic:{name:'Magic unicorn',group:'th_uni',body:'pink',shapes:['m_unicorn','o_castle','o_sparkle-trio','o_rainbow'],colors:['white','purple','gold'],bg:{'type':'stars','density':7,'size':0.9,'color':'white','seed':3}},
   uni_castle:{name:'Princess castle',group:'th_uni',body:'purple',shapes:['o_castle','o_tiara','o_butterfly'],colors:['pink','white','gold']},
   uni_fairy:{name:'Fairy garden',group:'th_uni',body:'teal',shapes:['g_fairy-wings','m_flower','o_heart-wand'],colors:['pink','white','yellow']},
   air_parcel:{name:'Parcel & jet',group:'th_air',body:'black',shapes:['o_box','o_delivery-van','o_jet-top'],colors:['orange','white','sky']},
