@@ -360,7 +360,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <span class="barlbl">Heights</span>
       <label class="check hs" title="Total thickness of each tile. The tray wall is the same height so the tops sit flush.">Tile height <input type="range" id="TH" min="2" max="6" step=".2"><output id="TH_o"></output></label>
       <label class="check hs" title="How far the logo colors go down from the top. Shallow means color changes in only the top layers, so it prints faster. Set it to the tile height or more for full-depth logos.">Logo depth <input type="range" id="logoDepth" min="0.4" max="6" step=".2"><output id="logoDepth_o"></output></label>
-      <span class="barlbl" style="margin-left:6px">Texture</span><span class="seg" id="texSeg" role="group" aria-label="Surface texture"><button type="button" data-v="off" aria-pressed="true">Off</button><button type="button" data-v="dots" aria-pressed="false">Dots</button></span>
+      <span class="barlbl" style="margin-left:6px">Texture</span><span class="seg" id="texSeg" role="group" aria-label="Surface texture"><button type="button" data-v="off" aria-pressed="true">Off</button><button type="button" data-v="dots" aria-pressed="false">Dots</button><button type="button" data-v="lines" aria-pressed="false">Lines</button><button type="button" data-v="hex" aria-pressed="false">Hex</button></span>
       <span class="barlbl" style="margin-left:6px">Pegs</span><span class="seg" id="pegSeg" role="group" aria-label="Tray pegs"><button type="button" data-v="off" aria-pressed="false">Off</button><button type="button" data-v="3" aria-pressed="true">3</button><button type="button" data-v="6" aria-pressed="false">6</button></span>
       <label class="check hs" title="Extra clearance between each peg and its socket. Raise it if pieces are tight, lower it if they feel loose. A test print will tell you.">Peg fit <input type="range" id="pegFit" min="0" max="0.5" step=".05"><output id="pegFit_o"></output></label>
       <label class="check hs" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height.">Tray floor <input type="range" id="trayFloor" min="1" max="4" step=".2"><output id="trayFloor_o"></output></label>
@@ -1317,7 +1317,7 @@ function trayLayers0(opts){
   if(D)layers.push({role:'base',name:tc.name,hex:tc.hex,mp:fin(ring),z:F,h:TH-D},{role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F+TH-D,h:D});
   else layers.push({role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F,h:TH});
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?F+TH-D:F,h:D||TH}));
-  if(st.tex==='dots'){const pk=pegsOn()?slots.flatMap(pegPts).map(p=>[p[0]+ox,p[1]+oy,PEG_R[0]+2.2]):[];
+  if(st.tex&&st.tex!=='off'){const pk=pegsOn()?slots.flatMap(pegPts).map(p=>[p[0]+ox,p[1]+oy,PEG_R[0]+2.2]):[];
     for(let k=layers.length-1;k>=0;k--){const L=layers[k];
       if(L.role==='wall'&&L.mp.length)layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));
       else if(L.role==='floor'){const pocket=fin([[g.pocket.concat([g.pocket[0]])]]);layers.splice(k,1,...texSplit(pc,L,texHoles(pc,pocket,pk)));}}}
@@ -1340,7 +1340,29 @@ function texHoles(pc,region,excl){
   segs.forEach((s,k)=>{const ax=Math.floor((Math.min(s[0],s[2])-m-x0)/CS),bx=Math.floor((Math.max(s[0],s[2])+m-x0)/CS),ay=Math.floor((Math.min(s[1],s[3])-m-y0)/CS),by=Math.floor((Math.max(s[1],s[3])+m-y0)/CS);
     for(let i=Math.max(0,ax);i<=Math.min(gw-1,bx);i++)for(let j=Math.max(0,ay);j<=Math.min(gh-1,by);j++)(grid[i*gh+j]||(grid[i*gh+j]=[])).push(k);});
   const inside=(x,y)=>{let c=false;for(let k=0;k<segs.length;k++){const s=segs[k];if((s[1]>y)!==(s[3]>y)&&x<(s[2]-s[0])*(y-s[1])/(s[3]-s[1])+s[0])c=!c;}return c;};
-  const holes=[],dy=TEX.pitch*.866;let row=0;
+  const holes=[];
+  const okAt=(x,y,m2x)=>{if(excl&&excl.some(e=>(e[0]-x)**2+(e[1]-y)**2<e[2]*e[2]))return false;const cell=grid[Math.floor((x-x0)/CS)*gh+Math.floor((y-y0)/CS)];
+    if(x<x0||y<y0||x>x1||y>y1)return false;
+    if(cell)for(const k of cell){const s=segs[k],dx=s[2]-s[0],dyy=s[3]-s[1],L2=dx*dx+dyy*dyy;let t=L2?((x-s[0])*dx+(y-s[1])*dyy)/L2:0;t=Math.max(0,Math.min(1,t));const px=s[0]+t*dx-x,py=s[1]+t*dyy-y;if(px*px+py*py<m2x)return false;}
+    return inside(x,y);};
+  const kind=st.tex;
+  if(kind==='lines'||kind==='hex'){
+    const gw=.5,mm=(gw/2+TEX.margin)**2,pieces=[];
+    const addSeg=(a,b)=>{const L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(L/1.2));for(let i=0;i<n;i++){pieces.push([[a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n],[a[0]+(b[0]-a[0])*(i+1)/n,a[1]+(b[1]-a[1])*(i+1)/n]]);}};
+    if(kind==='lines'){const P=2.2,ang=Math.PI/6,c=Math.cos(ang),s=Math.sin(ang),cx=(x0+x1)/2,cy=(y0+y1)/2,R=Math.hypot(x1-x0,y1-y0)/2+2;
+      for(let o=-R;o<=R;o+=P)addSeg([cx-s*o-c*R,cy+c*o-s*R],[cx-s*o+c*R,cy+c*o+s*R]);}
+    else{const D=4.2,Rh=D/Math.sqrt(3),dx=D,dy2=1.5*Rh;let row=0;
+      for(let y=y0-Rh;y<=y1+Rh;y+=dy2,row++)for(let x=x0-D+(row%2?D/2:0);x<=x1+D;x+=dx){
+        const v=[0,1,2,3,4,5].map(k=>{const a=(k*60-30)*Math.PI/180;return [x+Rh*Math.cos(a),y+Rh*Math.sin(a)];});
+        [[0,1],[2,3],[4,5]].forEach(([i,j])=>addSeg(v[i],v[j]));}}
+    pieces.forEach(([a,b])=>{const mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2;
+      if(!okAt(a[0],a[1],mm)||!okAt(b[0],b[1],mm)||!okAt(mx,my,mm))return;
+      const dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy*gw/2,ny=ux*gw/2,e=.12;
+      const A=[a[0]-ux*e,a[1]-uy*e],B=[b[0]+ux*e,b[1]+uy*e];
+      holes.push([[[A[0]+nx,A[1]+ny],[B[0]+nx,B[1]+ny],[B[0]-nx,B[1]-ny],[A[0]-nx,A[1]-ny],[A[0]+nx,A[1]+ny]]]);});
+    return holes;
+  }
+  const dy=TEX.pitch*.866;let row=0;
   for(let y=y0;y<=y1;y+=dy,row++)for(let x=x0+(row%2?TEX.pitch/2:0);x<=x1;x+=TEX.pitch){
     if(excl&&excl.some(e=>(e[0]-x)**2+(e[1]-y)**2<e[2]*e[2]))continue;
     const cell=grid[Math.floor((x-x0)/CS)*gh+Math.floor((y-y0)/CS)];let ok=true;
@@ -1405,7 +1427,7 @@ function layersFor0(mode,opts){
   const sd=PO?Math.min(PEG_T+.3,TH-D-.4):0;
   const layers=D?[...(PO?[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solidLo),z:0,h:sd},{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:sd,h:TH-D-sd}]:[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:0,h:TH-D}]),{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:TH-D,h:D}]:[{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:0,h:TH}];
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?TH-D:0,h:D||TH}));
-  if(st.tex==='dots'){for(let k=layers.length-1;k>=0;k--){const L=layers[k];if(L.role==='body'&&L.mp.length){layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));}}}
+  if(st.tex&&st.tex!=='off'){for(let k=layers.length-1;k>=0;k--){const L=layers[k];if(L.role==='body'&&L.mp.length){layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));}}}
   return {layers:layers.filter(l=>l.mp.length),w,h};
 }
 const mpD=mp=>mp.map(poly=>poly.map(r=>'M'+r.slice(0,-1).map(p=>p[0].toFixed(3)+' '+p[1].toFixed(3)).join('L')+'Z').join('')).join('');
