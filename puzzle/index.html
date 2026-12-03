@@ -259,6 +259,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 #pop{z-index:60}
 .paintbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:10px;margin:6px 0;background:var(--panel)}
 .pcs{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}.pcs[aria-pressed=true]{outline:3px solid #2563eb;outline-offset:1px}
+#ped .preg{cursor:pointer;transition:opacity .1s}#ped .preg:hover,#ped .preg:focus{opacity:.75;outline:none}
+.bb[aria-pressed=true]{outline:2px solid #2563eb}.bb i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 #paintBtn[aria-pressed=true]{background:#2563eb;color:#fff}
 #stage.painting path[data-l]{pointer-events:all;cursor:crosshair}
 </style>
@@ -1013,7 +1015,7 @@ function renderLists(){
   $('#bodySel').innerHTML=cpHTML('body',0,st.body);$('#traySel2').innerHTML=cpHTML('tray',0,st.trayColor);
   $('#tokList').innerHTML=tokGroups().map((G,r)=>{const i0=G.ids[0],tk=st.tokens[i0],g=G.g,many=G.ids.length>1;
     const chips=G.ids.map(i=>{const c=colorOf(st.tokens[i].color);return `<span class="tkc"><button type="button" class="cp" data-role="tok" data-i="${i}" aria-haspopup="listbox" aria-expanded="false" title="${esc(c.name)} (click to change)" aria-label="Row ${r+1} color: ${esc(c.name)}"><i style="background:${esc(c.hex)}"></i></button>${many?`<b data-rmt="${i}" role="button" title="Remove ${esc(c.name)} from this row" aria-label="Remove ${esc(c.name)}">×</b>`:''}</span>`;}).join('');
-    return `<div class="tok" data-g="${g}" data-i="${i0}">${spHTML(i0,tk.shape)}<div class="tkcs">${isML(tk.shape)?mlChips(G,many,r):chips}<button type="button" class="cp add" ${isML(tk.shape)?`data-var="${g}"`:`data-role="tokadd" data-i="${g}"`} aria-haspopup="listbox" aria-expanded="false" title="Add a color to this row" aria-label="Add color to row ${r+1}">+</button></div>${stp('size',(tk.size||1).toFixed(2),.2,2.2,.05,'Row '+(r+1)+' size multiplier')}${stp('rot',Math.round(tk.rot||0),-180,180,15,'Row '+(r+1)+' angle offset in degrees')}<span class="seg tfl" role="group" aria-label="Row ${r+1} style"><button type="button" data-v="fill" aria-pressed="${tk.style!=='outline'}">Fill</button><button type="button" data-v="outline" aria-pressed="${tk.style==='outline'}">Line</button></span>${stp('line',(tk.line||1.2).toFixed(1),.6,3,.1,'Row '+(r+1)+' line width in mm',tk.style!=='outline')}<span class="rowact"><button type="button" data-f="dup" title="Duplicate this row as a size variant" aria-label="Duplicate row ${r+1}">⧉</button><button type="button" data-f="del" title="Remove this row" aria-label="Remove row ${r+1}">×</button></span></div>`;}).join('');
+    return `<div class="tok" data-g="${g}" data-i="${i0}">${spHTML(i0,tk.shape)}<div class="tkcs">${isML(tk.shape)?mlChips(G,many,r):chips}<button type="button" class="cp add" ${isML(tk.shape)?`data-var="${g}"`:`data-role="tokadd" data-i="${g}"`} aria-haspopup="listbox" aria-expanded="false" title="Add a color to this row" aria-label="Add color to row ${r+1}">+</button></div>${stp('size',(tk.size||1).toFixed(2),.2,2.2,.05,'Row '+(r+1)+' size multiplier')}${stp('rot',Math.round(tk.rot||0),-180,180,15,'Row '+(r+1)+' angle offset in degrees')}<span class="seg tfl" role="group" aria-label="Row ${r+1} style"><button type="button" data-v="fill" aria-pressed="${tk.style!=='outline'}">Fill</button><button type="button" data-v="outline" aria-pressed="${tk.style==='outline'}">Line</button></span>${stp('line',(tk.line||1.2).toFixed(1),.6,3,.1,'Row '+(r+1)+' line width in mm',tk.style!=='outline')}<span class="rowact"><button type="button" data-parts="${g}" title="Split this logo into separately colored parts" aria-label="Edit colors of parts, row ${r+1}">◐</button><button type="button" data-f="dup" title="Duplicate this row as a size variant" aria-label="Duplicate row ${r+1}">⧉</button><button type="button" data-f="del" title="Remove this row" aria-label="Remove row ${r+1}">×</button></span></div>`;}).join('');
   renderGen();
   $('#palEdit').innerHTML=st.palette.map((c,i)=>`<div class="palrow" data-i="${i}"><input type="color" value="${esc(c.hex)}" data-f="hex" aria-label="Color of ${esc(c.name)}"><input type="text" value="${esc(c.name)}" data-f="name" aria-label="Name"><button data-f="del" aria-label="Delete ${esc(c.name)}">×</button></div>`).join('');
 }
@@ -1949,6 +1951,66 @@ function renderBuilderPrev(svg){
   svg.innerHTML='<rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+prev;
 }
 $('#mlBuild').addEventListener('click',openBuilder);
+/* ---------- Parts editor: click into a token and color its parts separately ---------- */
+const ped={g:0,shape:null,regions:[],brush:0,cut:{on:false,ang:0,pos:0}};
+function pedRegions(){
+  const pc=PC(),sh=ped.shape,layers=sh.ml?sh.ml:[{k:0,parts:sh.parts}];
+  const mpOf=ps=>ps.length?pc.union(...ps.map(rings=>pc.xor(...rings.map(r=>[r])))):[];
+  let polys=[];
+  layers.forEach(l=>mpOf(l.parts).forEach(poly=>polys.push({poly,k:Math.min(2,l.k),hole:false})));
+  const base=polys.slice();
+  base.forEach(r=>{r.poly.slice(1).forEach(hr=>{const hp=[hr],cover=sh.ml?polys.some(o=>o!==r&&pc.intersection([o.poly],[hp]).length):false;if(!cover)polys.push({poly:[hr],k:-1,hole:true});});});
+  if(ped.cut.on){
+    const a=ped.cut.ang*Math.PI/180,c=Math.cos(a),s=Math.sin(a),d=ped.cut.pos,R=3,hp=sg=>{const n=[c,s],t=[-s,c],o=[n[0]*d,n[1]*d];return [[[o[0]+t[0]*R,o[1]+t[1]*R],[o[0]-t[0]*R,o[1]-t[1]*R],[o[0]-t[0]*R+sg*n[0]*R,o[1]-t[1]*R+sg*n[1]*R],[o[0]+t[0]*R+sg*n[0]*R,o[1]+t[1]*R+sg*n[1]*R],[o[0]+t[0]*R,o[1]+t[1]*R]]];};
+    const out=[];polys.forEach(r=>{const mp=[r.poly];[1,-1].forEach((sg,si)=>{const part=pc.intersection(mp,[hp(sg)]);part.forEach(pl=>{if(Math.abs(polyArea(pl))>2e-5)out.push({poly:pl,k:r.hole?-1:(r.k===-1?0:(si===0?r.k:Math.min(2,(r.k+1)%3))),hole:r.hole});});});});
+    polys=out;
+  }
+  return polys;
+}
+function openParts(g){
+  const tk=st.tokens.find(t=>t.g===g);if(!tk)return;
+  ped.g=g;ped.shape=SHAPES[tk.shape];ped.cut={on:false,ang:0,pos:0};ped.brush=1;
+  try{ped.regions=pedRegions();}catch(err){msg('Could not split this shape: '+err.message,'err');return;}
+  $('#ped').hidden=false;renderParts();
+}
+function renderParts(){
+  const B=$('#ped');if(!B)return;
+  const pd=poly=>poly.map(r=>'M'+r.map(q=>q[0].toFixed(3)+' '+q[1].toFixed(3)).join('L')+'Z').join('');
+  const tk=st.tokens.find(t=>t.g===ped.g),n=ped.regions.length;
+  const svg=ped.regions.map((r,i)=>'<path class="preg" tabindex="0" role="button" data-ri="'+i+'" aria-label="'+(r.hole?'Hole ':'Part ')+(i+1)+', '+(r.k<0?'empty':'layer '+(r.k+1))+'" d="'+pd(r.poly)+'" fill="'+(r.k<0?'transparent':LCOL[r.k])+'" fill-rule="evenodd" stroke="'+(r.k<0?'#9ca3af':'#ffffff')+'" stroke-width=".008"'+(r.k<0?' stroke-dasharray=".03 .02"':'')+'/>').join('');
+  const brush=[0,1,2].map(k=>'<button type="button" class="mini bb" data-brush="'+k+'" aria-pressed="'+(ped.brush===k)+'"><i style="background:'+LCOL[k]+'"></i>Color '+('ABC'[k])+'</button>').join('')+'<button type="button" class="mini bb" data-brush="-1" aria-pressed="'+(ped.brush===-1)+'">Empty (holes only)</button>';
+  B.querySelector('.bbody').innerHTML='<svg class="bprev" viewBox="-.6 -.6 1.2 1.2" aria-label="Parts preview"><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+svg+'</svg><div class="bctl"><p class="note" style="margin:0 0 6px">'+esc(ped.shape.name)+': '+n+' parts. Pick a brush, then click a part to give it that color. Dashed outlines are holes (like eye sockets); fill them with a color to make them solid.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div>'
+   +'<div class="blr" style="margin-top:8px"><label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="pedCut'+(ped.cut.on?'" checked':'"')+' style="width:auto"> <span>Also split the shape with a straight line (for two-tone logos)</span></label>'
+   +(ped.cut.on?'<div class="bsl"><label class="bl">Line angle<input type="range" id="pedAng" min="-90" max="90" step="5" value="'+ped.cut.ang+'"></label><label class="bl">Line position<input type="range" id="pedPos" min="-.45" max=".45" step=".01" value="'+ped.cut.pos+'"></label></div>':'')+'</div>'
+   +'<div class="bact" style="margin-top:8px"><input type="text" id="pedName" placeholder="Name" value="'+esc(ped.shape.name.replace(/ \(parts\)$/,'')+' (parts)')+'" maxlength="28" aria-label="New logo name"><button type="button" class="primary" id="pedSave">Save and use on this row</button></div><p class="note" style="margin:6px 0 0">Saved as a new logo. After saving, change each color from the row\'s color chips or with Paint. Each color you use counts toward the 4 filaments.</p></div>';
+}
+function pedSave(){
+  const used=[...new Set(ped.regions.filter(r=>r.k>=0).map(r=>r.k))].sort();if(!used.length){msg('Give at least one part a color first.','warn');return;}
+  const idx=new Map(used.map((k,i)=>[k,i])),layers=used.map(k=>({k:idx.get(k),parts:ped.regions.filter(r=>r.k===k).map(r=>r.poly.map(ring=>ring.slice(0,-1).map(([x,y])=>[+x.toFixed(4),+y.toFixed(4)])))}));
+  const name=((document.querySelector('#pedName').value||'Split logo').trim()).slice(0,28),id='ml'+Date.now().toString(36);
+  const sh={id,name,parts:layers.flatMap(l=>l.parts),ml:layers,builtin:false};
+  SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});
+  st.tokens.forEach(t=>{if(t.g===ped.g){t.shape=id;t.lc=null;if(layers.length>1)ensureLc(t);}});
+  $('#ped').hidden=true;msg('Saved "'+name+'" with '+layers.length+' color'+(layers.length>1?'s':'')+'. Change layer colors with the row chips or Paint.','ok');
+  refresh({lists:true,solve:true});
+}
+(function mkPed(){
+  const d=document.createElement('div');d.id='ped';d.className='modal';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Color the parts of a logo');
+  d.innerHTML='<div class="mbox"><div class="mhd"><b>Color the parts of a logo</b><button type="button" class="x" id="pX" aria-label="Close">×</button></div><div class="bbody"></div></div>';
+  document.body.appendChild(d);
+  d.addEventListener('click',e=>{
+    if(e.target===d||e.target.id==='pX'){d.hidden=true;return;}
+    const bb=e.target.closest('[data-brush]');if(bb){ped.brush=+bb.dataset.brush;renderParts();return;}
+    const rg=e.target.closest('[data-ri]');if(rg){const r=ped.regions[+rg.dataset.ri];if(ped.brush===-1&&!r.hole){msg('Only holes can be left empty.','warn');return;}r.k=ped.brush;renderParts();return;}
+    if(e.target.id==='pedSave')pedSave();
+  });
+  d.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.ri!=null){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
+  d.addEventListener('change',e=>{if(e.target.id==='pedCut'){ped.cut.on=e.target.checked;ped.regions=pedRegions();renderParts();}});
+  d.addEventListener('input',e=>{if(e.target.id==='pedAng'||e.target.id==='pedPos'){ped.cut.ang=+(d.querySelector('#pedAng').value);ped.cut.pos=+(d.querySelector('#pedPos').value);try{ped.regions=pedRegions();}catch(err){return;}const nm=d.querySelector('#pedName').value;renderParts();d.querySelector('#pedName').value=nm;}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!d.hidden&&!hadPopP)d.hidden=true;});
+  let hadPopP=false;document.addEventListener('keydown',e=>{hadPopP=!!popFor;},true);
+})();
+document.addEventListener('click',e=>{const pb=e.target.closest('[data-parts]');if(pb)openParts(+pb.dataset.parts);});
 /* Paint mode: pick a color, click a logo (or one layer of a layered logo) on the board to recolor that token. */
 const paint={on:false,color:null};
 (function mkPaint(){
@@ -1974,7 +2036,7 @@ const paint={on:false,color:null};
 function setPaint(on){paint.on=on;$('#paintBtn').setAttribute('aria-pressed',on);$('#paintBar').hidden=!on;$('#stage').classList.toggle('painting',on);if(on){if(!paint.color||!st.palette.some(c=>c.id===paint.color))paint.color=st.palette.find(c=>c.id!==st.body).id;st.sel=null;renderInspector();}renderPaint();}
 function renderPaint(){
   const pb=$('#paintBar');if(!pb||pb.hidden)return;
-  pb.innerHTML='<span>Paint with</span>'+st.palette.filter(c=>c.id!==st.body).map(c=>'<button type="button" class="pcs" data-pc="'+esc(c.id)+'" aria-pressed="'+(c.id===paint.color)+'" title="'+esc(c.name)+'" style="background:'+esc(c.hex)+'"></button>').join('')+'<button type="button" class="mini" id="paintDone">Done</button><span class="ghint">Click a logo on the board. Layered logos paint one layer at a time.</span>';
+  pb.innerHTML='<span>Paint with</span>'+st.palette.filter(c=>c.id!==st.body).map(c=>'<button type="button" class="pcs" data-pc="'+esc(c.id)+'" aria-pressed="'+(c.id===paint.color)+'" title="'+esc(c.name)+'" style="background:'+esc(c.hex)+'"></button>').join('')+'<button type="button" class="mini" id="paintDone">Done</button><span class="ghint">Click a logo on the board. Layered logos paint one layer at a time. To color parts of a single-color logo, use the ◐ button on its row.</span>';
 }
 /* ---------- boot ---------- */
 (function boot(){
