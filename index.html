@@ -226,14 +226,28 @@
 <script>
 /* ============================== config ============================== */
 const Q = new URLSearchParams(location.search);
-const DATE = Q.get('date') || '20261129';   // Sunday slate (scoreboard date)
-const WEEK = +(Q.get('week') || 12);         // ESPN Fantasy scoring period
+// NFL on index.html (Sunday); college on college.html (Saturday). Dates roll forward on their own:
+// the slate stays on the most recent game day through the next morning, then moves to the coming one.
+const LG = /college/i.test(location.pathname) || Q.get('lg')==='cfb' ? 'cfb' : 'nfl';
+function slateDay(dow){ const d=new Date(); d.setHours(12,0,0,0); const back=(d.getDay()-dow+7)%7; if(back<=1) d.setDate(d.getDate()-back); else d.setDate(d.getDate()+(7-back)); return d; }
+const ymd = d => d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+const DATE = Q.get('date') || ymd(slateDay(LG==='cfb'?6:0));                  // scoreboard date
+const WEEK = +(Q.get('week') || Math.round((Date.UTC(+DATE.slice(0,4),+DATE.slice(4,6)-1,+DATE.slice(6,8)) - Date.UTC(2026,10,29))/604800000) + 12);  // ESPN Fantasy scoring period (NFL)
+const ESPN = `https://site.api.espn.com/apis/site/v2/sports/football/${LG==='cfb'?'college-football':'nfl'}`;
 const SEASON = 2026;
 const POS = {1:'QB',2:'RB',3:'WR',4:'TE',5:'K',16:'DST'};
 const BAD = new Set(['OUT','INJURY_RESERVE','SUSPENSION','DOUBTFUL']);   // never auto-picked
 const GONE = new Set(['OUT','INJURY_RESERVE','SUSPENSION']);             // can't be picked at all
-const SLOTS = [{k:'early',n:'Early games'},{k:'late',n:'Late afternoon'},{k:'night',n:'Sunday night'}];
+const SLOTS = LG==='cfb' ? [{k:'early',n:'Noon games'},{k:'late',n:'Afternoon'},{k:'night',n:'Prime time'}] : [{k:'early',n:'Early games'},{k:'late',n:'Late afternoon'},{k:'night',n:'Sunday night'}];
 
+// page labels for the league and slate
+(()=>{ const day=new Date(+DATE.slice(0,4),+DATE.slice(4,6)-1,+DATE.slice(6,8)), dn=day.toLocaleDateString([], {weekday:'long', month:'short', day:'numeric'});
+  const ttl = LG==='cfb' ? 'Saturday Showdown' : 'Sunday Showdown';
+  document.title=ttl; const t=document.getElementById('title'); if(t) t.textContent=ttl;
+  const e=document.getElementById('eyebrow'); if(e) e.textContent = LG==='cfb' ? `College football · ${dn}` : `NFL · Week ${WEEK} · ${dn}`;
+  const l=document.querySelector('#app .loading'); if(l) l.textContent = LG==='cfb' ? 'Loading college games and building projections…' : "Loading the games and ESPN projections…";
+  const f=document.querySelector('footer'); if(f && LG==='cfb') f.textContent='College points use standard PPR scoring from ESPN box scores. Projections are each player’s last-five-game average, adjusted to the betting line.';
+})();
 /* ============================== helpers ============================== */
 const $ = s => document.querySelector(s);
 const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -243,8 +257,9 @@ const normCdf = z => { const t=1/(1+0.2316419*Math.abs(z)), d=0.3989423*Math.exp
 function rng(seed){ let a=seed>>>0; return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 const b64e = o => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
 const b64d = s => JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/')))));
-const headshot = p => p.pos==='DST' ? `https://a.espncdn.com/i/teamlogos/nfl/500/${p.team.toLowerCase()}.png` : `https://a.espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/${p.id}.png&w=96&h=70&cb=1`;
-const logo = abbr => `https://a.espncdn.com/i/teamlogos/nfl/500/${abbr.toLowerCase()}.png`;
+const TID = {};  // team abbreviation -> ESPN team id (college logos are by id)
+const logo = abbr => LG==='cfb' ? `https://a.espncdn.com/i/teamlogos/ncaa/500/${TID[abbr]||0}.png` : `https://a.espncdn.com/i/teamlogos/nfl/500/${abbr.toLowerCase()}.png`;
+const headshot = p => p.pos==='DST' ? logo(p.team) : `https://a.espncdn.com/combiner/i?img=/i/headshots/${LG==='cfb'?'college-football':'nfl'}/players/full/${p.id}.png&w=96&h=70&cb=1`;
 function shortName(p){ if(p.pos==='DST') return p.team+' D/ST'; const parts=p.name.split(' '); if(parts.length<2) return p.name; const sfx=/^(Jr\.?|Sr\.?|II|III|IV|V)$/.test(parts[parts.length-1]); const last = sfx ? parts.slice(-2).join(' ') : parts[parts.length-1]; return parts[0][0]+'. '+last; }
 const stTag = s => s==='QUESTIONABLE' ? '<span class="st Q">Q</span>' : s==='DOUBTFUL' ? '<span class="st D">D</span>' : (s&&GONE.has(s)) ? '<span class="st O">OUT</span>' : '';
 const kickLocal = d => new Date(d).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
@@ -262,11 +277,11 @@ const C = {
 };
 const PRE = {};  // requests started early at boot, used once
 const take = (k, f) => { const p=PRE[k]; delete PRE[k]; return p || f(); };
-const savePL = () => C.set('pl'+DATE+'-'+WEEK, PL);
-function restoreCache(){ const sb=C.get('sb'+DATE); if(!sb) return false; gamesFrom(sb); const pl=C.get('pl'+DATE+'-'+WEEK); if(pl) Object.assign(PL, pl); return true; }
+const savePL = () => C.set('pl'+LG+DATE+'-'+WEEK, PL);
+function restoreCache(){ const sb=C.get('sb'+LG+DATE); if(!sb) return false; gamesFrom(sb); const pl=C.get('pl'+LG+DATE+'-'+WEEK); if(pl) Object.assign(PL, pl); return true; }
 async function loadGames(){
-  const sb = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=${DATE}`).then(r=>r.json());
-  C.set('sb'+DATE, {events:(sb.events||[]).map(e=>({id:e.id, date:e.date, status:e.status, competitions:[{status:e.competitions[0].status, broadcasts:e.competitions[0].broadcasts, competitors:e.competitions[0].competitors.map(c=>({homeAway:c.homeAway, score:c.score, team:{id:c.team.id, abbreviation:c.team.abbreviation, shortDisplayName:c.team.shortDisplayName}}))}]}))});
+  const sb = await fetch(`${ESPN}/scoreboard?dates=${DATE}${LG==='cfb'?'&groups=80&limit=100':''}`).then(r=>r.json());
+  C.set('sb'+LG+DATE, {events:(sb.events||[]).map(e=>({id:e.id, date:e.date, status:e.status, competitions:[{status:e.competitions[0].status, broadcasts:e.competitions[0].broadcasts, competitors:e.competitions[0].competitors.map(c=>({homeAway:c.homeAway, score:c.score, team:{id:c.team.id, abbreviation:c.team.abbreviation, shortDisplayName:c.team.shortDisplayName}}))}]}))});
   gamesFrom(sb);
 }
 function gamesFrom(sb){
@@ -281,7 +296,7 @@ function gamesFrom(sb){
     return g;
   }).sort((a,b)=>new Date(a.date)-new Date(b.date) || a.short.localeCompare(b.short));
   G = {}; TEAM = {};
-  GAMES.forEach(g=>{ G[g.id]=g; TEAM[g.home.id]={abbr:g.home.abbr,gid:g.id}; TEAM[g.away.id]={abbr:g.away.abbr,gid:g.id}; });
+  GAMES.forEach(g=>{ G[g.id]=g; TID[g.home.abbr]=g.home.id; TID[g.away.abbr]=g.away.id; TEAM[g.home.id]={abbr:g.home.abbr,gid:g.id}; TEAM[g.away.id]={abbr:g.away.abbr,gid:g.id}; });
 }
 async function kona(filter){
   const url = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/${SEASON}/segments/0/leaguedefaults/3?view=kona_player_info&scoringPeriodId=${WEEK}`;
@@ -300,12 +315,78 @@ function absorb(j){
   });
 }
 async function loadPlayers(){
+  if(LG==='cfb'){ await cfbLoadPlayers(); savePL(); return; }
   const filter = {players:{filterProTeamIds:{value:Object.keys(TEAM).map(Number)}, filterSlotIds:{value:[0,2,4,6,16,17]}, sortPercOwned:{sortAsc:false,sortPriority:1}, limit:900}};
   absorb(await kona(filter)); savePL();
 }
 async function loadLive(ids){
   if(!ids.length) return;
+  if(LG==='cfb'){ await cfbLive(); savePL(); return; }
   absorb(await kona({players:{filterIds:{value:ids.map(Number)}}})); savePL();
+}
+
+/* ============================== college data ============================== */
+// ESPN has no college fantasy projections, so: each player's PPR points per game over his team's last five games
+// (from box scores), scaled by how many points the betting line expects his team to score vs. its recent average.
+const getJ = u => fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
+async function pool(items, n, f){ const out=[]; let i=0; await Promise.all(Array.from({length:n},async()=>{ while(i<items.length){ const k=i++; out[k]=await f(items[k]); } })); return out; }
+// box-score categories -> one player's fantasy points
+function boxStats(j){
+  const out={};  // athleteId -> {name, tid, pass:[yds,td,int], rush:[yds,td], rec:[n,yds,td], fl, kpts}
+  ((j&&j.boxscore&&j.boxscore.players)||[]).forEach(T=>{ const tid=String(T.team.id);
+    (T.statistics||[]).forEach(cat=>{ const ix=k=>(cat.keys||[]).indexOf(k);
+      (cat.athletes||[]).forEach(a=>{ const id=String(a.athlete.id), st=a.stats||[], v=k=>{ const i=ix(k); return i<0?0:(parseFloat(String(st[i]).replace(/,/g,''))||0); };
+        const o=out[id]||(out[id]={name:a.athlete.displayName, tid, pass:[0,0,0], rush:[0,0], rec:[0,0,0], fl:0, kpts:0, cats:new Set()}); o.cats.add(cat.name);
+        if(cat.name==='passing'){ o.pass=[v('passingYards'), v('passingTouchdowns'), v('interceptions')]; }
+        else if(cat.name==='rushing'){ o.rush=[v('rushingYards'), v('rushingTouchdowns')]; }
+        else if(cat.name==='receiving'){ o.rec=[v('receptions'), v('receivingYards'), v('receivingTouchdowns')]; }
+        else if(cat.name==='fumbles'){ o.fl=v('fumblesLost'); }
+        else if(cat.name==='kicking'){ o.kpts=v('totalKickingPoints'); }
+      }); }); });
+  return out;
+}
+const fpOf = o => o.pass[0]*0.04 + o.pass[1]*4 - o.pass[2]*2 + o.rush[0]*0.1 + o.rush[1]*6 + o.rec[0] + o.rec[1]*0.1 + o.rec[2]*6 - o.fl*2 + o.kpts;
+async function cfbLoadPlayers(){
+  const sums=await pool(GAMES, 6, g=>getJ(`${ESPN}/summary?event=${g.id}`));
+  const team={};  // tid -> {gid, abbr, events:[{id,pts}], implied}
+  sums.forEach((j,i)=>{ if(!j) return; const g=GAMES[i];
+    (j.lastFiveGames||[]).forEach(t=>{ const tid=String(t.team.id); team[tid]={gid:g.id, abbr:t.team.abbreviation, events:(t.events||[]).map(e=>({id:String(e.id), pts:String(e.homeTeamId)===tid?+e.homeTeamScore:+e.awayTeamScore}))}; });
+    const pc=(j.pickcenter||[])[0]||{}, ou=+pc.overUnder, m=String(pc.details||'').match(/^(\S+)\s+(-?[\d.]+)/);
+    if(ou){ [g.home,g.away].forEach(s=>{ const t=team[String(s.id)]||(team[String(s.id)]={gid:g.id, abbr:s.abbr, events:[]});
+      let imp=ou/2; if(m){ const fav=m[1]===s.abbr, sp=Math.abs(+m[2]); imp += fav ? sp/2 : -sp/2; } t.implied=imp; }); }
+  });
+  // teams the pre-game data doesn't cover (e.g. a title game whose teams were just set): read their schedules
+  const missing=Object.keys(TEAM).filter(t=>!team[t] || !team[t].events.length);
+  const scheds=await pool(missing, 6, t=>getJ(`${ESPN}/teams/${t}/schedule`));
+  missing.forEach((t,i)=>{ const j=scheds[i]; const done=((j&&j.events)||[]).filter(e=>(e.status&&e.status.type&&e.status.type.completed) || ((e.competitions||[])[0]||{}).status?.type?.completed);
+    const T=team[t]||(team[t]={gid:TEAM[t].gid, abbr:TEAM[t].abbr, events:[]});
+    T.events=done.slice(-5).map(e=>{ const me=(e.competitions[0].competitors||[]).find(c=>String(c.team.id)===t)||{}; const sc=me.score; return {id:String(e.id), pts:+(sc&&sc.value!=null?sc.value:sc)||0}; }); });
+  const tids=Object.keys(team).filter(t=>TEAM[t]);
+  const [rosters, boxes]=await Promise.all([
+    pool(tids, 6, t=>getJ(`${ESPN}/teams/${t}/roster`)),
+    (async()=>{ const ev=[...new Set(tids.flatMap(t=>team[t].events.map(e=>e.id)))]; const js=await pool(ev, 8, id=>getJ(`${ESPN}/summary?event=${id}`)); const o={}; ev.forEach((id,i)=>o[id]=js[i]); return o; })() ]);
+  const posOf={}; rosters.forEach(r=>{ ((r&&r.athletes)||[]).forEach(grp=>(grp.items||[]).forEach(a=>{ const p=a.position&&a.position.abbreviation; posOf[String(a.id)] = p==='PK'?'K':p; })); });
+  tids.forEach(tid=>{ const T=team[tid], last=T.events.map(e=>e.id), agg={};
+    last.forEach((eid,gi)=>{ const b=boxStats(boxes[eid]); Object.entries(b).forEach(([aid,o])=>{ if(o.tid!==tid) return;
+      const a=agg[aid]||(agg[aid]={name:o.name, fp:0, n:0, recent:false, pass:0, rush:0, rec:0, k:0}); a.fp+=fpOf(o); a.n++; if(gi>=last.length-2) a.recent=true;
+      a.pass+=o.pass[0]; a.rush+=o.rush[0]; a.rec+=o.rec[1]+o.rec[0]*10; a.k+=o.kpts; }); });
+    const avgPts=T.events.length ? T.events.reduce((s,e)=>s+e.pts,0)/T.events.length : 0;
+    const scale = T.implied && avgPts ? Math.max(0.75, Math.min(1.3, T.implied/avgPts)) : 1;
+    const cands=Object.entries(agg).filter(([,a])=>a.recent && a.n>=Math.min(2,last.length)).map(([aid,a])=>{
+      let pos=posOf[aid]; if(!['QB','RB','WR','TE','K'].includes(pos)) pos = a.k>0?'K' : a.pass>a.rush+a.rec?'QB' : a.rush>a.rec?'RB' : 'WR';
+      return {aid, a, pos, proj:+(a.fp/a.n*scale).toFixed(1)}; });
+    const keep={QB:1, RB:3, WR:4, TE:2, K:1};
+    Object.keys(keep).forEach(pos=>cands.filter(c=>c.pos===pos).sort((x,y)=>y.proj-x.proj).slice(0,keep[pos]).forEach(c=>{
+      if(c.proj<(pos==='K'?3:2.5)) return;
+      const o=PL[c.aid]||(PL[c.aid]={}); Object.assign(o,{id:c.aid, name:c.a.name, pos, team:T.abbr, tid:+tid, gid:T.gid, inj:'ACTIVE', proj:c.proj}); if(o.pts==null) o.pts=0; }));
+  });
+  await cfbLive(true);
+}
+// live points straight from each game's box score (shares the play-by-play download with Big plays)
+async function cfbLive(first){
+  const gids=GAMES.filter(g=>g.state!=='pre').map(g=>g.id); if(!gids.length) return;
+  await loadPbp(gids);
+  gids.forEach(gid=>{ const b=boxStats(PBP[gid]); Object.values(PL).forEach(p=>{ if(p.gid!==gid) return; const o=b[p.id]; p.pts = o ? +fpOf(o).toFixed(1) : 0; }); });
 }
 
 /* ============================== backend + sign-in ============================== */
@@ -379,7 +460,7 @@ const PRESETS = {
 // Modes are a position mix; the roster grows to fill PER_SLOT players in every time slot.
 const PER_SLOT = 4;
 function modeCfg(key, total){
-  const w=PRESETS[key].cfg, ks=POSLIST.filter(k=>w[k]), W=ks.reduce((a,k)=>a+w[k],0), out={};
+  const w=PRESETS[key].cfg, ks=POSLIST.filter(k=>w[k] && !(LG==='cfb' && k==='DST')), W=ks.reduce((a,k)=>a+w[k],0), out={};
   let used=0; const rem=ks.map(k=>{ const x=total*w[k]/W; out[k]=Math.floor(x); used+=out[k]; return [x-out[k],k]; });
   rem.sort((a,b)=>b[0]-a[0]).forEach(([,k])=>{ if(used<total){ out[k]++; used++; } });
   return out;
@@ -649,7 +730,8 @@ function winProbsK(R, q){
 const PBP={}, PBPT={};
 async function loadPbp(gids){
   await Promise.all(gids.map(async id=>{ const g=G[id]; if(!g || g.state==='pre') return; if(g.state==='post' && PBP[id] && PBPT[id]>0) return;
-    try{ PBP[id]=await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/summary?event='+id).then(r=>r.json()); PBPT[id]=Date.now(); }catch(e){} }));
+    if(Date.now()-(PBPT[id]||0)<15000) return;
+    try{ PBP[id]=await fetch(`${ESPN}/summary?event=${id}`).then(r=>r.json()); PBPT[id]=Date.now(); }catch(e){} }));
 }
 const pbpName = p => { const n=p.name.replace(/ (Jr\.|Sr\.|II|III|IV)$/,''), parts=n.split(' '); return parts[0][0]+'.'+parts.slice(1).join(' '); };
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
@@ -662,15 +744,15 @@ function bigPlays(R){
     const drives=[...((j.drives&&j.drives.previous)||[]), ...((j.drives&&j.drives.current)?[j.drives.current]:[])];
     drives.forEach(d=>{ const off=d.team&&d.team.abbreviation;
       (d.plays||[]).forEach(pl=>{
-        const t=(pl.text||'').replace(/^.*?reported in as eligible\.?\s*/i,'');
+        const t=(pl.text||'').replace(/^.*?reported in as eligible\.?\s*/i,'').replace(/#\d+\s*/g,'');
         if(!t || /No Play|NULLIFIED|Timeout|END QUARTER|END GAME|Two-Minute/i.test(t) || /Kickoff|Punt/i.test(pl.type&&pl.type.text||'')) return;
         const y=+((t.match(/for (-?\d+) yards?/)||t.match(/(\d+) Yd/i)||[0,0])[1]);
-        const isTD=/TOUCHDOWN/.test(t), isInt=/INTERCEPTED/.test(t), isFum=/FUMBLES/.test(t), isFG=/field goal is GOOD/i.test(t), isSack=/sacked/.test(t), isPass=/ pass /.test(t);
+        const isTD=/TOUCHDOWN/.test(t), isInt=/INTERCEPTED/.test(t), isFum=/FUMBLES/.test(t), isFG=/(field goal|\bFG\b)( is)? GOOD/i.test(t), isSack=/sacked/.test(t), isPass=/ pass /.test(t);
         ours.forEach(p=>{
           let pts=0, tag='';
           if(p.pos==='DST'){ if(off && off!==p.team){ if(isInt){ pts=2; tag='🛡️ INT'; } else if(isFum && /RECOVERED by/.test(t) && !new RegExp('RECOVERED by '+off).test(t)){ pts=2; tag='🛡️ Fumble'; } else if(isSack){ pts=1; tag='💥 Sack'; } if(isTD && (isInt||isFum)){ pts+=6; tag='🛡️ Defensive TD'; } } }
-          else if(p.pos==='K'){ if(isFG && t.includes(pbpName(p))){ const d2=+((t.match(/(\d+) yard field goal/i)||[0,0])[1]); pts= d2>=50?5:d2>=40?4:3; tag=`🦵 ${d2||''}-yd FG`; } }
-          else { const nm=pbpName(p); if(!t.includes(nm)) return;
+          else if(p.pos==='K'){ if(isFG && t.includes(pbpName(p))){ const d2=+((t.match(/(\d+)\s*(?:yard|yd) (?:field goal|FG)/i)||[0,0])[1]); pts= d2>=50?5:d2>=40?4:3; tag=`🦵 ${d2||''}-yd FG`; } }
+          else { const nm=pbpName(p); if(!t.includes(nm) || (off && p.team && off!==p.team)) return;
             const asPasser=isPass && new RegExp(reEsc(nm)+' pass').test(t);
             if(isTD){ pts= asPasser ? 4+Math.max(0,y)/25 : 6+Math.max(0,y)/10+(isPass?1:0); tag= asPasser?'🎯 TD pass':'🏈 TD'; }
             else if(isInt && asPasser){ pts=-2; tag='⚠️ INT'; }
@@ -833,7 +915,7 @@ function renderBuilder(){
         <div class="muted" style="font-size:12px;margin-bottom:6px">Tap a player to swap him out or lock him in.</div>`;
       if(S.k===2){ h += slotChart(res.A, res.B, {names:['Roster 1','Roster 2']}); h += rosterCols(res.A, res.B, {names:['Roster 1','Roster 2'], mode:'preview', edit:true}); }
       else { h += slotChartK(res.R, {names:res.R.map((_,i)=>'Roster '+(i+1))}); h += rosterGrid(res.R, {mode:'preview', edit:true}); }
-      h += `<div class="bal"><span><b>Balanced: ${res.R.map(r=>fmt(eff(r))).join(' vs ')}</b> (${S.qd<1?'questionable and doubtful':'doubtful'} players discounted)</span><span>Raw ESPN projection ${res.R.map(r=>fmt(tot(r))).join(' vs ')}</span>` +
+      h += `<div class="bal"><span><b>Balanced: ${res.R.map(r=>fmt(eff(r))).join(' vs ')}</b> ${LG==='cfb'?' (projected points, adjusted to the betting lines)</span>':` (${S.qd<1?'questionable and doubtful':'doubtful'} players discounted)</span><span>Raw ESPN projection ${res.R.map(r=>fmt(tot(r))).join(' vs ')}</span>`}` +
         LS.map(s=>{ const f=ids=>ids.filter(id=>G[PL[id].gid].slot===s.k); return f(res.R[0]).length?`<span>${s.n}: ${res.R.map(r=>fmt(eff(f(r)))).join('–')}</span>`:''; }).join('') + `</div>`;
       if(S.excl.length||S.lock.length) h += `<div class="chips" style="margin-top:8px">${S.lock.map(id=>`<button class="pill" data-unlock="${id}">🔒 ${esc(shortName(PL[id]))} ✕</button>`).join('')}${S.excl.map(id=>`<button class="pill" data-unexcl="${id}">🚫 ${esc(shortName(PL[id]))} ✕</button>`).join('')}</div>`;
       h += `</div>`;
@@ -902,7 +984,7 @@ function wireBuilder(){
     keepFields();
     if(!ME){ const u=await signIn('Sign in so this matchup and its bet show up on your My bets page.'); if(!u) return; }
     const res=S._res, P=PRESETS[S.preset];
-    const data={v:3, k:S.k, d:DATE, w:WEEK, m:S.preset, mn:(S.preset==='custom'?'Custom':P.n), cfg:S.cfg, q:S.qd, A:res.A, B:res.B, R:res.R, alt:res.alt, t:Date.now()};
+    const data={v:3, lg:LG, k:S.k, d:DATE, w:WEEK, m:S.preset, mn:(S.preset==='custom'?'Custom':P.n), cfg:S.cfg, q:S.qd, A:res.A, B:res.B, R:res.R, alt:res.alt, t:Date.now()};
     mk.disabled=true; mk.textContent='Saving…';
     try{
       const r=await api({action:'ssCreate', key:ME.key, data, date:DATE, oppKey:S.opp?S.opp.key:'', wager:+S.wager||0, note:S.wnote||''});
@@ -991,6 +1073,9 @@ document.addEventListener('click', async e=>{ const b=e.target.closest('[data-ca
 });
 const stakeText = Mx => [Mx.wager>0?money(Mx.wager):'', Mx.note||''].filter(Boolean).join(' · ');
 async function openSaved(id){
+  const hop = m => { const d=m.data||{}, lg=d.lg||'nfl'; if((d.d||m.date)===DATE && lg===LG) return false;
+    location.replace(`${lg==='cfb'?'college.html':'index.html'}?date=${d.d||m.date}${d.w?'&week='+d.w:''}#id=${id}`); return true; };
+  { const c0=C.get('m-'+id); if(c0 && hop(c0)) return; }
   const cached=C.get('m-'+id), have=x=>x && toM(x).R.flat().every(pid=>PL[pid]);
   if(cached && GAMES.length && have(cached)){
     M=toM(cached); routeSaved();
@@ -1002,6 +1087,7 @@ async function openSaved(id){
     return;
   }
   const r=await take('m-'+id, ()=>api({action:'ssGet', id})); if(!r.ok) throw new Error(r.error||'Matchup not found');
+  if(hop(r.m)) return;
   C.set('m-'+id, r.m); M=toM(r.m);
   await loadLive([...new Set([...(M.R||[M.A,M.B]).flat(),...Object.values(M.alt||{})])]);
   routeSaved();
@@ -1259,7 +1345,7 @@ function wpChart(cur, started, names, pre, series){
     if(K===2){
       const line=all.map(q=>`${X(q[0]).toFixed(1)},${Y(q[1][0]).toFixed(1)}`).join(' ');
       const x0=X(all[0][0]).toFixed(1);
-      s+=`<rect x="${x0}" y="${top}" width="${(ex-x0).toFixed(1)}" height="${H}" fill="${RC[1]}" opacity=".9"/><polygon points="${x0},${top+H} ${line} ${ex.toFixed(1)},${top+H}" fill="${RC[0]}" opacity=".95"/><polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.4"/>`;
+      s+=`<rect x="${x0}" y="${top}" width="${Math.max(0,ex-x0).toFixed(1)}" height="${H}" fill="${RC[1]}" opacity=".9"/><polygon points="${x0},${top+H} ${line} ${ex.toFixed(1)},${top+H}" fill="${RC[0]}" opacity=".95"/><polyline points="${line}" fill="none" stroke="#fff" stroke-width="1.4"/>`;
       s+=`<circle cx="${ex.toFixed(1)}" cy="${Y(cur[0]).toFixed(1)}" r="4.5" fill="#fff" stroke="#15171b" stroke-width="1.5"/>`;
     } else for(let i=0;i<K;i++){ const line=all.map(q=>`${X(q[0]).toFixed(1)},${Y(q[1][i]).toFixed(1)}`).join(' ');
         s+=`<polyline points="${line}" fill="none" stroke="#fff" stroke-width="4"/><polyline points="${line}" fill="none" stroke="${RC[i]}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${ex.toFixed(1)}" cy="${Y(cur[i]).toFixed(1)}" r="3.5" fill="${RC[i]}" stroke="#fff" stroke-width="1.2"/>`; }
@@ -1297,15 +1383,15 @@ function playerTimelines(ids){
     const name="([A-Z]\\.[A-Z][a-zA-Z'\\-]*\\.?(?: [A-Z][a-zA-Z'\\-]+)?)";
     const pts={}; inGame.forEach(p=>{ pts[p.id]=0; out[p.id]=[[0,0]]; });
     plays.forEach(pl=>{
-      const t=pl.text||''; if(/No Play|NULLIFIED/i.test(t)) return;
+      const t=(pl.text||'').replace(/#\d+\s*/g,''); if(/No Play|NULLIFIED/i.test(t)) return;
       const off=tid[pl.start&&pl.start.team&&pl.start.team.id]||'';
       const per=(pl.period&&pl.period.number)||1, cs=String(pl.clock&&pl.clock.displayValue||'15:00').split(':'), sec=(+cs[0])*60+(+cs[1]||0);
       const prog=Math.min(1,Math.max(0,((Math.min(per,4)-1)*900+(900-sec))/3600));
       const td=/TOUCHDOWN/.test(t); let m; const before=JSON.stringify(pts);
-      if((m=t.match(new RegExp(name+' pass (?:short|deep) (?:left|middle|right) to '+name+'(.*)')))){ const q=find(m[1],off), w=find(m[2],off), y=yds(m[3]); if(q) pts[q.id]+=y*0.04+(td?4:0); if(w) pts[w.id]+=1+y*0.1+(td?6:0); }
+      if((m=t.match(new RegExp(name+' pass (?:complete )?(?:(?:short|deep) )?(?:(?:left|middle|right) )?to '+name+'(.*)')))){ const q=find(m[1],off), w=find(m[2],off), y=yds(m[3]); if(q) pts[q.id]+=y*0.04+(td?4:0); if(w) pts[w.id]+=1+y*0.1+(td?6:0); }
       else if((m=t.match(new RegExp(name+' pass .*INTERCEPTED')))){ const q=find(m[1],off); if(q) pts[q.id]-=2; }
-      else if(/Rush/.test(pl.type&&pl.type.text||'') && (m=t.match(new RegExp('^(?:\\([^)]*\\) )*'+name)))){ const r=find(m[1],off); if(r) pts[r.id]+=yds(t)*0.1+(td?6:0); }
-      else if((m=t.match(new RegExp(name+' (\\d+) yard field goal is GOOD')))){ const k=find(m[1],off); if(k) pts[k.id]+= +m[2]>=50?5:+m[2]>=40?4:3; }
+      else if(/Rush/.test(pl.type&&pl.type.text||'') && ((m=t.match(new RegExp(name+' (?:rush|run|scramble)'))) || (m=t.match(new RegExp('^(?:\\([^)]*\\) )*'+name))))){ const r=find(m[1],off); if(r) pts[r.id]+=yds(t)*0.1+(td?6:0); }
+      else if((m=t.match(new RegExp(name+' (\\d+)\\s*(?:yard|yd) (?:field goal|FG)(?: is)? GOOD','i')))){ const k=find(m[1],off); if(k) pts[k.id]+= +m[2]>=50?5:+m[2]>=40?4:3; }
       else if((m=t.match(new RegExp(name+' extra point is GOOD')))){ const k=find(m[1],off); if(k) pts[k.id]+=1; }
       if(JSON.stringify(pts)!==before) inGame.forEach(p=>out[p.id].push([prog, pts[p.id]]));
     });
