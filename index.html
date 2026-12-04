@@ -356,6 +356,11 @@ function boxStats(j){
 }
 const fpOf = o => o.pass[0]*0.04 + o.pass[1]*4 - o.pass[2]*2 + o.rush[0]*0.1 + o.rush[1]*6 + o.rec[0] + o.rec[1]*0.1 + o.rec[2]*6 - o.fl*2 + o.kpts;
 async function cfbLoadPlayers(){
+  // fast path: the pool GitHub pre-builds every 30 minutes (tools/cfb-build.mjs); fall back to building it here
+  try{ const j=await fetch(`data/cfb-${DATE}.json?t=${Math.floor(Date.now()/600000)}`).then(r=>r.ok?r.json():null);
+    if(j && j.players && Date.now()-Date.parse(j.built)<6*3600000 && Object.keys(j.players).length>=20){
+      Object.values(j.players).forEach(p=>{ if(!G[p.gid]) return; const o=PL[p.id]||(PL[p.id]={}); const pts=o.pts; Object.assign(o,p); if(pts!=null) o.pts=pts; });
+      await cfbLive(true); return; } }catch(e){}
   const sums=await pool(GAMES, 6, g=>getJ(`${ESPN}/summary?event=${g.id}`));
   const team={};  // tid -> {gid, abbr, events:[{id,pts}], implied}
   sums.forEach((j,i)=>{ if(!j) return; const g=GAMES[i];
