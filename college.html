@@ -133,7 +133,7 @@
   .odds div{text-align:center;padding:6px 4px;border-left:1px solid var(--line)} .odds div:first-child{border-left:0}
   .odds span{display:block;font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
   .odds b{font-size:13.5px}
-  .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+  .slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(78px,1fr));gap:8px;margin-bottom:12px}
   .slotc{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-shadow:var(--sh)}
   .slotc .t{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);display:flex;justify-content:space-between}
   .slotc .v{display:flex;justify-content:space-between;font-weight:850;font-size:18px;font-variant-numeric:tabular-nums;margin-top:2px}
@@ -234,17 +234,20 @@ const Q = new URLSearchParams(location.search);
 const LG = /college/i.test(location.pathname) || Q.get('lg')==='cfb' ? 'cfb' : 'nfl';
 function slateDay(dow){ const d=new Date(); d.setHours(12,0,0,0); const back=(d.getDay()-dow+7)%7; if(back<=1) d.setDate(d.getDate()-back); else d.setDate(d.getDate()+(7-back)); return d; }
 const ymd = d => d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
-const DATE = Q.get('date') || ymd(slateDay(LG==='cfb'?6:0));                  // scoreboard date
+const DATE = Q.get('date') || ymd(slateDay(LG==='cfb'?6:0));                  // the slate's anchor day (Sat / Sun)
+// the whole weekend: college = Friday + Saturday, NFL = Sunday + Monday (a ?date= link shows just that day)
+const DATES = Q.get('date') ? [DATE] : (()=>{ const d=new Date(+DATE.slice(0,4),+DATE.slice(4,6)-1,+DATE.slice(6,8),12), o=new Date(d); o.setDate(o.getDate()+(LG==='cfb'?-1:1)); return LG==='cfb'?[ymd(o),DATE]:[DATE,ymd(o)]; })();
 const WEEK = +(Q.get('week') || Math.round((Date.UTC(+DATE.slice(0,4),+DATE.slice(4,6)-1,+DATE.slice(6,8)) - Date.UTC(2026,10,29))/604800000) + 12);  // ESPN Fantasy scoring period (NFL)
 const ESPN = `https://site.api.espn.com/apis/site/v2/sports/football/${LG==='cfb'?'college-football':'nfl'}`;
 const SEASON = 2026;
 const POS = {1:'QB',2:'RB',3:'WR',4:'TE',5:'K',16:'DST'};
 const BAD = new Set(['OUT','INJURY_RESERVE','SUSPENSION','DOUBTFUL']);   // never auto-picked
 const GONE = new Set(['OUT','INJURY_RESERVE','SUSPENSION']);             // can't be picked at all
-const SLOTS = LG==='cfb' ? [{k:'early',n:'Noon games'},{k:'late',n:'Afternoon'},{k:'night',n:'Prime time'}] : [{k:'early',n:'Early games'},{k:'late',n:'Late afternoon'},{k:'night',n:'Sunday night'}];
+const SLOTS = LG==='cfb' ? [{k:'fri',n:'Friday night'},{k:'early',n:'Noon games'},{k:'late',n:'Afternoon'},{k:'night',n:'Prime time'}] : [{k:'early',n:'Early games'},{k:'late',n:'Late afternoon'},{k:'night',n:'Sunday night'},{k:'mon',n:'Monday night'}];
+const ZERO = () => Object.fromEntries(SLOTS.map(s=>[s.k,0]));
 
 // page labels for the league and slate
-(()=>{ const day=new Date(+DATE.slice(0,4),+DATE.slice(4,6)-1,+DATE.slice(6,8)), dn=day.toLocaleDateString([], {weekday:'long', month:'short', day:'numeric'});
+(()=>{ const dd=x=>new Date(+x.slice(0,4),+x.slice(4,6)-1,+x.slice(6,8)), dn=DATES.length>1 ? DATES.map(x=>dd(x).toLocaleDateString([], {weekday:'short', month:'short', day:'numeric'})).join(' – ') : dd(DATE).toLocaleDateString([], {weekday:'long', month:'short', day:'numeric'});
   const ttl = LG==='cfb' ? 'Saturday Showdown' : 'Sunday Showdown';
   document.title=ttl; const t=document.getElementById('title'); if(t) t.textContent=ttl;
   const e=document.getElementById('eyebrow'); if(e) e.textContent = LG==='cfb' ? `College football · ${dn}` : `NFL · Week ${WEEK} · ${dn}`;
@@ -269,7 +272,9 @@ const kickLocal = d => new Date(d).toLocaleTimeString([], {hour:'numeric', minut
 
 /* ============================== data ============================== */
 let GAMES = [], G = {}, TEAM = {}, PL = {}, LOADED=false;
-function slotOf(dateStr){ const h = new Date(dateStr).getUTCHours(); return h>=23 || h<6 ? 'night' : h>=20 ? 'late' : 'early'; }
+function slotOf(dateStr){ const t=new Date(dateStr), dow=new Date(t.getTime()-5*3600000).getUTCDay(), h=t.getUTCHours();   // day of week in Eastern time
+  if(LG==='cfb' && dow===5) return 'fri'; if(LG==='nfl' && dow===1) return 'mon';
+  return h>=23 || h<6 ? 'night' : h>=20 ? 'late' : 'early'; }
 function clockSecs(st){ const c=(st.displayClock||'').match(/(\d+):(\d+)/); if(c) return +c[1]*60 + +c[2]; const m=(st.type&&st.type.shortDetail||'').match(/(\d+):(\d+)/); return m ? +m[1]*60 + +m[2] : 0; }
 function fracLeft(g){ if(!g || g.state==='pre') return 1; if(g.state==='post') return 0; const per=g.period||1; if(per>4) return 0.02; const left=((4-per)*900 + Math.min(900,g.clock||0))/3600; return Math.max(0.01, Math.min(1, left)); }
 // Last-visit cache: pages paint instantly from this device's saved copy, then refresh from ESPN/Google.
@@ -283,7 +288,8 @@ const take = (k, f) => { const p=PRE[k]; delete PRE[k]; return p || f(); };
 const savePL = () => C.set('pl'+LG+DATE+'-'+WEEK, Object.fromEntries(Object.entries(PL).filter(([k])=>!/x\d+$/.test(k))));
 function restoreCache(){ const sb=C.get('sb'+LG+DATE); if(!sb) return false; gamesFrom(sb); const pl=C.get('pl'+LG+DATE+'-'+WEEK); if(pl) Object.assign(PL, pl); return true; }
 async function loadGames(){
-  const sb = await fetch(`${ESPN}/scoreboard?dates=${DATE}${LG==='cfb'?'&groups=80&limit=100':''}`).then(r=>r.json());
+  const all = await Promise.all(DATES.map(d=>fetch(`${ESPN}/scoreboard?dates=${d}${LG==='cfb'?'&groups=80&limit=100':''}`).then(r=>r.json()).catch(()=>({events:[]}))));
+  const seen=new Set(), sb={events:all.flatMap(j=>j.events||[]).filter(e=>!seen.has(e.id) && seen.add(e.id))};
   C.set('sb'+LG+DATE, {events:(sb.events||[]).map(e=>({id:e.id, date:e.date, status:e.status, competitions:[{status:e.competitions[0].status, broadcasts:e.competitions[0].broadcasts, competitors:e.competitions[0].competitors.map(c=>({homeAway:c.homeAway, score:c.score, team:{id:c.team.id, abbreviation:c.team.abbreviation, shortDisplayName:c.team.shortDisplayName}}))}]}))});
   gamesFrom(sb);
 }
@@ -486,7 +492,7 @@ function setPreset(st, key){
 }
 const liveSlots = st => SLOTS.filter(s=>GAMES.some(g=>g.slot===s.k && (st.allGames || st.games[g.id].on) && g.state==='pre'));
 function autoSlots(st){
-  const L=liveSlots(st), n=rosterSize(st.cfg), out={early:0,late:0,night:0};
+  const L=liveSlots(st), n=rosterSize(st.cfg), out=ZERO();
   if(!L.length) return out;
   // spread evenly; the extra spots go to the slots with the most games
   const base=Math.floor(n/L.length); let extra=n-base*L.length;
@@ -499,7 +505,7 @@ function fitSlots(st){
   const L=liveSlots(st);
   if(st.preset!=='custom'){
     const manual=st.slotsManual && st.slots;
-    if(!manual){ st.slots={early:0,late:0,night:0}; L.forEach(s=>st.slots[s.k]=PER_SLOT); }
+    if(!manual){ st.slots=ZERO(); L.forEach(s=>st.slots[s.k]=PER_SLOT); }
     SLOTS.forEach(s=>{ if(!L.some(x=>x.k===s.k)) st.slots[s.k]=0; });
     st.cfg=modeCfg(st.preset, slotTotal(st));
     // a slot with only one game (e.g. SNF) can't always supply 4 a side; move the shortfall to the busiest slot
@@ -939,7 +945,7 @@ function renderBuilder(){
   // 2 · time slots
   h += `<div class="card"><div class="step"><b>2</b><h2 style="margin:0">Players per time slot</h2></div>
     <div class="muted" style="margin-bottom:6px">${PER_SLOT} per window so there's always someone to watch. A one-game window like Sunday night may get fewer.</div><div class="posgrid">` +
-    LS.map(s=>`<div class="posc"><b>${({early:'Early',late:'Late',night:'Night'})[s.k]||s.n}</b>${stepper('slot-'+s.k, S.slots[s.k]||0, s.n)}</div>`).join('') + `</div>
+    LS.map(s=>`<div class="posc"><b>${({fri:'Fri',early:LG==='cfb'?'Noon':'Early',late:'Late',night:'Night',mon:'Mon'})[s.k]||s.n}</b>${stepper('slot-'+s.k, S.slots[s.k]||0, s.n)}</div>`).join('') + `</div>
     <div class="muted" style="margin-top:6px">${placed} players per roster${S.slotsManual?` · <a href="#" id="slotauto">${S.preset==='custom'?'match the roster':'reset to '+PER_SLOT+' each'}</a>`:''}</div>
     ${placed!==n?`<div class="note" style="margin-top:10px"><b>${n} roster spots, ${placed} time-slot spots.</b> ${placed>n?`<button class="btn sm" id="fillflex" style="margin:6px 6px 0 0">Add ${placed-n} Flex spot${placed-n>1?'s':''}</button>`:''}<button class="btn ghost sm" id="slotauto2" style="margin-top:6px">Spread ${n} across the time slots</button></div>`:''}</div>`;
   // 3 · game mode
