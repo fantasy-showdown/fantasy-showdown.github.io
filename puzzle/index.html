@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>[hidden]{display:none!important}</style></head><body><title>Inland Puzzle Designer</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>[hidden]{display:none!important}</style></head><body><title>Inland Puzzle Designer</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;700&display=swap">
@@ -184,8 +184,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
   body{padding-block:8px 8px}
   .top{margin-bottom:6px;align-items:center}.sub{display:none}h1{font-size:19px}
   .grid{grid-template-columns:500px minmax(0,1fr);gap:10px}
-  .col.left{grid-column:1;grid-row:1;height:calc(100vh - 66px);overflow-y:auto;padding-right:4px;gap:10px}
-  .stagewrap{grid-column:2;grid-row:1;display:flex;flex-direction:column;height:calc(100vh - 66px);padding:8px}
+  .col.left{grid-column:1;grid-row:1;height:calc(100vh - var(--dockh,66px));overflow-y:auto;padding-right:4px;gap:10px}
+  .stagewrap{grid-column:2;grid-row:1;display:flex;flex-direction:column;height:calc(100vh - var(--dockh,66px));padding:8px}
   .stagewrap .note{margin:0 0 4px!important}
   .stagewrap .stage{flex:1 1 0;min-height:0;position:relative;display:flex}
   .stage svg{flex:1;min-height:0;height:100%;max-height:none;width:100%;touch-action:none;cursor:grab}
@@ -272,6 +272,18 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 .tokbtns{flex-wrap:wrap}
 .tokh{flex-wrap:wrap;gap:6px}
 }
+.top{position:sticky;top:0;z-index:35;background:var(--bg);margin-inline:calc(-1*max(16px,env(safe-area-inset-left,0px))) calc(-1*max(16px,env(safe-area-inset-right,0px)));padding:6px max(16px,env(safe-area-inset-right,0px)) 6px max(16px,env(safe-area-inset-left,0px));margin-top:-18px;box-shadow:0 1px 0 var(--line)}
+#dock{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.dk1,.dk2{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;min-width:0}
+.dk2 .chip{padding:4px 9px}
+@media (max-width:640px){
+ .top h1{display:none}.top>div:first-child{display:none}
+ .top{margin-top:-18px}
+ #dock{width:100%;gap:6px}
+ .dk1{width:100%}.dk1>*{flex:0 0 auto}.dk1 .primary,.dk1 button{padding:8px 12px}
+ .dk2{width:100%;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}.dk2::-webkit-scrollbar{display:none}.dk2>*{flex:none}
+}
+@media (min-width:1100px){.top{margin-top:-8px}}
 #paintBtn[aria-pressed=true]{background:#2563eb;color:#fff}
 #stage.painting path[data-l]{pointer-events:all;cursor:crosshair}
 </style>
@@ -373,7 +385,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
         <div class="gr"><span>Sizes</span><div class="seg gseg" data-g="sizeMode" role="group"><button type="button" data-v="none" aria-pressed="false">Same</button><button type="button" data-v="s3" aria-pressed="false">3 steps</button><button type="button" data-v="s2" aria-pressed="false">2 steps</button><button type="button" data-v="rnd" aria-pressed="false">Random</button></div><select id="gVarPct" aria-label="Random size range"><option value="low">±10%</option><option value="mid">±25%</option><option value="high">±40%</option></select><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base size" title="Base size"></div>
         <div class="gr"><span>Angles</span><div class="seg gseg" data-g="rot" role="group"><button type="button" data-v="8" aria-pressed="false">8</button><button type="button" data-v="4" aria-pressed="false">4</button><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="2" aria-pressed="false">2</button><button type="button" data-v="1" aria-pressed="false">1</button></div><em>fewer = harder</em></div>
       </div>
-      <div class="gfoot"><span id="gInfo"></span><span class="ghint">Settings above apply when you press Generate (top right).</span></div>
+      <div class="gfoot"><span id="gInfo"></span><span class="ghint">Settings above apply when you press Generate (at the top).</span></div>
     </div>
     </div>
     <div class="panel">
@@ -445,7 +457,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="seg" id="layoutSeg" role="group" aria-label="Layout">
         <button data-l="hex" aria-pressed="true">Hexagon · 16</button><button data-l="tri" aria-pressed="false">Triangle · 16</button><button data-l="rh" aria-pressed="false">Rhombus · 18</button>
       </div>
-      <button class="primary" id="newBtn">New design with one solution</button>
+      <button class="primary" id="newBtn" title="Search for a new design that has exactly one solution">New design</button>
       <button id="shuffleBtn">Reshuffle plate order</button>
       <span class="seg" id="zoomSeg" role="group" aria-label="Zoom and frame" ><button id="zOut" title="Zoom out" aria-label="Zoom out">−</button><button id="zFit" title="Reset zoom and frame the whole design">Fit</button><button id="zIn" title="Zoom in" aria-label="Zoom in">+</button></span>
       <span class="note" style="margin:0" id="zHint" hidden>Scroll to zoom, drag to move</span>
@@ -1119,7 +1131,7 @@ document.querySelectorAll('#layoutSeg button').forEach(b=>b.addEventListener('cl
 document.querySelectorAll('#viewSeg button').forEach(b=>b.addEventListener('click',()=>{st.view=b.dataset.v;syncControls();refresh({insp:false});}));
 $('#newBtn').addEventListener('click',()=>{
   const btn=$('#newBtn');btn.disabled=true;btn.textContent='Searching…';
-  setTimeout(()=>{R=Math.random;const ok=autoDesign();st.sel=null;btn.disabled=false;btn.textContent='New design with one solution';
+  setTimeout(()=>{R=Math.random;const ok=autoDesign();st.sel=null;btn.disabled=false;btn.textContent='New design';
     refresh({solve:true});if(!ok)$('#designNote').textContent='No single-solution design found in the time limit. Showing the closest. Try again or add tokens.';},30);
 });
 $('#shuffleBtn').addEventListener('click',()=>{st.seed=Math.floor(Math.random()*1e6);st.view='plate';syncControls();refresh({insp:false});});
@@ -1892,6 +1904,17 @@ function lineShapes(){
   });
 }
 /* ---------- layered logos: compose, builder, paint ---------- */
+function addToLogoSet(id){genInit();if(!st.gen.shapes.includes(id))st.gen.shapes.unshift(id);renderGen();}
+function mkDock(){
+  const top=document.querySelector('.top');if(!top||$('#dock'))return;const chips=top.querySelector('.chips');
+  const dock=document.createElement('div');dock.id='dock';
+  const r1=document.createElement('div');r1.className='dk1';const r2=document.createElement('div');r2.className='dk2';
+  r1.append($('#gGo'),$('#ddExpBtn').parentNode,$('#newBtn'));
+  r2.append($('#viewSeg'),$('#layoutSeg'),$('#solChip'),$('#rackChip'));
+  dock.append(r1,r2);top.appendChild(dock);if(chips)chips.remove();
+  const setH=()=>document.documentElement.style.setProperty('--dockh',(top.offsetHeight+30)+'px');setH();
+  if(window.ResizeObserver)new ResizeObserver(setH).observe(top);window.addEventListener('resize',setH);
+}
 function composeML(id,name,layers,builtin){
   const L=layers.map((l,i)=>{const sh=SHAPES[l.shape],a=(l.r||0)*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     return {k:i,parts:sh.parts.map(p=>p.map(r=>r.map(([x,y])=>[(x*c-y*s)*l.s+l.x,(x*s+y*c)*l.s+l.y])))};});
@@ -1941,11 +1964,11 @@ function renderBuilder(){
 function builderSave(){
   const ok=bld.layers.every(l=>SHAPES[l.shape]);if(!ok)return;
   const id='ml'+Date.now().toString(36),name=(bld.name||'Layered logo').trim().slice(0,28),sh=composeML(id,name,bld.layers,false);
-  SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});
+  SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});addToLogoSet(id);
   const lastG=st.tokens[st.tokens.length-1].g;
   st.tokens.forEach(t=>{if(t.g===lastG){t.shape=id;t.size=DEFSZ;t.lc=null;ensureLc(t);}});
   $('#bld').hidden=true;bld.name='';
-  msg('Saved "'+name+'" and put it on the last token row. Pick it from any row\'s shape list (category: Layered logos).','ok');
+  msg('Saved "'+name+'" and put it on the last token row. It is also in your Logo set, so Generate keeps using it.','ok');
   refresh({lists:true,solve:true});
 }
 (function mkBuilder(){
@@ -2009,7 +2032,7 @@ function pedSave(){
   const idx=new Map(used.map((k,i)=>[k,i])),layers=used.map(k=>({k:idx.get(k),parts:ped.regions.filter(r=>r.k===k).map(r=>r.poly.map(ring=>ring.slice(0,-1).map(([x,y])=>[+x.toFixed(4),+y.toFixed(4)])))}));
   const name=((document.querySelector('#pedName').value||'Split logo').trim()).slice(0,28),id='ml'+Date.now().toString(36);
   const sh={id,name,parts:layers.flatMap(l=>l.parts),ml:layers,builtin:false};
-  SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});
+  SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});addToLogoSet(id);
   st.tokens.forEach(t=>{if(t.g===ped.g){t.shape=id;t.lc=null;if(layers.length>1)ensureLc(t);}});
   $('#ped').hidden=true;msg('Saved "'+name+'" with '+layers.length+' color'+(layers.length>1?'s':'')+'. Change layer colors with the row chips or Paint.','ok');
   refresh({lists:true,solve:true});
@@ -2163,9 +2186,9 @@ function picSave(){
   const used=[...new Set(pic.regions.filter(r=>r.k>=0).map(r=>r.k))].sort();if(!used.length){msg('Give at least one part a color first.','warn');return;}
   const idx=new Map(used.map((k,i)=>[k,i])),layers=used.map(k=>({k:idx.get(k),parts:pic.regions.filter(r=>r.k===k).map(r=>r.poly.map(ring=>ring.slice(0,-1)))}));
   const name=((document.querySelector('#picName').value||'Picture logo').trim()).slice(0,28),id='ml'+Date.now().toString(36);
-  const sh={id,name,parts:layers.flatMap(l=>l.parts),ml:layers,builtin:false};SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});
+  const sh={id,name,parts:layers.flatMap(l=>l.parts),ml:layers,builtin:false};SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});addToLogoSet(id);
   const lastG=st.tokens[st.tokens.length-1].g;st.tokens.forEach(t=>{if(t.g===lastG){t.shape=id;t.size=DEFSZ;t.lc=null;ensureLc(t);}});
-  $('#pic').hidden=true;msg('Saved "'+name+'" with '+layers.length+' color'+(layers.length>1?'s':'')+' and put it on the last token row.','ok');
+  $('#pic').hidden=true;msg('Saved "'+name+'" with '+layers.length+' color'+(layers.length>1?'s':'')+' and put it on the last token row. It is also in your Logo set, so Generate keeps using it.','ok');
   refresh({lists:true,solve:true});
 }
 let picT=null;const picLater=()=>{clearTimeout(picT);picT=setTimeout(picRun,160);};
@@ -2223,6 +2246,7 @@ function renderPaint(){
 (function boot(){
   try{SHAPES.vt={id:'vt',name:'VT logo',parts:flattenSVG(`<svg xmlns="${NS}" viewBox="0 0 377.95 377.95"><path d="${VT_D}" fill="#eaaa00"/></svg>`,false),builtin:true};}catch(e){}
   BUILTIN_SVGS.forEach(b=>{SHAPES[b.id]={id:b.id,name:b.name,parts:b.parts,builtin:true};});
+  mkDock();
   lineShapes();
   COMBOS.forEach(c=>{if(c.layers.every(l=>SHAPES[l.shape]))SHAPES[c.id]=composeML(c.id,c.name,c.layers,true);});
   PRESET_ML();
