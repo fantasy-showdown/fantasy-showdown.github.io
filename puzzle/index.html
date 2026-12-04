@@ -261,6 +261,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 .pcs{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}.pcs[aria-pressed=true]{outline:3px solid #2563eb;outline-offset:1px}
 #ped .preg{cursor:pointer;transition:opacity .1s}#ped .preg:hover,#ped .preg:focus{opacity:.75;outline:none}
 .bb[aria-pressed=true]{outline:2px solid #2563eb}.bb i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.dz{display:flex;gap:10px;align-items:center;border:2px dashed var(--line);border-radius:12px;padding:12px;cursor:pointer;margin-bottom:8px;font-size:13px}.dz small{color:var(--muted)}.dz:hover,.dz:focus{border-color:#2563eb;outline:none}.pthumb{width:64px;height:64px;object-fit:contain;border-radius:8px;background:#fff;border:1px solid var(--line)}
 #paintBtn[aria-pressed=true]{background:#2563eb;color:#fff}
 #stage.painting path[data-l]{pointer-events:all;cursor:crosshair}
 </style>
@@ -366,7 +367,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     </div>
     </div>
     <div class="panel">
-      <div class="tokh"><h2 style="margin:0">Tokens</h2><span class="tokbtns"><button id="mlBuild" class="mini" title="Combine up to 3 shapes into one multi-color logo">Layered logo…</button><button id="tokAdd" class="mini">+ Add token</button></span></div>
+      <div class="tokh"><h2 style="margin:0">Tokens</h2><span class="tokbtns"><button id="picBuild" class="mini" title="Trace a picture into a multi-color logo">From picture…</button><button id="mlBuild" class="mini" title="Combine up to 3 shapes into one multi-color logo">Layered logo…</button><button id="tokAdd" class="mini">+ Add token</button></span></div>
       <div class="tokhead"><span>Shape</span><span>Colors</span><span>Size</span><span>Angle</span><span>Style</span><span>Line mm</span><span></span></div>
       <div id="tokList"></div>
       <p class="note" id="svgMsg">Each row is a shape; every color in the row becomes its own token with the same size, angle and style. Use the copy button to add a size variant.</p>
@@ -2019,6 +2020,130 @@ function pedSave(){
   let hadPopP=false;document.addEventListener('keydown',e=>{hadPopP=!!popFor;},true);
 })();
 document.addEventListener('click',e=>{const pb=e.target.closest('[data-parts]');if(pb)openParts(+pb.dataset.parts);});
+/* ---------- Picture to logo: color-quantize, trace, then pick parts ---------- */
+const pic={img:null,url:null,K:3,rm:true,res:150,speck:8,regions:[],clusters:[],brush:0,name:'Picture logo',busy:false,err:''};
+function picKmeans(px,K){
+  const n=px.length/3;if(!n)return {cent:[],lab:new Int16Array(0)};
+  const cent=[];let mr=0,mg=0,mb=0;for(let i=0;i<n;i++){mr+=px[i*3];mg+=px[i*3+1];mb+=px[i*3+2];}cent.push([mr/n,mg/n,mb/n]);
+  const dist=(r,g,b,c)=>(r-c[0])**2+(g-c[1])**2+(b-c[2])**2,step=Math.max(1,Math.floor(n/5000));
+  while(cent.length<K){let best=-1,bd=-1;for(let i=0;i<n;i+=step){let m=1e18;for(const c of cent)m=Math.min(m,dist(px[i*3],px[i*3+1],px[i*3+2],c));if(m>bd){bd=m;best=i;}}cent.push([px[best*3],px[best*3+1],px[best*3+2]]);}
+  const lab=new Int16Array(n);
+  for(let it=0;it<14;it++){const sum=cent.map(()=>[0,0,0,0]);
+    for(let i=0;i<n;i+=(it<13?step:1)){let bi=0,bd=1e18;for(let c=0;c<K;c++){const d=dist(px[i*3],px[i*3+1],px[i*3+2],cent[c]);if(d<bd){bd=d;bi=c;}}lab[i]=bi;const s=sum[bi];s[0]+=px[i*3];s[1]+=px[i*3+1];s[2]+=px[i*3+2];s[3]++;}
+    cent.forEach((c,ci)=>{const s=sum[ci];if(s[3]){c[0]=s[0]/s[3];c[1]=s[1]/s[3];c[2]=s[2]/s[3];}});}
+  for(let i=0;i<n;i++){let bi=0,bd=1e18;for(let c=0;c<K;c++){const d=dist(px[i*3],px[i*3+1],px[i*3+2],cent[c]);if(d<bd){bd=d;bi=c;}}lab[i]=bi;}
+  return {cent,lab};
+}
+function picTrace(mask,w,h){
+  const get=(x,y)=>(x<0||y<0||x>=w||y>=h)?0:mask[y*w+x],segs=new Map(),K=(a)=>a[0]+','+a[1];
+  for(let j=-1;j<h;j++)for(let i=-1;i<w;i++){
+    const idx=get(i,j)*8+get(i+1,j)*4+get(i+1,j+1)*2+get(i,j+1);if(!idx||idx===15)continue;
+    const T=[2*i+1,2*j],R=[2*i+2,2*j+1],B=[2*i+1,2*j+2],L=[2*i,2*j+1],add=(a,b)=>segs.set(K(a),[a,b]);
+    switch(idx){case 1:add(L,B);break;case 2:add(B,R);break;case 3:add(L,R);break;case 4:add(R,T);break;case 5:add(R,T);add(L,B);break;case 6:add(B,T);break;case 7:add(L,T);break;case 8:add(T,L);break;case 9:add(T,B);break;case 10:add(T,L);add(B,R);break;case 11:add(T,R);break;case 12:add(R,L);break;case 13:add(R,B);break;case 14:add(B,L);break;}
+  }
+  const rings=[],seen=new Set();
+  for(const [k0,s0] of segs){if(seen.has(k0))continue;const ring=[];let k=k0,guard=0;
+    while(segs.has(k)&&!seen.has(k)&&guard++<200000){seen.add(k);const [a,b]=segs.get(k);ring.push([a[0]/2+.5,a[1]/2+.5]);k=K(b);}
+    if(ring.length>=3)rings.push(ring);}
+  return rings;
+}
+function picSmooth(r){const o=[];for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length];o.push([a[0]*.75+b[0]*.25,a[1]*.75+b[1]*.25],[a[0]*.25+b[0]*.75,a[1]*.25+b[1]*.75]);}return o;}
+function picDP(pts,eps){
+  const n=pts.length;if(n<8)return pts;
+  const keep=new Uint8Array(n);keep[0]=1;keep[n-1]=1;const st2=[[0,n-1]];
+  const seg=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;if(!L)return Math.hypot(p[0]-a[0],p[1]-a[1]);let t=((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+  while(st2.length){const [s,e]=st2.pop();let md=0,mi=-1;for(let i=s+1;i<e;i++){const d=seg(pts[i],pts[s],pts[e]);if(d>md){md=d;mi=i;}}if(md>eps&&mi>0){keep[mi]=1;st2.push([s,mi],[mi,e]);}}
+  return pts.filter((_,i)=>keep[i]);
+}
+const ringArea2=r=>{let s=0;for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length];s+=a[0]*b[1]-b[0]*a[1];}return s/2;};
+function picRun(){
+  const pc=PC();if(!pc||!pic.img)return;pic.err='';
+  try{
+    const im=pic.img,sc=pic.res/Math.max(im.naturalWidth,im.naturalHeight),w=Math.max(8,Math.round(im.naturalWidth*sc)),h=Math.max(8,Math.round(im.naturalHeight*sc));
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(im,0,0,w,h);
+    const d=cx.getImageData(0,0,w,h).data,N=w*h,opaque=new Uint8Array(N);let nOp=0;
+    for(let i=0;i<N;i++){if(d[i*4+3]>=128){opaque[i]=1;nOp++;}}
+    const hasAlpha=nOp<N*.97,idxs=[];for(let i=0;i<N;i++)if(opaque[i])idxs.push(i);
+    if(idxs.length<20)throw new Error('The picture is empty.');
+    const px=new Float32Array(idxs.length*3);idxs.forEach((p,i)=>{px[i*3]=d[p*4];px[i*3+1]=d[p*4+1];px[i*3+2]=d[p*4+2];});
+    const useBg=pic.rm&&!hasAlpha,KK=pic.K+(useBg?1:0),{cent,lab}=picKmeans(px,Math.min(KK,idxs.length));
+    const L=new Int16Array(N).fill(-1);idxs.forEach((p,i)=>{L[p]=lab[i];});
+    let bg=-1;
+    if(useBg){const cnt=new Array(cent.length).fill(0);for(let x=0;x<w;x++){cnt[L[x]]++;cnt[L[(h-1)*w+x]]++;}for(let y=0;y<h;y++){cnt[L[y*w]]++;cnt[L[y*w+w-1]]++;}bg=cnt.indexOf(Math.max(...cnt));}
+    if(bg>=0)for(let i=0;i<N;i++)if(L[i]===bg)L[i]=-1;
+    // majority smoothing
+    let cur=L;
+    if(pic.speck>2){const nxt=new Int16Array(N);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const c={};let best=cur[y*w+x],bn=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy,v=(xx<0||yy<0||xx>=w||yy>=h)?-1:cur[yy*w+xx];c[v]=(c[v]||0)+1;if(c[v]>bn){bn=c[v];best=v;}}nxt[y*w+x]=bn>=5?best:cur[y*w+x];}cur=nxt;}
+    const order=cent.map((c,i)=>i).filter(i=>i!==bg).map(i=>({i,n:cur.reduce((a,v)=>a+(v===i?1:0),0)})).filter(o=>o.n>0).sort((a,b)=>b.n-a.n).slice(0,3);
+    const clusters=order.map((o,k)=>({id:o.i,k,hex:'#'+cent[o.i].map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')}));
+    let polys=[];
+    clusters.forEach(cl=>{
+      const mask=new Uint8Array(N);for(let i=0;i<N;i++)if(cur[i]===cl.id)mask[i]=1;
+      let rings=picTrace(mask,w,h).filter(r=>Math.abs(ringArea2(r))>=Math.max(1.5,pic.speck/2)).map(r=>picDP(picSmooth(r),.55)).filter(r=>r.length>=3);
+      if(!rings.length)return;
+      const mp=rings.length===1?[[rings[0].concat([rings[0][0]])]]:pc.xor(...rings.map(r=>[[r.concat([r[0]])]]));
+      mp.forEach(poly=>polys.push({poly,k:cl.k,hole:false,hex:cl.hex}));
+    });
+    if(!polys.length)throw new Error('No shapes found. Try more colors or a lower despeckle value.');
+    polys=polys.filter(p=>Math.abs(polyArea(p.poly))>=Math.max(2,pic.speck/2)).sort((a,b)=>Math.abs(polyArea(b.poly))-Math.abs(polyArea(a.poly))).slice(0,160);
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;polys.forEach(p=>p.poly[0].forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}));
+    const s=1/Math.max(x1-x0,y1-y0),cx2=(x0+x1)/2,cy2=(y0+y1)/2;
+    polys.forEach(p=>{p.poly=p.poly.map(r=>r.map(([x,y])=>[+((x-cx2)*s).toFixed(4),+((y-cy2)*s).toFixed(4)]));});
+    pic.regions=polys;pic.clusters=clusters;pic.bgFound=bg>=0||hasAlpha;
+  }catch(err){pic.err=err.message||String(err);pic.regions=[];}
+  renderPic();
+}
+function picSVG(){
+  const pd=poly=>poly.map(r=>'M'+r.map(q=>(q[0]*1000).toFixed(1)+' '+(q[1]*1000).toFixed(1)).join('L')+'Z').join('');
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-520 -520 1040 1040">\n'+pic.clusters.map(cl=>'  <path fill="'+cl.hex+'" fill-rule="evenodd" d="'+pic.regions.filter(r=>r.hex===cl.hex).map(r=>pd(r.poly)).join('')+'"/>').join('\n')+'\n</svg>\n';
+}
+function renderPic(){
+  const B=$('#pic');if(!B)return;
+  const pd=poly=>poly.map(r=>'M'+r.map(q=>q[0].toFixed(3)+' '+q[1].toFixed(3)).join('L')+'Z').join('');
+  const hasImg=!!pic.img,regs=pic.regions;
+  const drop='<label class="dz" id="picDrop" tabindex="0">'+(hasImg?'<img src="'+pic.url+'" alt="Your picture" class="pthumb">':'')+'<span>'+(hasImg?'Choose a different picture':'Drop a picture here, or tap to choose one')+'<br><small>PNG, JPG, GIF or WebP. Simple, high-contrast pictures work best.</small></span><input type="file" id="picFile" accept="image/*" hidden></label>';
+  let ctl='';
+  if(hasImg){
+    const brush=[0,1,2].map(k=>'<button type="button" class="mini bb" data-pbrush="'+k+'" aria-pressed="'+(pic.brush===k)+'"><i style="background:'+LCOL[k]+'"></i>Color '+('ABC'[k])+'</button>').join('')+'<button type="button" class="mini bb" data-pbrush="-1" aria-pressed="'+(pic.brush===-1)+'">Empty</button>';
+    ctl='<div class="blr"><div class="bhd"><b>Colors</b><span class="seg" role="group" aria-label="Number of colors">'+[1,2,3].map(n=>'<button type="button" data-pk="'+n+'" aria-pressed="'+(pic.K===n)+'">'+n+'</button>').join('')+'</span><label class="check" style="margin:0"><input type="checkbox" id="picRm"'+(pic.rm?' checked':'')+'> Remove background</label></div>'
+     +'<div class="bsl"><label class="bl">Detail<input type="range" id="picRes" min="70" max="260" step="10" value="'+pic.res+'"></label><label class="bl">Despeckle<input type="range" id="picSp" min="0" max="60" step="2" value="'+pic.speck+'"></label></div></div>'
+     +(regs.length?'<p class="note" style="margin:0 0 6px">'+regs.length+' parts found. Pick a brush, then click a part to give it that color (or Empty to show the tile color). Click the picture\'s own colors in the preview to see which part is which.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div><div class="bact" style="margin-top:8px"><input type="text" id="picName" placeholder="Name" value="'+esc(pic.name)+'" maxlength="28" aria-label="Logo name"><button type="button" class="primary" id="picSave">Save and use</button><button type="button" class="mini" id="picDl">Download SVG</button></div><p class="note" style="margin:6px 0 0">Saved as a new logo on your last token row. Each color you use counts toward the 4 filaments. Set the real colors afterward from the row chips or with Paint.</p>':'')
+     +(pic.err?'<p class="note" style="color:var(--bad)">'+esc(pic.err)+'</p>':'');
+  }
+  const svg='<svg class="bprev" viewBox="-.6 -.6 1.2 1.2" aria-label="Traced preview"><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+regs.map((r,i)=>'<path class="preg" tabindex="0" role="button" data-pri="'+i+'" aria-label="Part '+(i+1)+', '+(r.k<0?'empty':'color '+'ABC'[r.k])+'" d="'+pd(r.poly)+'" fill="'+(r.k<0?'transparent':LCOL[r.k])+'" fill-rule="evenodd" stroke="'+(r.k<0?'#9ca3af':'#fff')+'" stroke-width=".006"'+(r.k<0?' stroke-dasharray=".03 .02"':'')+'/>').join('')+'</svg>';
+  B.querySelector('.bbody').innerHTML='<div>'+svg+'</div><div class="bctl">'+drop+ctl+'</div>';
+}
+function picSave(){
+  const used=[...new Set(pic.regions.filter(r=>r.k>=0).map(r=>r.k))].sort();if(!used.length){msg('Give at least one part a color first.','warn');return;}
+  const idx=new Map(used.map((k,i)=>[k,i])),layers=used.map(k=>({k:idx.get(k),parts:pic.regions.filter(r=>r.k===k).map(r=>r.poly.map(ring=>ring.slice(0,-1)))}));
+  const name=((document.querySelector('#picName').value||'Picture logo').trim()).slice(0,28),id='ml'+Date.now().toString(36);
+  const sh={id,name,parts:layers.flatMap(l=>l.parts),ml:layers,builtin:false};SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});
+  const lastG=st.tokens[st.tokens.length-1].g;st.tokens.forEach(t=>{if(t.g===lastG){t.shape=id;t.size=DEFSZ;t.lc=null;ensureLc(t);}});
+  $('#pic').hidden=true;msg('Saved "'+name+'" with '+layers.length+' color'+(layers.length>1?'s':'')+' and put it on the last token row.','ok');
+  refresh({lists:true,solve:true});
+}
+let picT=null;const picLater=()=>{clearTimeout(picT);picT=setTimeout(picRun,160);};
+function picFile(f){if(!f||!/^image\//.test(f.type)){msg('Please choose an image file.','warn');return;}if(pic.url)URL.revokeObjectURL(pic.url);pic.url=URL.createObjectURL(f);pic.name=(f.name.replace(/\.[^.]+$/,'')||'Picture').slice(0,28);const im=new Image();im.onload=()=>{pic.img=im;picRun();};im.onerror=()=>{pic.err='Could not read that image.';renderPic();};im.src=pic.url;}
+(function mkPic(){
+  const d=document.createElement('div');d.id='pic';d.className='modal';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Picture to logo');
+  d.innerHTML='<div class="mbox"><div class="mhd"><b>Picture to logo</b><button type="button" class="x" id="picX" aria-label="Close">×</button></div><div class="bbody"></div></div>';document.body.appendChild(d);
+  d.addEventListener('click',e=>{
+    if(e.target===d||e.target.id==='picX'){d.hidden=true;return;}
+    if(e.target.closest('#picDrop')&&e.target.id!=='picFile'){d.querySelector('#picFile').click();return;}
+    const k=e.target.closest('[data-pk]');if(k){pic.K=+k.dataset.pk;picRun();return;}
+    const pb=e.target.closest('[data-pbrush]');if(pb){pic.brush=+pb.dataset.pbrush;renderPic();return;}
+    const rg=e.target.closest('[data-pri]');if(rg){pic.regions[+rg.dataset.pri].k=pic.brush;renderPic();return;}
+    if(e.target.id==='picSave'){picSave();return;}
+    if(e.target.id==='picDl'){deliver((pic.name||'logo').replace(/[^a-z0-9_-]+/gi,'_')+'.svg',picSVG());}
+  });
+  d.addEventListener('change',e=>{if(e.target.id==='picFile'){picFile(e.target.files[0]);}if(e.target.id==='picRm'){pic.rm=e.target.checked;picRun();}});
+  d.addEventListener('input',e=>{if(e.target.id==='picRes'){pic.res=+e.target.value;picLater();}if(e.target.id==='picSp'){pic.speck=+e.target.value;picLater();}if(e.target.id==='picName')pic.name=e.target.value;});
+  d.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.pri!=null){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
+  ['dragover','dragenter'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();}));
+  d.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)picFile(f);});
+  let hp=false;document.addEventListener('keydown',()=>{hp=!!popFor;},true);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!d.hidden&&!hp)d.hidden=true;});
+})();
+$('#picBuild').addEventListener('click',()=>{$('#pic').hidden=false;renderPic();});
 /* Paint mode: pick a color, click a logo (or one layer of a layered logo) on the board to recolor that token. */
 const paint={on:false,color:null};
 (function mkPaint(){
