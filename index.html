@@ -785,7 +785,7 @@ async function loadPbp(gids){
     if(Date.now()-(PBPT[id]||0)<15000) return;
     try{ PBP[id]=await fetch(`${ESPN}/summary?event=${id}`).then(r=>r.json()); PBPT[id]=Date.now(); }catch(e){} }));
 }
-const pbpName = p => { const n=p.name.replace(/ (Jr\.|Sr\.|II|III|IV)$/,''), parts=n.split(' '); return parts[0][0]+'.'+parts.slice(1).join(' '); };
+const pbpName = p => { const n=p.name.replace(/ (Jr\.?|Sr\.?|II|III|IV|V)$/,''), parts=n.split(' '); return parts[0][0]+'.'+parts.slice(1).join(' '); };
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 function bigPlays(R){
   const owner={}; R.forEach((ids,i)=>ids.forEach(id=>owner[id]=i));
