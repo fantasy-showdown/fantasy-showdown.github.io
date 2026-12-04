@@ -1912,6 +1912,7 @@ function PRESET_ML(){
   };
   Object.keys(P).forEach(k=>{if(P[k].shapes.every(s=>SHAPES[s])&&!PRESETS[k]){PRESETS[k]=P[k];const b=document.createElement('button');b.textContent=P[k].name;b.dataset.pre=k;const c=$('#cpth_ml');if(c)c.appendChild(b);}});
 }
+(function moveExp(){const dd=$('#ddExpBtn').parentNode;dd.style.margin='0';dd.style.position='relative';$('#gGo').after(dd);$('#ddExp').classList.remove('right');})();
 const bld={layers:[],name:''};
 const LCOL=['#2563eb','#d97706','#059669'];
 function openBuilder(){
