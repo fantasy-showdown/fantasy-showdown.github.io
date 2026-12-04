@@ -796,7 +796,7 @@ function bigPlays(R){
     const drives=[...((j.drives&&j.drives.previous)||[]), ...((j.drives&&j.drives.current)?[j.drives.current]:[])];
     drives.forEach(d=>{ const off=d.team&&d.team.abbreviation;
       (d.plays||[]).forEach(pl=>{
-        const t=(pl.text||'').replace(/^.*?reported in as eligible\.?\s*/i,'').replace(/#\d+\s*/g,'');
+        const t=(pl.text||'').replace(/^.*?reported in as eligible\.?\s*/i,'').replace(/\(Original Play:[\s\S]*$/i,'').replace(/#\d+\s*/g,'');
         if(!t || /No Play|NULLIFIED|Timeout|END QUARTER|END GAME|Two-Minute/i.test(t) || /Kickoff|Punt/i.test(pl.type&&pl.type.text||'')) return;
         const y=+((t.match(/for (-?\d+) yards?/)||t.match(/(\d+) Yd/i)||[0,0])[1]);
         const isTD=/TOUCHDOWN/.test(t), isInt=/INTERCEPTED/.test(t), isFum=/FUMBLES/.test(t), isFG=/(field goal|\bFG\b)( is)? GOOD/i.test(t), isSack=/sacked/.test(t), isPass=/ pass /.test(t);
@@ -1449,7 +1449,7 @@ function playerTimelines(ids){
     const name="([A-Z]\\.[A-Z][a-zA-Z'\\-]*\\.?(?: [A-Z][a-zA-Z'\\-]+)?)";
     const pts={}; inGame.forEach(p=>{ pts[p.id]=0; out[p.id]=[[0,0]]; });
     plays.forEach(pl=>{
-      const t=(pl.text||'').replace(/#\d+\s*/g,''); if(/No Play|NULLIFIED/i.test(t)) return;
+      const t=(pl.text||'').replace(/\(Original Play:[\s\S]*$/i,'').replace(/#\d+\s*/g,''); if(/No Play|NULLIFIED/i.test(t)) return;
       const off=tid[pl.start&&pl.start.team&&pl.start.team.id]||'';
       const per=(pl.period&&pl.period.number)||1, cs=String(pl.clock&&pl.clock.displayValue||'15:00').split(':'), sec=(+cs[0])*60+(+cs[1]||0);
       const prog=Math.min(1,Math.max(0,((Math.min(per,4)-1)*900+(900-sec))/3600));
