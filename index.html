@@ -98,6 +98,8 @@
   .rost .hd .poscnt{font-size:11.5px;font-weight:700;color:#4b5563;margin-top:2px}
   .rost .hd .tot small{font-size:12px;color:var(--mute);font-weight:650;letter-spacing:0}
   .rslot{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);padding:7px 10px 3px;display:flex;justify-content:space-between;background:#fbfaf7;border-top:1px solid var(--soft)}
+  .bh{margin:14px 2px 6px;font-size:15px} details.arch{margin-top:14px} details.arch>summary{cursor:pointer;padding:10px 12px;background:#fff;border:1px solid var(--line,#e5e2da);border-radius:12px;list-style:none;margin-bottom:8px} details.arch>summary::before{content:'▸ ';color:#999} details.arch[open]>summary::before{content:'▾ '}
+  .spk{display:block;width:100%;max-width:160px;height:20px;margin-top:3px} .rgrid .spk{height:16px}
   .rp{display:grid;grid-template-columns:28px 1fr auto;gap:7px;align-items:center;padding:6px 10px;border-top:1px solid #f4f2ee;cursor:pointer}
   .rp img{width:28px;height:21px;object-fit:cover;object-position:top;border-radius:3px;background:#f0ede7}
   .rp .nm{font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -681,7 +683,7 @@ function rosterOne(ids, i, o){
       const cls = !live ? '' : g.state==='in' ? 'live' : g.state==='post' ? 'done' : '';
       const val = live && g.state!=='pre' ? `${fmt(p.pts)}<small>proj ${fmt(p.proj)}</small>` : `<span class="isproj">${fmt(p.proj)}</span>`;
       const meta = live && g.state==='in' ? `${p.pos} · ${vs} · ${esc(g.detail)}` : live && g.state==='post' ? `${p.pos} · ${vs} · Final` : `${p.pos} · ${vs}`;
-      h+=`<div class="rp ${cls}" ${o.edit?'data-edit':'data-pl'}="${id}"><img src="${headshot(p)}" alt="" loading="lazy"><div style="min-width:0"><div class="nm">${o.edit&&S&&S.lock.includes(id)?'🔒 ':''}${esc(shortName(p))}${p.hm?`<span class="hmb">🔨${p.hm}x</span>`:''}${stTag(p.inj)}</div><div class="meta">${swaps[id]?'↪ in for '+esc(shortName(PL[swaps[id]]))+' (out) · ':''}${meta}</div></div><div class="fp ${live&&g.state!=='pre'?'':'isproj'}">${val}</div></div>`; });
+      h+=`<div class="rp ${cls}" ${o.edit?'data-edit':'data-pl'}="${id}"><img src="${headshot(p)}" alt="" loading="lazy"><div style="min-width:0"><div class="nm">${o.edit&&S&&S.lock.includes(id)?'🔒 ':''}${esc(shortName(p))}${p.hm?`<span class="hmb">🔨${p.hm}x</span>`:''}${stTag(p.inj)}</div><div class="meta">${swaps[id]?'↪ in for '+esc(shortName(PL[swaps[id]]))+' (out) · ':''}${meta}</div>${live&&g.state!=='pre'?spark(id, RC[i%4]):''}</div><div class="fp ${live&&g.state!=='pre'?'':'isproj'}">${val}</div></div>`; });
   });
   return h+'</div>';
 }
@@ -1118,7 +1120,7 @@ function rosterColsRaw(A, B, o){
         const cls = !live ? '' : g.state==='in' ? 'live' : g.state==='post' ? 'done' : '';
         const val = live && g.state!=='pre' ? `${fmt(p.pts)}<small>proj ${fmt(p.proj)}</small>` : `<span class="isproj">${fmt(p.proj)}</span><small>${live?'projected':''}</small>`;
         const meta = live && g.state==='in' ? `${p.pos} · ${vs} · ${esc(g.detail)}` : live && g.state==='post' ? `${p.pos} · ${vs} · Final` : `${p.pos} · ${vs}`;
-        h+=`<div class="rp ${cls} ${swaps[id]?'swapped':''} ${o.edit&&S&&S.lock.includes(id)?'locked':''}" ${o.edit?'data-edit':'data-pl'}="${id}"><img src="${headshot(p)}" alt="" loading="lazy"><div style="min-width:0"><div class="nm">${o.edit&&S&&S.lock.includes(id)?'🔒 ':''}${esc(shortName(p))}${p.hm?`<span class="hmb">🔨${p.hm}x</span>`:''}${stTag(p.inj)}</div><div class="meta">${swaps[id]?'↪ in for '+esc(shortName(PL[swaps[id]]))+' (out) · ':''}${meta}</div></div><div class="fp ${live&&g.state!=='pre'?'':'isproj'}">${val}</div></div>`;
+        h+=`<div class="rp ${cls} ${swaps[id]?'swapped':''} ${o.edit&&S&&S.lock.includes(id)?'locked':''}" ${o.edit?'data-edit':'data-pl'}="${id}"><img src="${headshot(p)}" alt="" loading="lazy"><div style="min-width:0"><div class="nm">${o.edit&&S&&S.lock.includes(id)?'🔒 ':''}${esc(shortName(p))}${p.hm?`<span class="hmb">🔨${p.hm}x</span>`:''}${stTag(p.inj)}</div><div class="meta">${swaps[id]?'↪ in for '+esc(shortName(PL[swaps[id]]))+' (out) · ':''}${meta}</div>${live&&g.state!=='pre'?spark(id, RC[i%4]):''}</div><div class="fp ${live&&g.state!=='pre'?'':'isproj'}">${val}</div></div>`;
       });
     });
     return h+'</div>';
@@ -1256,7 +1258,7 @@ function paintLiveMulti(){
   $('#buildchart').innerHTML = buildChart(R, names);
   $('#vschart').innerHTML = vsChart(R, names);
   $('#slotchart').innerHTML = slotChartK(R, {live:true, names});
-  $('#rosters').innerHTML = rosterGrid(R, {mode:'live', names, swaps:E.swaps});
+  setSpark(R.flat()); $('#rosters').innerHTML = rosterGrid(R, {mode:'live', names, swaps:E.swaps});
   wirePlayerTaps();
   if(done && M.status==='set' && !paintLiveMulti._f){ paintLiveMulti._f=true; api({action:'ssFinal', id:M.id, scores:pts.map(x=>+x.toFixed(2))}).then(()=>{ M.status='final'; }).catch(()=>{}); }
 }
@@ -1413,7 +1415,7 @@ function paintLive(){
   if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M);
   if($('#hamcard') && !HAMDIRTY){ const mine=!ME?null:ME.key===M.kA?R.baseA:ME.key===M.kB?R.baseB:null; $('#hamcard').innerHTML=hamCard(M, mine||[], mine?ME.key:null); wireHam(M, paintLive); }
   $('#views').textContent = M.views ? `👀 ${M.views} view${M.views===1?'':'s'}${M.viewers>1?` · ${M.viewers} people`:''}` : '';
-  $('#rosters').innerHTML = rosterCols(R.A, R.B, {names:[M.nA, M.nB], mode:'live', swaps:R.swaps});
+  setSpark([...R.A,...R.B]); $('#rosters').innerHTML = rosterCols(R.A, R.B, {names:[M.nA, M.nB], mode:'live', swaps:R.swaps});
   wirePlayerTaps();
   recordWP([p,1-p], started);
   $('#wpchart').innerHTML = wpChart([p,1-p], started, [M.nA, M.nB], preWP([R.A,R.B]), started ? wpSeries([R.A,R.B]) : null);
@@ -1490,6 +1492,14 @@ function playerTimelines(ids){
   });
   return out;
 }
+// tiny per-player chart of points over the game (x = game clock, shared y scale so players compare)
+let SPK={}, SPKMAX=20;
+function setSpark(ids){ try{ SPK=playerTimelines(ids); SPKMAX=Math.max(20, ...ids.map(id=>Math.abs((PL[id]||{}).pts||0))); }catch(e){ SPK={}; } }
+function spark(id, col){ const p=PL[id]; if(!p) return ''; const g0=G[p.gid]; let tl=SPK[id]||SPK[p.id]; const est=!tl || !tl.length; if(est) tl=[[0,0],[g0.state==='post'?1:Math.max(0.02,1-fracLeft(g0)), p.pts||0]];
+  const last=tl[tl.length-1][1], f=Math.abs(last)>0.05 ? (p.pts||0)/last : 1, g=G[p.gid], cur=g.state==='post'?1:Math.max(0.02,1-fracLeft(g));
+  const Y=v=>(17-Math.max(-2,Math.min(17,v*f/SPKMAX*16))).toFixed(1), X=x=>(Math.min(1,x)*100).toFixed(1);
+  let d=`M0 ${Y(0)}`; if(est) d+=` L${X(cur)} ${Y(p.pts||0)}`; else { tl.forEach(([x,v])=>{ d+=` H${X(x)} V${Y(v)}`; }); d+=` H${X(cur)}`; }
+  return `<svg class="spk" viewBox="0 0 100 18" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="0" width="${X(cur)}" height="18" fill="${col}" opacity=".07"/><path d="${d} V17 H0 Z" fill="${col}" opacity=".18"/><path d="${d}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`; }
 function valAt(tl, pr){ if(!tl) return 0; if(tl.length===2 && tl[0][0]===0 && tl[0][1]===0 && tl[1][0]>0) return tl[1][1]*Math.min(1,pr/tl[1][0]);
   let v=0; for(const [x,y] of tl){ if(x<=pr+1e-9) v=y; else break; } return v; }
 // Stacked area of each roster's points by player across the three time slots, with the best rival's total dotted on top.
@@ -1623,6 +1633,7 @@ function multiCard(r){
   if(r.wp && r.state!=='final') bar=`<div class="mini">${r.wp.map((p,i)=>`<i style="width:${(p*100).toFixed(1)}%;background:${RC[i]};${i===r.seat?'':'opacity:.45'}"></i>`).join('')}</div><div class="minilbl">${r.wp.map((p,i)=>`<span style="color:${RC[i]}">${i===r.seat?'<b>':''}${esc(r.names[i])} ${Math.round(p*100)}%${i===r.seat?'</b>':''}</span>`).join('')}</div>`;
   return `<div class="bet"><div class="top"><b>${tag}${r.k}-way vs ${esc(others||'(open)')}</b><span class="amt">${esc(stake)}</span></div><div class="line">${line}</div>${bar}<div class="row" style="margin-top:8px"><a class="btn ghost sm" style="display:grid;place-items:center;text-decoration:none" href="${url}">Open</a>${act}</div></div>`;
 }
+let ARCH_OPEN=false;
 async function renderBets(fromCache){
   $('#title').textContent='My bets';
   $('#subtitle').textContent='Every matchup you built or joined, your live chances, and who owes who.';
@@ -1668,7 +1679,14 @@ async function renderBets(fromCache){
   if(!rows.length) h+=`<div class="card"><div class="muted">No matchups yet.</div><a class="btn" style="display:grid;place-items:center;text-decoration:none;margin-top:10px" href="${location.pathname}#">Build your first matchup</a></div>`;
   const order={live:0,pre:1,wait:2,declined:3,final:4};
   rows.sort((a,b)=>order[a.state]-order[b.state]);
-  rows.forEach(r=>{
+  // archived = finished and nothing left to pay; everything else (incl. declined, until removed) stays active
+  const owes=r=> r.multi ? (r.debts||[]).some(d=>!d.paid) : (r.state==='final' && r.stake && r.win!==0.5 && r.win!=null && !r.m.settledAt);
+  const isArch=r=> r.state==='final' && !owes(r);
+  const act0=rows.filter(r=>!isArch(r)), arch=rows.filter(isArch);
+  if(rows.length) h+=`<div class="bh"><b>Active</b> <span class="muted">${act0.length}</span></div>`+(act0.length?'':`<div class="card muted">No active bets right now.</div>`);
+  let archOpen=false;
+  [...act0, ...arch].forEach(r=>{
+    if(isArch(r) && !archOpen){ archOpen=true; h+=`<details class="arch" ${ARCH_OPEN?'open':''}><summary><b>Archived</b> <span class="muted">${arch.length} finished · settled</span></summary>`; }
     if(r.multi){ h+=multiCard(r); return; }
     const url=location.pathname+'#id='+r.m.id, stake=[r.stake?money(r.stake):'', r.note].filter(Boolean).join(' · ') || 'Bragging rights';
     let tag='', line='', bar='', act='';
@@ -1685,8 +1703,10 @@ async function renderBets(fromCache){
     h+=`<div class="bet"><div class="top"><b>${tag}vs ${esc(r.oppName||'(open link)')}</b><span class="amt">${esc(stake)}</span></div><div class="line">${line}</div>${bar}
       <div class="row" style="margin-top:8px"><a class="btn ghost sm" style="display:grid;place-items:center;text-decoration:none" href="${url}">Open</a>${act}</div></div>`;
   });
+  if(archOpen) h+=`</details>`;
   h+=`<div class="muted" style="margin:6px 2px 0">Chances use the same live model as the scoreboard. "Expected" is each bet times your edge — e.g. a $10 bet at 70% is worth about +$4 right now.</div>`;
   app.innerHTML=h;
+  { const a=app.querySelector('details.arch'); if(a) a.ontoggle=()=>{ ARCH_OPEN=a.open; }; }
   document.querySelectorAll('[data-cancel],[data-decline]').forEach(b=>b.onclick=async()=>{
     if(!b.dataset.sure && !b.dataset.hide){ b.dataset.sure=1; b.textContent='Tap again to '+(b.dataset.decline?'decline':'cancel'); return; }
     b.disabled=true; const id=b.dataset.cancel||b.dataset.decline;
