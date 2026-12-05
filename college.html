@@ -1254,7 +1254,7 @@ function paintLiveMulti(){
   if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M);
   if($('#hamcard') && !HAMDIRTY){ const ms=ME?Object.keys(M.seats||{}).find(x=>M.seats[x]&&M.seats[x].key===ME.key):null; $('#hamcard').innerHTML=hamCard(M, ms!=null?E.base[+ms]:[], ms!=null?ME.key:null); wireHam(M, paintLiveMulti); }
   recordWP(wp, started);
-  $('#wpchart').innerHTML = wpChart(wp, started, names, preWP(R), started ? wpSeries(R) : null);
+  $('#wpchart').innerHTML = wpChart(wp, started, names, preWP(R), started ? wpSeries(R) : null, rGames(R.flat()));
   $('#buildchart').innerHTML = buildChart(R, names);
   $('#vschart').innerHTML = vsChart(R, names);
   $('#slotchart').innerHTML = slotChartK(R, {live:true, names});
@@ -1418,16 +1418,19 @@ function paintLive(){
   setSpark([...R.A,...R.B]); $('#rosters').innerHTML = rosterCols(R.A, R.B, {names:[M.nA, M.nB], mode:'live', swaps:R.swaps});
   wirePlayerTaps();
   recordWP([p,1-p], started);
-  $('#wpchart').innerHTML = wpChart([p,1-p], started, [M.nA, M.nB], preWP([R.A,R.B]), started ? wpSeries([R.A,R.B]) : null);
+  $('#wpchart').innerHTML = wpChart([p,1-p], started, [M.nA, M.nB], preWP([R.A,R.B]), started ? wpSeries([R.A,R.B]) : null, rGames([...R.A,...R.B]));
   $('#buildchart').innerHTML = buildChart([R.A,R.B], [M.nA, M.nB]);
   $('#vschart').innerHTML = vsChart([R.A,R.B], [M.nA, M.nB]);
   $('#slotchart').innerHTML = slotChart(R.A, R.B, {live:true, names:[M.nA, M.nB]});
 }
-function wpChart(cur, started, names, pre, series){
-  const K=cur.length, W=600,H=130,top=6, LW=K>2?96:0, PW=W-LW, t0=new Date(GAMES[0]?.date||Date.now()).getTime()-10*60000, t1=Math.max(...GAMES.map(g=>new Date(g.date).getTime()))+3.6*3600000;
+// only the games this matchup's players are in, so an empty Friday doesn't stretch the time axis
+const rGames=ids=>[...new Set(ids.map(id=>PL[id]&&PL[id].gid).filter(Boolean))].map(g=>G[g]).filter(Boolean).sort((a,b)=>new Date(a.date)-new Date(b.date));
+function wpChart(cur, started, names, pre, series, gs){
+  const GS=gs&&gs.length?gs:GAMES;
+  const K=cur.length, W=600,H=130,top=6, LW=K>2?96:0, PW=W-LW, t0=new Date(GS[0]?.date||Date.now()).getTime()-10*60000, t1=Math.max(...GS.map(g=>new Date(g.date).getTime()))+3.6*3600000;
   const X=t=>Math.min(PW,Math.max(0,(t-t0)/(t1-t0)*PW)), Y=v=>top+(1-v)*H;
   let s=`<svg viewBox="0 0 ${W} ${top+H+30}"><rect x="0" y="${top}" width="${PW}" height="${H}" fill="#f0ede7" rx="3"/>`;
-  const tk=new Date(GAMES[0]?.date||Date.now()).getTime();
+  const tk=new Date(GS[0]?.date||Date.now()).getTime();
   const pts=(series && series.length>2 ? series : WPH).filter(x=>x[0]>=tk && x[1].length===K);
   let ex=0;
   if(started){
@@ -1445,11 +1448,11 @@ function wpChart(cur, started, names, pre, series){
     // before kickoff: show where everyone starts
     if(K===2){ s+=`<rect x="0" y="${top}" width="14" height="${H}" fill="${RC[1]}"/><rect x="0" y="${Y(cur[0])}" width="14" height="${top+H-Y(cur[0])}" fill="${RC[0]}"/>`; }
     else for(let i=0;i<K;i++) s+=`<line x1="0" x2="${PW}" y1="${Y(cur[i])}" y2="${Y(cur[i])}" stroke="${RC[i]}" stroke-width="1.6" stroke-dasharray="4 4" opacity=".7"/><circle cx="6" cy="${Y(cur[i])}" r="3.5" fill="${RC[i]}"/>`;
-    s+=`<text x="${PW/2}" y="${top+14}" text-anchor="middle" font-size="10.5" fill="#8a8f98">Pre-game chances · chart fills in from kickoff (${GAMES[0]?kickLocal(GAMES[0].date):''})</text>`;
+    s+=`<text x="${PW/2}" y="${top+14}" text-anchor="middle" font-size="10.5" fill="#8a8f98">Pre-game chances · chart fills in from kickoff (${GS[0]?kickLocal(GS[0].date):''})</text>`;
   }
   const ref=K===2?.5:1/K;
   s+=`<line x1="0" x2="${PW}" y1="${Y(ref)}" y2="${Y(ref)}" stroke="${K===2?'#fff':'#8a8f98'}" stroke-dasharray="3 3" opacity=".85"/>`;
-  SLOTS.forEach(sl=>{ const g=GAMES.find(x=>x.slot===sl.k); if(!g) return; const x=X(new Date(g.date).getTime()); s+=`<line x1="${x}" x2="${x}" y1="${top}" y2="${top+H+4}" stroke="#15171b" stroke-width="1"/><text x="${x+3}" y="${top+H+15}" font-size="10" font-weight="700" fill="#2b2f36">${sl.n}</text>`; });
+  SLOTS.forEach(sl=>{ const g=GS.find(x=>x.slot===sl.k); if(!g) return; const x=X(new Date(g.date).getTime()); s+=`<line x1="${x}" x2="${x}" y1="${top}" y2="${top+H+4}" stroke="#15171b" stroke-width="1"/><text x="${x+3}" y="${top+H+15}" font-size="10" font-weight="700" fill="#2b2f36">${sl.n}</text>`; });
   if(K>2){ // name + current chance for every roster, spread so labels don't collide
     const ord=cur.map((p,i)=>({i,y:Y(p)})).sort((a,b)=>a.y-b.y); for(let j=1;j<ord.length;j++) if(ord[j].y-ord[j-1].y<14) ord[j].y=ord[j-1].y+14;
     const over=ord[ord.length-1].y-(top+H-2); if(over>0) ord.forEach(o=>o.y-=over);
