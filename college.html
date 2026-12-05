@@ -48,6 +48,7 @@
   .hmset{margin-top:12px;padding-top:10px;border-top:1px solid var(--soft)} .hmv{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:700} .hmv input{width:64px;padding:6px 8px;font-size:14px}
   .hmb{display:inline-block;margin-left:5px;font-size:10.5px;font-weight:800;color:#fff;background:#b45309;border-radius:6px;padding:1px 5px;vertical-align:1px}
   .hamcard select{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:9px;font-size:14px;background:#fff} .hamrow{display:grid;grid-template-columns:58px 1fr;gap:8px;align-items:center;margin-top:6px}
+  a.pill{text-decoration:none;color:inherit;display:inline-block} a.pill.on{color:#fff}
   .sorttg{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin:6px 0 8px;font-size:12px;color:var(--mute)} .sorttg span{margin-right:4px}
   .sorttg button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer;color:var(--ink)} .sorttg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
   .slothd{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:12px 0 6px}
@@ -934,6 +935,7 @@ function renderBuilder(){
   // 1 · games
   const onCount=GAMES.filter(g=>gameOn(S,g.id)).length;
   h += `<div class="card"><div class="step"><b>1</b><h2 style="margin:0">Players &amp; games</h2></div>`;
+  h += `<div class="row" style="margin-bottom:8px"><span class="muted" style="min-width:52px">League</span><a class="pill ${LG==='nfl'?'on':''}" href="index.html">🏈 NFL</a><a class="pill ${LG==='cfb'?'on':''}" href="college.html">🎓 College</a></div>`;
   h += `<div class="row" style="margin-bottom:8px"><span class="muted" style="min-width:52px">Players</span>${[2,3,4].map(k=>`<button class="pill ${S.k===k?'on':''}" data-k="${k}">${k===2?'Head-to-head':k+'-way'}</button>`).join('')}</div>`;
   h += `    <div class="row" style="margin-bottom:6px"><span class="muted" style="min-width:52px">Games</span><button class="pill ${S.allGames?'on':''}" data-all="1">All games (${GAMES.length})</button><button class="pill ${S.allGames?'':'on'}" data-all="0">Pick games${S.allGames?'':' · '+onCount}</button></div>`;
   if(!S.allGames){
