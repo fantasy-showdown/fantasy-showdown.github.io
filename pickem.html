@@ -25,11 +25,14 @@
   .tbl td{padding:6px 2px;border-top:1px solid var(--soft);text-align:center;vertical-align:middle}
   .tbl td.gm{text-align:left;font-size:12px;line-height:1.25;min-width:70px}
   .tbl td{padding:6px 1px}
-  .gm b{font-size:13.5px} .gm .t{color:var(--mute);font-size:11px}
+  .gm b{font-size:13px} .gm .t{color:var(--mute);font-size:10.5px;margin-top:1px}
+  .tl{display:flex;align-items:center;gap:4px;line-height:1.35;white-space:nowrap} .tl img,.tl i{width:16px;height:16px;object-fit:contain;flex:0 0 16px}
+  .tl sup{font-size:8.5px;color:var(--mute);font-weight:700;margin-right:1px} .tl .rec{font-size:10px;color:var(--mute)} .tl .scr{margin-left:auto;font-weight:800;font-size:12.5px}
+  .tblwrap{overflow-x:auto;margin:0 -12px;padding:0 12px}
   .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:#fff}
   .seg button{border:0;background:#fff;font:inherit;font-size:12px;font-weight:800;padding:8px 4px;min-width:38px;cursor:pointer;color:var(--ink)}
   .seg button+button{border-left:1px solid var(--line)}
-  .tbl.c4 .seg button{min-width:32px;padding:8px 2px;font-size:11px} .tbl.c4 td.gm{min-width:62px;font-size:11.5px}
+  .tbl.c4 .seg button{min-width:30px;padding:8px 1px;font-size:10.5px} .tbl.c4 td.gm{min-width:60px;font-size:11.5px} .tbl.c4 .tl b{font-size:12px} .tbl.c4 .tl .scr{font-size:11.5px}
   .seg button.on{background:var(--acc);color:#fff} .seg button.on.ok{background:var(--win)} .seg button.on.bad{background:var(--lose)}
   .seg button.res:not(.on){box-shadow:inset 0 -3px 0 var(--win)}
   .seg button:disabled{cursor:default} .seg.lock button:not(.on){color:#b4b7bd}
@@ -93,7 +96,7 @@ async function loadGames(lg, dates){
     : `https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates=${date}&groups=80&limit=100`;
   const all=await Promise.all([].concat(dates).map(d=>fetch(url(d)).then(r=>r.json()).catch(()=>({events:[]})))), seen=new Set();
   GAMES=all.flatMap(j=>j.events||[]).filter(e=>!seen.has(e.id) && seen.add(e.id)).map(e=>{ const c=e.competitions[0], t=(e.status||{}).type||{};
-    const side=x=>({id:String(x.team.id), abbr:x.team.abbreviation, name:x.team.shortDisplayName||x.team.displayName, score:x.score, rank:(x.curatedRank||{}).current, win:!!x.winner, q:(x.linescores||[]).map(l=>+l.value||0)});
+    const side=x=>({id:String(x.team.id), abbr:x.team.abbreviation, name:x.team.shortDisplayName||x.team.displayName, score:x.score, rank:(x.curatedRank||{}).current, win:!!x.winner, q:(x.linescores||[]).map(l=>+l.value||0), logo:x.team.logo||'', rec:((x.records||[])[0]||{}).summary||''});
     const home=c.competitors.find(x=>x.homeAway==='home'), away=c.competitors.find(x=>x.homeAway==='away'), odds=(c.odds||[])[0]||{};
     return { id:String(e.id), date:e.date, tbd:c.timeValid===false, state:t.state||'pre', detail:t.shortDetail||'', period:(e.status||{}).period||0, half:t.name==='STATUS_HALFTIME', away:side(away), home:side(home),
       ou:odds.overUnder!=null?+odds.overUnder:null, line:odds.details||'', note:((c.notes||[])[0]||{}).headline||'', tv:((c.broadcasts||[])[0]||{}).names?.join('/')||'' };
@@ -150,14 +153,15 @@ function render(){
   if(PLAYERS.length) h+=`<div class="who"><span class="muted">Picking:</span>${PLAYERS.map(p=>`<button class="pill ${ME&&p.key===ME.key?'on':''}" data-who="${p.key}">${esc(p.name)}</button>`).join('')}<button class="pill" id="addp">+ Add player</button></div>`;
   if(!ME || ADDING) h+=signInHtml();
   if(!C.includes('h') && ME) h+=`<div class="row" style="margin:2px 0 8px"><button class="btn ghost sm" id="addh">+ Add Halftime leader column</button><span class="muted">adds it for everyone in this pick'em</span></div>`;
-  h+=`<table class="tbl ${C.length>=4?'c4':''}"><tr><th>Game</th>${C.map(k=>`<th>${COLS[k].n}</th>`).join('')}</tr>`;
+  h+=`<div class="tblwrap"><table class="tbl ${C.length>=4?'c4':''}"><tr><th>Game</th>${C.map(k=>`<th>${COLS[k].n}</th>`).join('')}</tr>`;
   GS.forEach(g=>{ const L=locked(g), m=MINE[g.id]||{};
     const seg=(k, opts)=>{ const a=answer(g,k); return `<div class="seg ${L?'lock':''}">${opts.map(([v,lab])=>{ const on=m[k]===v;
       return `<button class="${on?'on':''}${on&&a&&a!=='P'?(a===v?' ok':' bad'):''}${!on&&a===v?' res':''}" data-g="${g.id}" data-k="${k}" data-v="${v}" ${L?'disabled':''}>${esc(lab)}</button>`; }).join('')}</div>`; };
     const tm=[[g.away.id,g.away.abbr],[g.home.id,g.home.abbr]], Lo=lineOf(g);
-    h+=`<tr><td class="gm"><b>${esc(g.away.abbr)} @ ${esc(g.home.abbr)}</b><div class="t">${g.state==='pre'?esc(kick(g))+(L?' 🔒':''):`${esc(g.away.score)}-${esc(g.home.score)} · ${esc(g.detail)}`}</div>${C.includes('o')&&Lo!=null?`<div class="t">O/U ${Lo}</div>`:''}${g.note?`<div class="t">${esc(g.note.replace(/ Championship.*/,' Champ'))}</div>`:''}</td>`+
+    const tl=t=>`<div class="tl">${t.logo?`<img src="${esc(t.logo)}" alt="" loading="lazy">`:'<i></i>'}<b>${t.rank&&t.rank<26?`<sup>${t.rank}</sup>`:''}${esc(t.abbr)}</b>${g.state!=='pre'?`<span class="scr">${esc(t.score)}</span>`:`<span class="rec">${esc(t.rec)}</span>`}</div>`;
+    h+=`<tr><td class="gm">${tl(g.away)}${tl(g.home)}<div class="t">${g.state==='pre'?esc(kick(g))+(L?' 🔒':''):esc(g.detail)}</div><div class="t">${[g.line&&g.line!=='EVEN'?esc(g.line):g.line?'Even':'', Lo!=null?'O/U '+Lo:''].filter(Boolean).join(' · ')}</div>${g.note?`<div class="t">${esc(g.note.replace(/ Championship.*/,' Champ'))}</div>`:''}</td>`+
       C.map(k=>`<td>${k==='o' ? (Lo==null?'<span class="muted">no line</span>':seg('o',[['O','O'],['U','U']])) : seg(k,tm)}</td>`).join('')+`</tr>`; });
-  h+=`</table>`;
+  h+=`</table></div>`;
   h+=`<div style="margin-top:10px"><div class="muted">Tiebreaker: total points in ${last?esc(last.away.abbr+' @ '+last.home.abbr):'the last game'}</div><input id="tb" inputmode="numeric" placeholder="e.g. 51" value="${esc(TB)}" ${last&&locked(last)?'disabled':''}></div>`;
   if(ME && !GS.every(locked)) h+=`<div class="savebar"><button class="btn" id="save" style="width:100%">${DIRTY?'Save '+esc(ME.name)+'’s picks':ENTRIES[ME.key]&&ENTRIES[ME.key].raw?'Saved ✓':'Save my picks'}</button></div>`;
   h+=`</div>`;
@@ -193,7 +197,7 @@ function renderSetup(){
     <div class="muted" style="margin-top:6px">Pick these for every game:</div>
     ${Object.entries(COLS).map(([k,c])=>`<label class="chk"><input type="checkbox" data-col="${k}" ${CFG.cols[k]?'checked':''}> ${c.n}${k==='o'?' (over/under the betting total, locked in when you start)':k==='f'?' (which team scores first)':k==='h'?' (who leads at halftime; a tie at the half doesn’t count)':''}</label>`).join('')}
     <div class="muted" style="margin-top:10px">Games (${GAMES.filter(g=>!CFG.skip[g.id]).length} of ${GAMES.length}) — tap to leave one out:</div>
-    ${GAMES.map(g=>`<label class="chk"><input type="checkbox" data-gm="${g.id}" ${CFG.skip[g.id]?'':'checked'}> ${esc(g.away.abbr)} @ ${esc(g.home.abbr)} <span class="muted">· ${esc(kick(g))}${g.note?' · '+esc(g.note):''}</span></label>`).join('') || '<div class="muted">No games found for this day.</div>'}
+    ${GAMES.map(g=>{ const lg=t=>t.logo?`<img src="${esc(t.logo)}" alt="" style="width:18px;height:18px;object-fit:contain;vertical-align:-4px">`:''; return `<label class="chk"><input type="checkbox" data-gm="${g.id}" ${CFG.skip[g.id]?'':'checked'}><span>${lg(g.away)} <b>${esc(g.away.abbr)}</b> <span class="muted">${esc(g.away.rec)}</span> @ ${lg(g.home)} <b>${esc(g.home.abbr)}</b> <span class="muted">${esc(g.home.rec)}</span><br><span class="muted">${esc(kick(g))}${g.line?' · '+esc(g.line):''}${g.ou!=null?' · O/U '+g.ou:''}${g.note?' · '+esc(g.note):''}</span></span></label>`; }).join('') || '<div class="muted">No games found for this day.</div>'}
     ${ME?'':signInHtml()}
     <button class="btn" id="mkpool" style="width:100%;margin-top:12px" ${GAMES.length?'':'disabled'}>Start the pick'em</button></div>`;
   $('#app').innerHTML=h;
