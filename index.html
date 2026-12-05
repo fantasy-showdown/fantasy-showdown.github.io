@@ -49,6 +49,8 @@
   .hmb{display:inline-block;margin-left:5px;font-size:10.5px;font-weight:800;color:#fff;background:#b45309;border-radius:6px;padding:1px 5px;vertical-align:1px}
   .hamcard select{width:100%;padding:7px 8px;border:1px solid var(--line);border-radius:9px;font-size:14px;background:#fff} .hamrow{display:grid;grid-template-columns:58px 1fr;gap:8px;align-items:center;margin-top:6px}
   a.pill{text-decoration:none;color:inherit;display:inline-block} a.pill.on{color:#fff}
+  .fields{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-bottom:8px} .fld{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--mute);font-weight:700;text-transform:uppercase;letter-spacing:.03em} .fld.wide{grid-column:1/-1}
+  .fld select{appearance:none;-webkit-appearance:none;border:1px solid var(--line);border-radius:10px;padding:9px 30px 9px 11px;font:inherit;font-size:15px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--ink);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%236b7280' stroke-width='1.8'/%3E%3C/svg%3E") no-repeat right 11px center}
   .sorttg{display:flex;align-items:center;gap:4px;justify-content:flex-end;margin:6px 0 8px;font-size:12px;color:var(--mute)} .sorttg span{margin-right:4px}
   .sorttg button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer;color:var(--ink)} .sorttg button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
   .slothd{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:12px 0 6px}
@@ -935,9 +937,11 @@ function renderBuilder(){
   // 1 · games
   const onCount=GAMES.filter(g=>gameOn(S,g.id)).length;
   h += `<div class="card"><div class="step"><b>1</b><h2 style="margin:0">Players &amp; games</h2></div>`;
-  h += `<div class="row" style="margin-bottom:8px"><span class="muted" style="min-width:52px">League</span><a class="pill ${LG==='nfl'?'on':''}" href="index.html">🏈 NFL</a><a class="pill ${LG==='cfb'?'on':''}" href="college.html">🎓 College</a></div>`;
-  h += `<div class="row" style="margin-bottom:8px"><span class="muted" style="min-width:52px">Players</span>${[2,3,4].map(k=>`<button class="pill ${S.k===k?'on':''}" data-k="${k}">${k===2?'Head-to-head':k+'-way'}</button>`).join('')}</div>`;
-  h += `    <div class="row" style="margin-bottom:6px"><span class="muted" style="min-width:52px">Games</span><button class="pill ${S.allGames?'on':''}" data-all="1">All games (${GAMES.length})</button><button class="pill ${S.allGames?'':'on'}" data-all="0">Pick games${S.allGames?'':' · '+onCount}</button></div>`;
+  const opt=(v,lab,on)=>`<option value="${v}" ${on?'selected':''}>${lab}</option>`;
+  h += `<div class="fields">
+    <label class="fld"><span>League</span><select id="selLg">${opt('nfl','🏈 NFL',LG==='nfl')}${opt('cfb','🎓 College',LG==='cfb')}</select></label>
+    <label class="fld"><span>Players</span><select id="selK">${[2,3,4].map(k=>opt(k, k===2?'Head-to-head':k+'-way', S.k===k)).join('')}</select></label>
+    <label class="fld wide"><span>Games</span><select id="selAll">${opt('1',`All games (${GAMES.length})`,S.allGames)}${opt('0',`Pick games${S.allGames?'':' · '+onCount+' on'}`,!S.allGames)}</select></label></div>`;
   if(!S.allGames){
     SLOTS.forEach(s=>{ const gs=GAMES.filter(g=>g.slot===s.k); if(!gs.length) return;
       h += `<div class="slothd">${s.n} · ${kickLocal(gs[0].date)}</div>`;
@@ -951,24 +955,25 @@ function renderBuilder(){
   const LS=liveSlots(S), n=rosterSize(S.cfg), placed=slotTotal(S);
   // 2 · time slots
   h += `<div class="card"><div class="step"><b>2</b><h2 style="margin:0">Players per time slot</h2></div>
-    <div class="muted" style="margin-bottom:6px">${PER_SLOT} per window so there's always someone to watch. A one-game window like Sunday night may get fewer.</div><div class="posgrid">` +
+    <div class="muted" style="margin-bottom:6px">${PER_SLOT} per window so there's always someone to watch. A window with only one game may get fewer.</div><div class="posgrid">` +
     LS.map(s=>`<div class="posc"><b>${({fri:'Fri',early:LG==='cfb'?'Noon':'Early',late:'Late',night:'Night',mon:'Mon'})[s.k]||s.n}</b>${stepper('slot-'+s.k, S.slots[s.k]||0, s.n)}</div>`).join('') + `</div>
     <div class="muted" style="margin-top:6px">${placed} players per roster${S.slotsManual?` · <a href="#" id="slotauto">${S.preset==='custom'?'match the roster':'reset to '+PER_SLOT+' each'}</a>`:''}</div>
     ${placed!==n?`<div class="note" style="margin-top:10px"><b>${n} roster spots, ${placed} time-slot spots.</b> ${placed>n?`<button class="btn sm" id="fillflex" style="margin:6px 6px 0 0">Add ${placed-n} Flex spot${placed-n>1?'s':''}</button>`:''}<button class="btn ghost sm" id="slotauto2" style="margin-top:6px">Spread ${n} across the time slots</button></div>`:''}</div>`;
   // 3 · game mode
   const PM=PRESETS[S.preset]||PRESETS.custom;
-  h += `<div class="card"><div class="step"><b>3</b><h2 style="margin:0">Game mode</h2></div><div class="modes">` +
+  h += `<div class="card"><div class="step"><b>3</b><h2 style="margin:0">Game mode</h2></div>` +
     (()=>{ const ok=modeOk(S); const bad=Object.keys(PRESETS).filter(k=>!ok[k]);
-      return Object.entries(PRESETS).map(([k,p])=>`<button class="mode ${S.preset===k?'on':''} ${ok[k]?'':'dis'}" ${ok[k]?`data-preset="${k}"`:'disabled'} title="${ok[k]?'':'Not enough players in these games'}">${p.e} ${p.n}</button>`).join('') +
-        (bad.length?`</div><div class="muted" style="font-size:12px;margin-top:6px">Grayed out: these games don't have enough of those players${S.k>2?' with '+S.k+' rosters':''}. Add games or drop a time slot.</div><div>`:''); })() + `</div>
+      return `<div class="fields"><label class="fld wide"><span>Mode</span><select id="selMode">${Object.entries(PRESETS).map(([k,p])=>`<option value="${k}" ${S.preset===k?'selected':''} ${ok[k]?'':'disabled'}>${p.e} ${p.n}${ok[k]?'':' — not enough players'}</option>`).join('')}</select></label>
+        <label class="fld"><span>🔨 Hammers</span><select id="selHm">${[0,1,2,3].map(n=>opt(n, n?n+(n>1?' hammers':' hammer'):'Off', (S.hm||[]).length===n)).join('')}</select></label></div>` +
+        (bad.length?`<div class="muted" style="font-size:12px;margin-top:4px">${bad.length} mode${bad.length>1?'s':''} unavailable: these games don't have enough of those players${S.k>2?' for '+S.k+' rosters':''}.</div>`:''); })() + `
     <div class="modedesc">${esc(PM.d)}<div><b>${cfgText(S.cfg)}</b>${S.cap?` · max ${S.cap} proj each`:''} · ${n} per roster</div></div>
     <details class="tweak" id="tweak" ${S.preset==='custom'||S._tw?'open':''}><summary>Customize lineup</summary>
     <div class="posgrid" style="margin-top:8px">` +
     POSLIST.map(k=>`<div class="posc ${S.cfg[k]?'':'zero'}"><b>${POSLBL[k]}</b>${stepper('pos-'+k, S.cfg[k]||0, POSLBL[k])}</div>`).join('') + `</div>
     ${S.cfg.FLEX?'<div class="muted" style="font-size:12px;margin-top:4px">Flex = any RB, WR or TE.</div>':''}
     <div class="row" style="margin-top:8px"><span class="muted">Max projection per player</span>${stepper('cap', S.cap?S.cap:'Off', 'cap')}</div></details>
-    <div class="hmset"><div class="row"><span class="muted" style="font-weight:700">🔨 Hammers</span>${[0,1,2,3].map(n=>`<button class="pill ${(S.hm||[]).length===n?'on':''}" data-hmn="${n}">${n?n:'Off'}</button>`).join('')}</div>
-      ${(S.hm||[]).length?`<div class="row" style="margin-top:6px">${S.hm.map((m,i)=>`<label class="hmv">#${i+1} <input type="number" step="0.05" min="1.05" max="3" inputmode="decimal" value="${m}" data-hmv="${i}">x</label>`).join('')}</div>
+    <div class="hmset" ${(S.hm||[]).length?'':'style="display:none"'}>
+      ${(S.hm||[]).length?`<div class="row"><span class="muted" style="font-weight:700">🔨 Multipliers</span>${S.hm.map((m,i)=>`<label class="hmv">#${i+1} <input type="number" step="0.05" min="1.05" max="3" inputmode="decimal" value="${m}" data-hmv="${i}">x</label>`).join('')}</div>
       <div class="muted" style="font-size:12px;margin-top:4px">Each player puts these on players from their own roster, up to that player’s kickoff. A hammered player’s points are multiplied.</div>`:''}</div></div>`;
   // 4 · rosters
   h += `<div class="card"><div class="step"><b>4</b><h2 style="margin:0">Balanced rosters</h2></div>`;
@@ -1020,7 +1025,12 @@ function playerMenu(id){
 }
 function wireBuilder(){
   const y=()=>window.scrollY, keep=f=>{ const s=y(); S._touched=true; f(); renderBuilder(); window.scrollTo(0,s); };
-  document.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>keep(()=>{ S.allGames = b.dataset.all==='1'; if(!S.allGames && GAMES.every(g=>S.games[g.id].on)) GAMES.forEach(g=>S.games[g.id].on = g.slot==='night'); }));
+  const sel=(id,f)=>{ const e=$(id); if(e) e.onchange=()=>f(e.value); };
+  sel('#selLg', v=>{ if(v!==LG) location.href = v==='cfb' ? 'college.html' : 'index.html'; });
+  sel('#selK', v=>keep(()=>{ S.k=+v; S.seed=0; if(S.k>2) S.opp=null; fitSlots(S); }));
+  sel('#selAll', v=>keep(()=>{ S.allGames = v==='1'; if(!S.allGames && GAMES.every(g=>S.games[g.id].on)) GAMES.forEach(g=>S.games[g.id].on = g.slot==='night'); }));
+  sel('#selMode', v=>keep(()=>setPreset(S, v)));
+  sel('#selHm', v=>keep(()=>{ const n=+v, D=[2,1.5,1.25]; S.hm=Array.from({length:n},(_,i)=>(S.hm||[])[i]||D[i]); }));
   document.querySelectorAll('[data-gon]').forEach(b=>b.onchange=()=>keep(()=>{ S.games[b.dataset.gon].on=b.checked; }));
   document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>keep(()=>setPreset(S, b.dataset.preset)));
   const tw=$('#tweak'); if(tw) tw.ontoggle=()=>{ S._tw=tw.open; };
