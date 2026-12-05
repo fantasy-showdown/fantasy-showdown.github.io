@@ -29,6 +29,8 @@
   .tbl tr:nth-child(odd) td{background:#fcfcfa} .tbl td.gm{padding-left:4px}
   .grid th,.grid td{border:1px solid #e3e1da} .grid td.g0,.grid th.g0{border-left:2px solid #c9c6bd}
   .acct{display:flex;align-items:center;gap:8px;justify-content:space-between;background:#fff;border:1px solid var(--line);border-radius:12px;padding:7px 10px;margin:0 0 10px;font-size:13.5px} .acct button{font-size:12.5px;padding:5px 10px}
+  .props{margin-top:12px;border-top:2px solid var(--line);padding-top:8px} .ph{margin-bottom:6px} .ptbl td.pq{text-align:left;font-size:13px;line-height:1.3;padding:7px 6px} .ptbl .t{font-size:11px;color:var(--mute);margin-top:2px}
+  .ptbl .seg button{min-width:44px;font-size:12.5px} .addp{margin-top:8px;font-size:13px} .addp summary{cursor:pointer;color:var(--acc);font-weight:600} .addp .row{flex-wrap:wrap;gap:6px;margin:6px 0}
   .opts{border:1px solid #e3e1da;border-radius:10px;padding:0 10px;margin-top:6px} .opts .chk:first-child{border-top:0}
   .gm b{font-size:13px} .gm .t{color:var(--mute);font-size:10.5px;margin-top:1px}
   .tl{display:flex;align-items:center;gap:4px;line-height:1.35;white-space:nowrap} .tl img,.tl i{width:16px;height:16px;object-fit:contain;flex:0 0 16px}
@@ -99,9 +101,20 @@ const SLATES=[{lg:'cfb', date:ymd(SAT), dates:[ymd(plus(SAT,-1)), ymd(SAT)], lab
               {lg:'nfl', date:ymd(SUN), dates:[ymd(SUN), ymd(plus(SUN,1))], label:`NFL · ${md(SUN)} – ${md(plus(SUN,1))}`}];
 const COLS={w:{n:'Outright winner',g:'W'}, s:{n:'Winner vs spread',g:'ATS'}, h:{n:'Halftime leader',g:'Half'}, f:{n:'First score',g:'1st'}, o:{n:'Total',g:'Tot'}};
 const ORDER=['w','h','f','s','o'];
-let CFG={slate:0, cols:{w:true,s:true,h:true,f:true,o:true}, skip:{}};
+let CFG={slate:0, cols:{w:true,s:true,h:true,f:true,o:true}, props:{dst:true,safety:true,ot:true}, skip:{}};
+// whole-slate yes/no props
+const PROPS={
+  dst:   {q:'Defensive or special teams TD in any game?', d:'pick-six, fumble return, kick or punt return, blocked kick'},
+  safety:{q:'A safety in any game?'},
+  ot:    {q:'Any game goes to overtime?'},
+  close: {q:'Any game decided by 3 points or fewer?'},
+  fifty: {q:'Any team scores 50+?'},
+  shut:  {q:'Any team held scoreless?'},
+  upset: {q:'A 10+ point underdog wins outright?', d:'uses the spreads locked in for this pick\'em'},
+};
+const PORDER=Object.keys(PROPS);
 
-let GAMES=[], POOL=null, ENTRIES={}, MINE={}, TB='', DIRTY=false, timer=null, FIRST={};
+let GAMES=[], POOL=null, ENTRIES={}, MINE={}, TB='', DIRTY=false, timer=null, FIRST={}, PLAYS={}, PLAT={};
 const poolId=()=>(location.hash.match(/p=([A-Za-z0-9]+)/)||[])[1];
 const D=()=>{ const d=POOL ? POOL.data : SLATES[CFG.slate]; return {...d, dates:d.dates||[d.date]}; };
 
@@ -131,9 +144,31 @@ const cols=()=>{ const c=POOL ? [...new Set([...(POOL.data.cols||[]), ...extraCo
 const lineOf=g=>POOL && POOL.data.lines && POOL.data.lines[g.id]!=null ? POOL.data.lines[g.id] : g.ou;
 
 // who scored first: from ESPN play-by-play once a game is under way
-async function loadFirst(){ await Promise.all(inPool().filter(g=>g.state!=='pre' && !FIRST[g.id] && cols().includes('f')).map(async g=>{
-  try{ const j=await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${D().lg==='nfl'?'nfl':'college-football'}/summary?event=${g.id}`).then(r=>r.json());
-    const sp=(j.scoringPlays||[])[0]; if(sp && sp.team) FIRST[g.id]=String(sp.team.id); }catch(e){} })); }
+async function loadFirst(){ const needP=props().some(p=>p==='dst'||p==='safety'), now=Date.now();
+  await Promise.all(inPool().filter(g=>g.state!=='pre' && ((!FIRST[g.id] && cols().includes('f')) || (needP && !(PLAYS[g.id]&&PLAYS[g.id].done) && !(PLAT[g.id]>now-110000)))).map(async g=>{
+  try{ PLAT[g.id]=now; const j=await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${D().lg==='nfl'?'nfl':'college-football'}/summary?event=${g.id}`).then(r=>r.json());
+    const sps=j.scoringPlays||[], sp=sps[0]; if(sp && sp.team) FIRST[g.id]=String(sp.team.id);
+    PLAYS[g.id]={done:g.state==='post', list:sps.map(p=>({t:((p.type||{}).text||'')+' '+(p.text||''), ty:(p.type||{}).text||'', team:(p.team||{}).abbreviation||'', q:(p.period||{}).number||0}))}; }catch(e){} })); }
+const props=()=>{ if(!POOL) return PORDER.filter(k=>CFG.props[k]); const a=[...(POOL.data.props||[]), ...Object.keys(POOL.paid||{}).filter(k=>k.startsWith('@prop|')).map(k=>k.slice(6))]; return PORDER.filter(k=>a.includes(k)); };
+// which games a prop covers: games kicking off after it was added
+function propScope(k){ const added=(POOL.data.props||[]).includes(k) ? Date.parse(POOL.created)||0 : Date.parse(((POOL.paid||{})['@prop|'+k]||{}).at)||0;
+  return inPool().filter(g=>g.tbd || new Date(g.date).getTime()>=added-60000); }
+const propLocked=k=>propScope(k).some(locked);
+const propLock=k=>{ const gs=propScope(k).filter(g=>!g.tbd); return gs.length ? gs.reduce((a,g)=>new Date(g.date)<new Date(a.date)?g:a) : null; };
+const isDst=p=>/interception|fumble return|fumble recovery \(opp|punt return|kickoff return|kick return|blocked|missed field goal return|defensive touchdown/i.test(p.ty) && !/safety|two-point|2pt|conversion|own\)/i.test(p.ty);
+const QN=q=>q>4?'OT':'Q'+q;
+// prop result: {a:'Y'|'N'|null, why}
+function propAnswer(k){ const gs=propScope(k), fin=gs.length && gs.every(g=>g.state==='post'), vs=g=>`${g.away.abbr}-${g.home.abbr}`;
+  const yes=why=>({a:'Y', why}), no=()=>fin?{a:'N', why:''}:{a:null, why:''};
+  if(k==='dst'||k==='safety'){ for(const g of gs){ const pl=(PLAYS[g.id]||{}).list||[]; const hit=pl.find(p=>k==='dst'?isDst(p):/safety/i.test(p.ty)); if(hit) return yes(`${hit.ty.replace(/ Touchdown$/,' TD')} · ${hit.team} ${QN(hit.q)} (${vs(g)})`); }
+    if(fin && gs.some(g=>!PLAYS[g.id])) return {a:null, why:''}; return no(); }
+  if(k==='ot'){ const g=gs.find(g=>g.period>4 || (g.home.q||[]).length>4 || /OT/.test(g.detail)); return g?yes(vs(g)):no(); }
+  if(k==='fifty'){ for(const g of gs) for(const t of [g.away,g.home]) if(+t.score>=50) return yes(`${t.abbr} ${t.score}`); return no(); }
+  if(k==='close'){ const g=gs.find(g=>g.state==='post' && Math.abs(g.home.score-g.away.score)<=3); return g?yes(`${g.away.abbr} ${g.away.score}, ${g.home.abbr} ${g.home.score}`):no(); }
+  if(k==='shut'){ for(const g of gs) if(g.state==='post') for(const t of [g.away,g.home]) if(+t.score===0) return yes(`${t.abbr} 0`); return no(); }
+  if(k==='upset'){ const g=gs.find(g=>{ const sp=spreadOf(g); if(sp==null || g.state!=='post' || Math.abs(sp)<10) return false; const dog=sp<0?g.away:g.home; return dog.win; });
+    return g?yes(`${(spreadOf(g)<0?g.away:g.home).abbr} +${Math.abs(spreadOf(g))}`):no(); }
+  return {a:null, why:''}; }
 // correct answer for each column (null = not decided yet; 'P' = push on the total)
 function answer(g, k){
   if(k==='w') return g.state==='post' ? (g.home.win?g.home.id:g.away.win?g.away.id:'P') : null;
@@ -160,7 +195,8 @@ function switchTo(key, quiet){ const p=PLAYERS.find(x=>x.key===key); if(!p) retu
   const e=ENTRIES[key]; MINE=e?JSON.parse(JSON.stringify(e.picks)):{}; TB=e?e.tb:''; }
 
 function score(e){ let w=0,l=0,open=0; inPool().forEach(g=>cols().forEach(k=>{ const p=(e.picks[g.id]||{})[k], a=answer(g,k);
-  if(a==null){ if(p) open++; return; } if(a==='P' || !p) return; if(p===a) w++; else l++; })); return {w,l,open}; }
+  if(a==null){ if(p) open++; return; } if(a==='P' || !p) return; if(p===a) w++; else l++; }));
+  props().forEach(k=>{ const p=(e.picks['p'+k]||{}).w, a=propAnswer(k).a; if(a==null){ if(p) open++; return; } if(!p) return; if(p===a) w++; else l++; }); return {w,l,open}; }
 
 /* ------------------------------ views ------------------------------ */
 function render(){
@@ -185,12 +221,20 @@ function render(){
     h+=`<tr><td class="gm">${tl(g.away)}${tl(g.home)}<div class="t">${g.state==='pre'?esc(kick(g))+(L?' 🔒':''):esc(g.detail)}</div>${g.note?`<div class="t">${esc(g.note.replace(/ Championship.*/,' Champ'))}</div>`:''}</td>`+
       C.map(k=>`<td>${k==='o' ? (Lo==null?'<span class="muted">no line</span>':seg('o',[['O','Over '+Lo,null,String(Lo)],['U','Under '+Lo,null,String(Lo)]])) : k==='s' ? (spreadOf(g)==null?'<span class="muted">no line</span>':seg('s',[[g.away.id,g.away.abbr,g.away.logo,fmtSp(-spreadOf(g))],[g.home.id,g.home.abbr,g.home.logo,fmtSp(spreadOf(g))]])) : seg(k,tm)}</td>`).join('')+`</tr>`; });
   h+=`</table></div>`;
+  const PR=props(), pmiss=PORDER.filter(k=>!PR.includes(k));
+  if(PR.length || (ME && pmiss.length)){
+    h+=`<div class="props"><div class="ph"><b>Props</b> <span class="muted">· any game on this slate</span></div>`;
+    if(PR.length) h+=`<table class="tbl ptbl">`+PR.map(k=>{ const L=propLocked(k), r=propAnswer(k), m=(MINE['p'+k]||{}).w, lk=propLock(k), n=propScope(k).length;
+      const b=(v,lab)=>{ const on=m===v; return `<button class="${on?'on':''}${on&&r.a?(r.a===v?' ok':' bad'):''}${!on&&r.a===v?' res':''}" data-g="p${k}" data-k="w" data-v="${v}" ${L?'disabled':''}>${lab}</button>`; };
+      return `<tr><td class="pq">${esc(PROPS[k].q)}<div class="t">${r.a==='Y'?`✅ Yes — ${esc(r.why)}`:r.a==='N'?'❌ Didn’t happen':`${n} game${n===1?'':'s'}${PROPS[k].d?' · '+esc(PROPS[k].d):''} · ${L?'locked 🔒':lk?'locks '+esc(kick(lk)):'locks at first kickoff'}`}</div></td><td><div class="seg ${L?'lock':''}">${b('Y','Yes')}${b('N','No')}</div></td></tr>`; }).join('')+`</table>`;
+    if(ME && pmiss.length) h+=`<details class="addp"><summary>+ Add props</summary><div class="row">${pmiss.map(k=>`<button class="btn ghost sm" data-addp="${k}">${esc(PROPS[k].q)}</button>`).join('')}</div><div class="muted">Adds it for everyone. It covers games that haven’t kicked off yet.</div></details>`;
+    h+=`</div>`; }
   h+=`<div style="margin-top:10px"><div class="muted">Tiebreaker: total points in ${last?esc(last.away.abbr+' @ '+last.home.abbr):'the last game'}</div><input id="tb" inputmode="numeric" placeholder="e.g. 51" value="${esc(TB)}" ${last&&locked(last)?'disabled':''}></div>`;
-  if(ME && !GS.every(locked)) h+=`<div class="savebar"><button class="btn" id="save" style="width:100%">${DIRTY?'Save '+esc(ME.name)+'’s picks':ENTRIES[ME.key]&&ENTRIES[ME.key].raw?'Saved ✓':'Save my picks'}</button></div>`;
+  if(ME && !(GS.every(locked) && PR.every(propLocked))) h+=`<div class="savebar"><button class="btn" id="save" style="width:100%">${DIRTY?'Save '+esc(ME.name)+'’s picks':ENTRIES[ME.key]&&ENTRIES[ME.key].raw?'Saved ✓':'Save my picks'}</button></div>`;
   h+=`</div>`;
   // ---- standings + everyone's picks ----
   if(rows.length){
-    const decided=GS.reduce((a,g)=>a+C.filter(k=>answer(g,k)!=null).length,0), total=GS.length*C.length;
+    const decided=GS.reduce((a,g)=>a+C.filter(k=>answer(g,k)!=null).length,0)+PR.filter(k=>propAnswer(k).a).length, total=GS.length*C.length+PR.length;
     h+=`<div class="card"><b>Standings</b> <span class="muted">· ${decided} of ${total} picks decided</span><table class="lb">`+
       rows.map((r,i)=>`<tr class="${ME&&r.e.key===ME.key?'me':''}"><td>${i+1}. ${esc(r.e.name)}<div class="muted">${r.s.w}-${r.s.l}${r.s.open?` · ${r.s.open} to go`:''}${r.e.tb&&last&&locked(last)?` · TB ${esc(r.e.tb)}`:''}</div></td><td class="n">${r.s.w}</td></tr>`).join('')+`</table></div>`;
     h+=`<div class="card"><b>Everyone's picks</b> <span class="muted">· hidden until kickoff</span><div class="grid"><table><tr><th></th>${GS.map(g=>`<th class="g0" colspan="${C.length}">${esc(g.away.abbr)}@${esc(g.home.abbr)}</th>`).join('')}</tr>`+
@@ -198,7 +242,11 @@ function render(){
       rows.map(r=>`<tr><td>${esc(r.e.name)}</td>${GS.map(g=>C.map((k,i)=>{ const g0=i?'':' g0', p=(r.e.picks[g.id]||{})[k]; if(!p) return `<td class="hid${g0}">–</td>`;
         if(!locked(g) && !(ME&&r.e.key===ME.key)) return `<td class="hid${g0}">🔒</td>`;
         const t = k==='o' ? null : (p===g.home.id?g.home:g.away), a=answer(g,k), cls=a&&a!=='P'?(a===p?'ok':'bad'):'';
-        return `<td class="${cls}${i?'':' g0'}">${t ? (t.logo?`<img src="${esc(t.logo)}" alt="${esc(t.abbr)}" title="${esc(t.abbr)}" style="${cls==='bad'?'opacity:.35':''}">`:esc(t.abbr)) : esc(p)}${cls==='ok'?' ✓':''}</td>`; }).join('')).join('')}</tr>`).join('')+`</table></div></div>`;
+        return `<td class="${cls}${i?'':' g0'}">${t ? (t.logo?`<img src="${esc(t.logo)}" alt="${esc(t.abbr)}" title="${esc(t.abbr)}" style="${cls==='bad'?'opacity:.35':''}">`:esc(t.abbr)) : esc(p)}${cls==='ok'?' ✓':''}</td>`; }).join('')).join('')}</tr>`).join('')+`</table></div>`+
+      (PR.length?`<div class="muted" style="margin:10px 0 4px">Props</div><div class="grid"><table><tr><th></th>${PR.map(k=>`<th class="g0" title="${esc(PROPS[k].q)}">${esc(PROPS[k].q.replace(/\?$/,'').replace(/ in any game| any game/,'').replace(/^Any |^A /,'')).slice(0,22)}</th>`).join('')}</tr>`+
+        rows.map(r=>`<tr><td>${esc(r.e.name)}</td>${PR.map(k=>{ const p=(r.e.picks['p'+k]||{}).w; if(!p) return '<td class="hid g0">–</td>';
+          if(!propLocked(k) && !(ME&&r.e.key===ME.key)) return '<td class="hid g0">🔒</td>'; const a=propAnswer(k).a, cls=a?(a===p?'ok':'bad'):'';
+          return `<td class="${cls} g0">${p==='Y'?'Yes':'No'}${cls==='ok'?' ✓':''}</td>`; }).join('')}</tr>`).join('')+`</table></div>`:'')+`</div>`;
   }
   $('#app').innerHTML=h; renderAcct();
   $('#copy').onclick=()=>{ navigator.clipboard?.writeText(location.href); toast('Link copied'); };
@@ -212,6 +260,9 @@ function render(){
         if(v){ const r0=await api({action:'ssSettle', id:poolId(), key:ME.key, loser:'@sp|'+v}); if(!r0.ok) throw new Error(r0.error); } }
       const r=await api({action:'ssSettle', id:poolId(), key:ME.key, loser:'@cols|'+k}); if(!r.ok) throw new Error(r.error); await loadPool(); render(); toast(COLS[k].n+' column added'); }
     catch(e){ toast(e.message||'Could not add'); ah.disabled=false; ah.textContent=t; } });
+  document.querySelectorAll('[data-addp]').forEach(ab=>ab.onclick=async()=>{ if(DIRTY){ toast('Save '+ME.name+'’s picks first'); return; } const k=ab.dataset.addp; ab.disabled=true; ab.textContent='Adding…';
+    try{ await ensureSeat(); const r=await api({action:'ssSettle', id:poolId(), key:ME.key, loser:'@prop|'+k}); if(!r.ok) throw new Error(r.error); await loadPool(); await loadFirst(); render(); toast('Prop added'); }
+    catch(e){ toast(e.message||'Could not add'); ab.disabled=false; ab.textContent=PROPS[k].q; } });
   document.querySelectorAll('[data-who]').forEach(b=>b.onclick=()=>{ if(DIRTY){ toast('Save '+ME.name+'’s picks first'); return; } switchTo(b.dataset.who); ADDING=false; render(); });
   const ad=$('#addp'); if(ad) ad.onclick=()=>{ if(DIRTY){ toast('Save '+ME.name+'’s picks first'); return; } ADDING=!ADDING; render(); };
   wireSignIn();
@@ -222,6 +273,8 @@ function renderSetup(){
     <div class="row" style="margin:10px 0">${SLATES.map((s,i)=>`<button class="pill ${CFG.slate===i?'on':''}" data-sl="${i}">${esc(s.label)}</button>`).join('')}</div>
     <div class="muted" style="margin-top:6px">Pick these for every game:</div>
     <div class="opts">${ORDER.map(k=>[k,COLS[k]]).map(([k,c])=>`<label class="chk"><input type="checkbox" data-col="${k}" ${CFG.cols[k]?'checked':''}> ${c.n}${k==='o'?' (over/under the betting total, locked in when you start)':k==='f'?' (which team scores first)':k==='h'?' (who leads at halftime; a tie at the half doesn’t count)':k==='s'?' (who covers the point spread, locked in when you start)':k==='w'?' (who wins the game)':''}</label>`).join('')}</div>
+    <div class="muted" style="margin-top:10px">Props — one pick each, covers every game:</div>
+    <div class="opts">${PORDER.map(k=>`<label class="chk"><input type="checkbox" data-prop="${k}" ${CFG.props[k]?'checked':''}> <span>${esc(PROPS[k].q)}${PROPS[k].d?` <span class="muted">(${esc(PROPS[k].d)})</span>`:''}</span></label>`).join('')}</div>
     <div class="muted" style="margin-top:10px">Games (${GAMES.filter(g=>!CFG.skip[g.id]).length} of ${GAMES.length}) — tap to leave one out:</div>
     ${GAMES.map(g=>{ const lg=t=>t.logo?`<img src="${esc(t.logo)}" alt="" style="width:18px;height:18px;object-fit:contain;vertical-align:-4px">`:''; return `<label class="chk"><input type="checkbox" data-gm="${g.id}" ${CFG.skip[g.id]?'':'checked'}><span>${lg(g.away)} <b>${esc(g.away.abbr)}</b> <span class="muted">${esc(g.away.rec)}</span> @ ${lg(g.home)} <b>${esc(g.home.abbr)}</b> <span class="muted">${esc(g.home.rec)}</span><br><span class="muted">${esc(kick(g))}${g.line?' · '+esc(g.line):''}${g.ou!=null?' · O/U '+g.ou:''}${g.note?' · '+esc(g.note):''}</span></span></label>`; }).join('') || '<div class="muted">No games found for this day.</div>'}
     ${ME?'':signInHtml()}
@@ -229,6 +282,7 @@ function renderSetup(){
   $('#app').innerHTML=h; renderAcct();
   document.querySelectorAll('[data-sl]').forEach(b=>b.onclick=async()=>{ CFG.slate=+b.dataset.sl; CFG.skip={}; $('#app').innerHTML='<div class="card muted">Loading games…</div>'; await loadGames(SLATES[CFG.slate].lg, SLATES[CFG.slate].dates); renderSetup(); });
   document.querySelectorAll('[data-col]').forEach(c=>c.onchange=()=>{ CFG.cols[c.dataset.col]=c.checked; if(!Object.values(CFG.cols).some(Boolean)){ CFG.cols.w=true; renderSetup(); } });
+  document.querySelectorAll('[data-prop]').forEach(c=>c.onchange=()=>{ CFG.props[c.dataset.prop]=c.checked; });
   document.querySelectorAll('[data-gm]').forEach(c=>c.onchange=()=>{ CFG.skip[c.dataset.gm]=!c.checked; });
   $('#mkpool').onclick=makePool; wireSignIn();
 }
@@ -259,7 +313,7 @@ async function makePool(){
   const o=await api({action:'ssUser', create:true, name:"Pick'em pool", handle:'pkpool'+Math.random().toString(36).slice(2,8)});
   if(!o.ok){ toast(o.error||'Could not create'); b.disabled=false; return; }
   const lines={}, spreads={}; gs.forEach(g=>{ if(g.ou!=null) lines[g.id]=g.ou; if(g.sp!=null) spreads[g.id]=g.sp; });
-  const r=await api({action:'ssCreate', key:o.user.key, date:sl.date, data:{type:'pickem', k:SEATS, lg:sl.lg, date:sl.date, dates:sl.dates, games:gs.map(g=>g.id), cols:cs, lines, spreads}, wager:0, note:"Pick'em"});
+  const r=await api({action:'ssCreate', key:o.user.key, date:sl.date, data:{type:'pickem', k:SEATS, lg:sl.lg, date:sl.date, dates:sl.dates, games:gs.map(g=>g.id), cols:cs, lines, spreads, props:PORDER.filter(k=>CFG.props[k])}, wager:0, note:"Pick'em"});
   if(!r.ok){ toast(r.error||'Could not create'); b.disabled=false; return; }
   location.hash='p='+r.id;
 }
@@ -277,7 +331,8 @@ async function savePicks(){
     await ensureSeat();
     const old=(ENTRIES[ME.key]||{}).picks||{};
     inPool().forEach(g=>{ if(locked(g)){ if(old[g.id]) MINE[g.id]=old[g.id]; else delete MINE[g.id]; } });  // a locked game can't change
-    const key=`${ME.key}|${inPool().filter(g=>MINE[g.id] && (MINE[g.id].w||MINE[g.id].f||MINE[g.id].o||MINE[g.id].h||MINE[g.id].s)).map(g=>g.id+':'+[MINE[g.id].w,MINE[g.id].f,MINE[g.id].o,MINE[g.id].h||'',MINE[g.id].s||''].join('/').replace(/\/+$/,'')).join(',')}|${TB}`;
+    props().forEach(k=>{ const id='p'+k; if(propLocked(k)){ if(old[id]) MINE[id]=old[id]; else delete MINE[id]; } });
+    const key=`${ME.key}|${[...inPool(), ...props().map(k=>({id:'p'+k}))].filter(g=>MINE[g.id] && (MINE[g.id].w||MINE[g.id].f||MINE[g.id].o||MINE[g.id].h||MINE[g.id].s)).map(g=>g.id+':'+[MINE[g.id].w,MINE[g.id].f,MINE[g.id].o,MINE[g.id].h||'',MINE[g.id].s||''].join('/').replace(/\/+$/,'')).join(',')}|${TB}`;
     const prev=(ENTRIES[ME.key]||{}).raw;
     if(key!==prev){ const r=await api({action:'ssSettle', id:poolId(), key:ME.key, loser:key}); if(!r.ok) throw new Error(r.error);
       if(prev) await api({action:'ssSettle', id:poolId(), key:ME.key, loser:prev, undo:true}); }
