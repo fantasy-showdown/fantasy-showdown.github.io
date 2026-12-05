@@ -204,7 +204,7 @@ function render(){
   const C=cols(), GS=inPool(), last=GS.filter(g=>!g.tbd).slice(-1)[0]||GS[GS.length-1];
   $('#h1').textContent=(D().lg==='nfl'?'🏈 NFL':'🎓 College')+" Pick'em"; document.title=$('#h1').textContent;
   $('#sub').textContent=`${GS.length} games · ${C.map(k=>COLS[k].n).join(' · ')} · each game locks at kickoff`;
-  let h=`<div class="card share"><input readonly id="shurl" value="${esc(location.href)}"><button class="btn ghost sm" id="copy">Copy link</button></div>`;
+  let h=`<div class="card share"><input readonly id="shurl" value="${esc(location.href)}"><button class="btn ghost sm" id="copy">Copy link</button></div><div class="muted" style="margin:-4px 2px 10px;font-size:12px"><a href="pickem.html?new=1">+ Start a new pick'em</a> · v46</div>`;
   const rows=Object.values(ENTRIES).map(e=>({e, s:score(e)})).sort((a,b)=>b.s.w-a.s.w || a.s.l-b.s.l || a.e.name.localeCompare(b.e.name));
   // ---- my picks: the table ----
   h+=`<div class="card"><b>${ME?esc(ME.name)+'’s picks':'Make your picks'}</b>`;
@@ -227,7 +227,7 @@ function render(){
     if(PR.length) h+=`<table class="tbl ptbl">`+PR.map(k=>{ const L=propLocked(k), r=propAnswer(k), m=(MINE['p'+k]||{}).w, lk=propLock(k), n=propScope(k).length;
       const b=(v,lab)=>{ const on=m===v; return `<button class="${on?'on':''}${on&&r.a?(r.a===v?' ok':' bad'):''}${!on&&r.a===v?' res':''}" data-g="p${k}" data-k="w" data-v="${v}" ${L?'disabled':''}>${lab}</button>`; };
       return `<tr><td class="pq">${esc(PROPS[k].q)}<div class="t">${r.a==='Y'?`✅ Yes — ${esc(r.why)}`:r.a==='N'?'❌ Didn’t happen':`${n} game${n===1?'':'s'}${PROPS[k].d?' · '+esc(PROPS[k].d):''} · ${L?'locked 🔒':lk?'locks '+esc(kick(lk)):'locks at first kickoff'}`}</div></td><td><div class="seg ${L?'lock':''}">${b('Y','Yes')}${b('N','No')}</div></td></tr>`; }).join('')+`</table>`;
-    if(ME && pmiss.length) h+=`<details class="addp"><summary>+ Add props</summary><div class="row">${pmiss.map(k=>`<button class="btn ghost sm" data-addp="${k}">${esc(PROPS[k].q)}</button>`).join('')}</div><div class="muted">Adds it for everyone. It covers games that haven’t kicked off yet.</div></details>`;
+    if(ME && pmiss.length) h+=`<details class="addp" ${PR.length?'':'open'}><summary>+ Add props</summary><div class="row">${pmiss.map(k=>`<button class="btn ghost sm" data-addp="${k}">${esc(PROPS[k].q)}</button>`).join('')}</div><div class="muted">Adds it for everyone. It covers games that haven’t kicked off yet.</div></details>`;
     h+=`</div>`; }
   h+=`<div style="margin-top:10px"><div class="muted">Tiebreaker: total points in ${last?esc(last.away.abbr+' @ '+last.home.abbr):'the last game'}</div><input id="tb" inputmode="numeric" placeholder="e.g. 51" value="${esc(TB)}" ${last&&locked(last)?'disabled':''}></div>`;
   if(ME && !(GS.every(locked) && PR.every(propLocked))) h+=`<div class="savebar"><button class="btn" id="save" style="width:100%">${DIRTY?'Save '+esc(ME.name)+'’s picks':ENTRIES[ME.key]&&ENTRIES[ME.key].raw?'Saved ✓':'Save my picks'}</button></div>`;
