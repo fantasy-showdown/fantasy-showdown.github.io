@@ -256,7 +256,7 @@ function answer(g, k){
   if(k==='s'){ const sp=spreadOf(g); if(sp==null || g.state!=='post') return null; const v=(+g.home.score)-(+g.away.score)+sp; return v>0?g.home.id:v<0?g.away.id:'P'; }
   if(k==='h'){ if(!(g.state==='post' || g.half || g.period>=3)) return null; const a=(g.away.q||[]).slice(0,2).reduce((x,y)=>x+y,0), b=(g.home.q||[]).slice(0,2).reduce((x,y)=>x+y,0);
     return a>b ? g.away.id : b>a ? g.home.id : 'P'; }
-  if(k==='o'){ const L=lineOf(g); if(L==null || g.state!=='post') return null; const tot=(+g.home.score)+(+g.away.score); return tot>L?'O':tot<L?'U':'P'; }
+  if(k==='o'){ const L=lineOf(g); if(L==null || g.state==='pre') return null; const tot=(+g.home.score||0)+(+g.away.score||0); if(tot>L) return 'O'; /* points only go up, so the over is locked in the moment it's passed */ if(g.state!=='post') return null; return tot<L?'U':'P'; }
 }
 
 function parseEntries(m){
@@ -284,7 +284,7 @@ function render(){
   const C=cols(), GS=inPool(), last=GS.filter(g=>!g.tbd).slice(-1)[0]||GS[GS.length-1];
   $('#h1').textContent=(D().lg==='nfl'?'🏈 NFL':'🎓 College')+" Pick'em"; document.title=$('#h1').textContent;
   $('#sub').textContent=`${GS.length} games · ${C.map(k=>COLS[k].n).join(' · ')} · each game locks at kickoff`;
-  let h=`<div class="card share"><input readonly id="shurl" value="${esc(location.href)}"><button class="btn ghost sm" id="copy">Copy link</button></div><div class="muted" style="margin:-4px 2px 10px;font-size:12px"><a href="pickem.html?new=1">+ Start a new pick'em</a> · v53</div>`;
+  let h=`<div class="card share"><input readonly id="shurl" value="${esc(location.href)}"><button class="btn ghost sm" id="copy">Copy link</button></div><div class="muted" style="margin:-4px 2px 10px;font-size:12px"><a href="pickem.html?new=1">+ Start a new pick'em</a> · v54</div>`;
   const rows=rankRows(), CM=isCommish(), hasCm=!!commishKey();
   h+=`<div class="tabs"><button data-tab="picks" class="${TAB==='picks'?'on':''}">Picks</button><button data-tab="board" class="${TAB==='board'?'on':''}">Board</button>${CM||(!hasCm&&ME)?`<button data-tab="cm" class="${TAB==='cm'?'on':''}">⚙️ Commish</button>`:''}</div>`;
   if(ENDED()) h+=`<div class="card endb">🏁 <b>Final.</b> ${rows[0]?`${esc(rows.filter(r=>r.place===0).map(r=>r.e.name).join(' & '))} win${rows.filter(r=>r.place===0).length>1?'':'s'}${rows[0].pay?' '+money(rows[0].pay):''}`:''} <span class="muted">· ended by the commissioner</span></div>`;
