@@ -45,6 +45,7 @@
   .seg.tiles button.res{border-color:var(--win);border-style:dashed} .seg.tiles.lock button:not(.on){opacity:.5} .seg.tiles.lock button:not(.on) img{filter:grayscale(1)}
   .seg.tiles button.res:not(.on){box-shadow:none;opacity:1;background:#f3fbf6;border:1.5px dashed var(--win)} .seg.tiles.lock button.res:not(.on) img,.seg.tiles.lock button.on img{filter:none;opacity:1} .seg.tiles button:disabled{color:var(--ink);cursor:default} .seg.tiles.lock button.res:not(.on){color:var(--ink);opacity:1}
   .pay .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute);font-weight:600} .pay .fld input,.pay .fld select{height:42px;width:100%;font-size:15px;box-sizing:border-box}
+  .ptag{font-size:10.5px;font-weight:700;padding:2px 6px;border-radius:999px;margin-left:4px;vertical-align:1px;white-space:nowrap} .ptag.ok{background:#dcfce7;color:#166534} .ptag.no{background:#f1f0ec;color:#8a8f98}
   .tabs{display:flex;gap:6px;margin:0 0 10px} .tabs button{flex:1;padding:9px 6px;border:1px solid var(--line);background:#fff;border-radius:10px;font-weight:700;font-size:14px;color:var(--ink)} .tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
   .endb{background:#fff8e6;border-color:#f3d48a} .editb{background:#fff8e6;border:1px solid #f3d48a;border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px;display:flex;gap:8px;align-items:center;justify-content:space-between}
   .payt{color:var(--win);font-weight:800;font-size:12.5px} .lbd{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px} .lbd th{font-size:10.5px;color:var(--mute);text-transform:uppercase;padding:4px} .lbd td{padding:7px 4px;border-top:1px solid var(--soft);text-align:center} .lbd tr.me td{background:#eef3ff}
@@ -212,6 +213,8 @@ function rankRows(){ const GS=inPool(), last=GS.filter(g=>!g.tbd).slice(-1)[0]||
   let place=0; rows.forEach((r,i)=>{ const p=rows[i-1]; if(!p || p.s.w!==r.s.w || p.s.l!==r.s.l || p.d!==r.d) place=i; r.place=place; });
   const pay=PAY(); if(pay && pay.buy>0){ const pot=pay.buy*rows.length; rows.forEach(r=>{ const tied=rows.filter(x=>x.place===r.place).length; let pct=0; for(let i=r.place;i<r.place+tied;i++) pct+=pay.split[i]||0; r.pay=Math.round(pot*pct/100/tied*100)/100; }); rows.pot=pot; }
   return rows; }
+const showPaid=()=>!!(POOL && (PAY() || cm('@paid|').length));
+const paidTag=k=>!showPaid()?'':isPaid(k)?' <span class="ptag ok">💵 Paid</span>':' <span class="ptag no">Not paid</span>';
 const money=v=>'$'+(Math.round(v*100)%100?v.toFixed(2):Math.round(v));
 // correct answer for each column (null = not decided yet; 'P' = push on the total)
 function answer(g, k){
@@ -249,7 +252,7 @@ function render(){
   const C=cols(), GS=inPool(), last=GS.filter(g=>!g.tbd).slice(-1)[0]||GS[GS.length-1];
   $('#h1').textContent=(D().lg==='nfl'?'🏈 NFL':'🎓 College')+" Pick'em"; document.title=$('#h1').textContent;
   $('#sub').textContent=`${GS.length} games · ${C.map(k=>COLS[k].n).join(' · ')} · each game locks at kickoff`;
-  let h=`<div class="card share"><input readonly id="shurl" value="${esc(location.href)}"><button class="btn ghost sm" id="copy">Copy link</button></div><div class="muted" style="margin:-4px 2px 10px;font-size:12px"><a href="pickem.html?new=1">+ Start a new pick'em</a> · v50</div>`;
+  let h=`<div class="card share"><input readonly id="shurl" value="${esc(location.href)}"><button class="btn ghost sm" id="copy">Copy link</button></div><div class="muted" style="margin:-4px 2px 10px;font-size:12px"><a href="pickem.html?new=1">+ Start a new pick'em</a> · v51</div>`;
   const rows=rankRows(), CM=isCommish(), hasCm=!!commishKey();
   h+=`<div class="tabs"><button data-tab="picks" class="${TAB==='picks'?'on':''}">Picks</button><button data-tab="board" class="${TAB==='board'?'on':''}">Board</button>${CM||(!hasCm&&ME)?`<button data-tab="cm" class="${TAB==='cm'?'on':''}">⚙️ Commish</button>`:''}</div>`;
   if(ENDED()) h+=`<div class="card endb">🏁 <b>Final.</b> ${rows[0]?`${esc(rows.filter(r=>r.place===0).map(r=>r.e.name).join(' & '))} win${rows.filter(r=>r.place===0).length>1?'':'s'}${rows[0].pay?' '+money(rows[0].pay):''}`:''} <span class="muted">· ended by the commissioner</span></div>`;
@@ -290,7 +293,7 @@ function render(){
   if(rows.length){
     const decided=GS.reduce((a,g)=>a+C.filter(k=>answer(g,k)!=null).length,0)+PR.filter(k=>propAnswer(k).a).length, total=GS.length*C.length+PR.length;
     h+=`<div class="card"><b>Standings</b> <span class="muted">· ${decided} of ${total} picks decided</span><table class="lb">`+
-      rows.map((r,i)=>`<tr class="${ME&&r.e.key===ME.key?'me':''}"><td>${r.place+1}. ${esc(r.e.name)}${r.pay?` <span class="payt">${money(r.pay)}</span>`:''}<div class="muted">${r.s.w}-${r.s.l}${r.s.open?` · ${r.s.open} to go`:''}${r.e.tb&&last&&locked(last)?` · TB ${esc(r.e.tb)}`:''}</div></td><td class="n">${r.s.w}</td></tr>`).join('')+`</table><div class="muted" style="margin-top:6px">Everyone's picks and results are on the <a href="#" data-tab="board">Board</a>.</div></div>`;
+      rows.map((r,i)=>`<tr class="${ME&&r.e.key===ME.key?'me':''}"><td>${r.place+1}. ${esc(r.e.name)}${paidTag(r.e.key)}${r.pay?` <span class="payt">${money(r.pay)}</span>`:''}<div class="muted">${r.s.w}-${r.s.l}${r.s.open?` · ${r.s.open} to go`:''}${r.e.tb&&last&&locked(last)?` · TB ${esc(r.e.tb)}`:''}</div></td><td class="n">${r.s.w}</td></tr>`).join('')+`</table><div class="muted" style="margin-top:6px">Everyone's picks and results are on the <a href="#" data-tab="board">Board</a>.</div></div>`;
   }
   $('#app').innerHTML=h; renderAcct(); wireCommon();
   const ed=$('#editdone'); if(ed) ed.onclick=()=>{ if(DIRTY){ toast('Save '+EDIT.name+'’s picks first'); return; } EDIT=null; if(ME) switchTo(ME.key, true); TAB='cm'; render(); };
@@ -330,9 +333,9 @@ function EVERYONE(rows){ const C=cols(), GS=inPool(), PR=props(); let h='';
 function boardHtml(rows){
   const C=cols(), GS=inPool(), PR=props(), pay=PAY();
   const decided=GS.reduce((a,g)=>a+C.filter(k=>answer(g,k)!=null).length,0)+PR.filter(k=>propAnswer(k).a).length, total=GS.length*C.length+PR.length;
-  let h=`<div class="card"><b>Leaderboard</b> <span class="muted">· ${decided} of ${total} decided${rows.pot?` · pot ${money(rows.pot)}`:''}</span>
-    <table class="lbd"><tr><th>#</th><th style="text-align:left">Player</th><th>W-L</th><th>Left</th>${pay?'<th>Paid</th><th>Wins</th>':''}</tr>`+
-    rows.map(r=>`<tr class="${ME&&r.e.key===ME.key?'me':''}"><td>${r.place+1}</td><td style="text-align:left"><b>${esc(r.e.name)}</b>${r.e.tb?`<div class="muted">TB ${esc(r.e.tb)}</div>`:''}</td><td><b>${r.s.w}-${r.s.l}</b></td><td>${r.s.open}</td>${pay?`<td>${isPaid(r.e.key)?'✅':'—'}</td><td>${r.pay?`<b class="payt">${money(r.pay)}</b>`:''}</td>`:''}</tr>`).join('')+`</table>
+  let h=`<div class="card"><b>Leaderboard</b> <span class="muted">· ${decided} of ${total} decided${rows.pot?` · pot ${money(rows.pot)}`:''}${showPaid()?` · ${rows.filter(r=>isPaid(r.e.key)).length}/${rows.length} paid`:''}</span>
+    <table class="lbd"><tr><th>#</th><th style="text-align:left">Player</th><th>W-L</th><th>Left</th>${pay?'<th>Wins</th>':''}</tr>`+
+    rows.map(r=>`<tr class="${ME&&r.e.key===ME.key?'me':''}"><td>${r.place+1}</td><td style="text-align:left"><b>${esc(r.e.name)}</b>${paidTag(r.e.key)}${r.e.tb?`<div class="muted">TB ${esc(r.e.tb)}</div>`:''}</td><td><b>${r.s.w}-${r.s.l}</b></td><td>${r.s.open}</td>${pay?`<td>${r.pay?`<b class="payt">${money(r.pay)}</b>`:''}</td>`:''}</tr>`).join('')+`</table>
     ${pay?`<div class="muted" style="margin-top:6px">${money(pay.buy)} buy-in · payout ${pay.split.join('/')}% · ties split the money</div>`:''}</div>`;
   // results table
   const tv=t=>t?`${t.logo?`<img src="${esc(t.logo)}" alt="">`:''}${esc(t.abbr)}`:'';
