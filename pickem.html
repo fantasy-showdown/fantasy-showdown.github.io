@@ -25,6 +25,10 @@
   .tbl td{padding:6px 2px;border-top:1px solid var(--soft);text-align:center;vertical-align:middle}
   .tbl td.gm{text-align:left;font-size:12px;line-height:1.25;min-width:70px}
   .tbl td{padding:6px 1px}
+  .tbl th,.tbl td{border:1px solid #e3e1da} .tbl tr:first-child th{border-top:0;background:#fbfaf7} .tbl th:first-child,.tbl td:first-child{border-left:0} .tbl th:last-child,.tbl td:last-child{border-right:0}
+  .tbl tr:nth-child(odd) td{background:#fcfcfa} .tbl td.gm{padding-left:4px}
+  .grid th,.grid td{border:1px solid #e3e1da} .grid td.g0,.grid th.g0{border-left:2px solid #c9c6bd}
+  .opts{border:1px solid #e3e1da;border-radius:10px;padding:0 10px;margin-top:6px} .opts .chk:first-child{border-top:0}
   .gm b{font-size:13px} .gm .t{color:var(--mute);font-size:10.5px;margin-top:1px}
   .tl{display:flex;align-items:center;gap:4px;line-height:1.35;white-space:nowrap} .tl img,.tl i{width:16px;height:16px;object-fit:contain;flex:0 0 16px}
   .tl sup{font-size:8.5px;color:var(--mute);font-weight:700;margin-right:1px} .tl .rec{font-size:10px;color:var(--mute)} .tl .scr{margin-left:auto;font-weight:800;font-size:12.5px}
@@ -38,6 +42,7 @@
   .seg button.lg:not(.on) img{opacity:.85} .seg.lock button.lg:not(.on) img{opacity:.25;filter:grayscale(1)}
   .seg button.lg.on{background:#dbe6ff;box-shadow:inset 0 0 0 2px var(--acc)} .seg button.lg.on.ok{background:#dcfce7;box-shadow:inset 0 0 0 2px var(--win)} .seg button.lg.on.bad{background:#fee2e2;box-shadow:inset 0 0 0 2px var(--lose)}
   .tbl.c4 .seg button.lg img{width:21px;height:21px}
+  .seg button small{display:block;font-size:9.5px;line-height:1;margin-top:2px;font-weight:600;color:var(--mute)} .seg button.on:not(.lg) small{color:#fff}
   .seg button.lg small{display:block;font-size:9.5px;line-height:1;margin-top:2px;font-weight:600;color:var(--mut,#666)} .seg button.lg.on small{color:var(--acc)}
   .tbl th{white-space:normal;line-height:1.15} .tbl.c5 .seg button.lg img{width:19px;height:19px} .tbl.c5 .seg button{min-width:27px} .tbl.c5 td.gm{min-width:56px}
   .grid td img{width:18px;height:18px;object-fit:contain;vertical-align:middle} .seg button.on.ok{background:var(--win)} .seg button.on.bad{background:var(--lose)}
@@ -91,7 +96,7 @@ const SAT=slateDay(6), SUN=slateDay(0);
 const SLATES=[{lg:'cfb', date:ymd(SAT), dates:[ymd(plus(SAT,-1)), ymd(SAT)], label:`College · ${md(plus(SAT,-1))} – ${md(SAT)}`},
               {lg:'nfl', date:ymd(SUN), dates:[ymd(SUN), ymd(plus(SUN,1))], label:`NFL · ${md(SUN)} – ${md(plus(SUN,1))}`}];
 const COLS={w:{n:'Outright winner',g:'W'}, s:{n:'Winner vs spread',g:'ATS'}, h:{n:'Halftime leader',g:'Half'}, f:{n:'First score',g:'1st'}, o:{n:'Total',g:'Tot'}};
-const ORDER=['w','s','h','f','o'];
+const ORDER=['w','h','f','s','o'];
 let CFG={slate:0, cols:{w:true,s:true,h:true,f:true,o:true}, skip:{}};
 
 let GAMES=[], POOL=null, ENTRIES={}, MINE={}, TB='', DIRTY=false, timer=null, FIRST={};
@@ -172,11 +177,11 @@ function render(){
   h+=`<div class="tblwrap"><table class="tbl ${C.length>=4?'c4':''} ${C.length>=5?'c5':''}"><tr><th>Game</th>${C.map(k=>`<th>${COLS[k].n}</th>`).join('')}</tr>`;
   GS.forEach(g=>{ const L=locked(g), m=MINE[g.id]||{};
     const seg=(k, opts)=>{ const a=answer(g,k); return `<div class="seg ${L?'lock':''}">${opts.map(([v,lab,img,sub])=>{ const on=m[k]===v;
-      return `<button class="${on?'on':''}${on&&a&&a!=='P'?(a===v?' ok':' bad'):''}${!on&&a===v?' res':''}${img?' lg':''}" data-g="${g.id}" data-k="${k}" data-v="${v}" title="${esc(lab)}" ${L?'disabled':''}>${img?`<img src="${esc(img)}" alt="${esc(lab)}">`:esc(lab)}${sub!=null?`<small>${esc(sub)}</small>`:''}</button>`; }).join('')}</div>`; };
+      return `<button class="${on?'on':''}${on&&a&&a!=='P'?(a===v?' ok':' bad'):''}${!on&&a===v?' res':''}${img?' lg':''}" data-g="${g.id}" data-k="${k}" data-v="${v}" title="${esc(lab)}" ${L?'disabled':''}>${img?`<img src="${esc(img)}" alt="${esc(lab)}">`:esc(lab[0])}${sub!=null?`<small>${esc(sub)}</small>`:''}</button>`; }).join('')}</div>`; };
     const tm=[[g.away.id,g.away.abbr,g.away.logo],[g.home.id,g.home.abbr,g.home.logo]], Lo=lineOf(g);
     const tl=t=>`<div class="tl">${t.logo?`<img src="${esc(t.logo)}" alt="" loading="lazy">`:'<i></i>'}<b>${t.rank&&t.rank<26?`<sup>${t.rank}</sup>`:''}${esc(t.abbr)}</b>${g.state!=='pre'?`<span class="scr">${esc(t.score)}</span>`:`<span class="rec">${esc(t.rec)}</span>`}</div>`;
-    h+=`<tr><td class="gm">${tl(g.away)}${tl(g.home)}<div class="t">${g.state==='pre'?esc(kick(g))+(L?' 🔒':''):esc(g.detail)}</div><div class="t">${[g.line&&g.line!=='EVEN'?esc(g.line):g.line?'Even':'', Lo!=null?'O/U '+Lo:''].filter(Boolean).join(' · ')}</div>${g.note?`<div class="t">${esc(g.note.replace(/ Championship.*/,' Champ'))}</div>`:''}</td>`+
-      C.map(k=>`<td>${k==='o' ? (Lo==null?'<span class="muted">no line</span>':seg('o',[['O','O'],['U','U']])) : k==='s' ? (spreadOf(g)==null?'<span class="muted">no line</span>':seg('s',[[g.away.id,g.away.abbr,g.away.logo,fmtSp(-spreadOf(g))],[g.home.id,g.home.abbr,g.home.logo,fmtSp(spreadOf(g))]])) : seg(k,tm)}</td>`).join('')+`</tr>`; });
+    h+=`<tr><td class="gm">${tl(g.away)}${tl(g.home)}<div class="t">${g.state==='pre'?esc(kick(g))+(L?' 🔒':''):esc(g.detail)}</div>${g.note?`<div class="t">${esc(g.note.replace(/ Championship.*/,' Champ'))}</div>`:''}</td>`+
+      C.map(k=>`<td>${k==='o' ? (Lo==null?'<span class="muted">no line</span>':seg('o',[['O','Over '+Lo,null,String(Lo)],['U','Under '+Lo,null,String(Lo)]])) : k==='s' ? (spreadOf(g)==null?'<span class="muted">no line</span>':seg('s',[[g.away.id,g.away.abbr,g.away.logo,fmtSp(-spreadOf(g))],[g.home.id,g.home.abbr,g.home.logo,fmtSp(spreadOf(g))]])) : seg(k,tm)}</td>`).join('')+`</tr>`; });
   h+=`</table></div>`;
   h+=`<div style="margin-top:10px"><div class="muted">Tiebreaker: total points in ${last?esc(last.away.abbr+' @ '+last.home.abbr):'the last game'}</div><input id="tb" inputmode="numeric" placeholder="e.g. 51" value="${esc(TB)}" ${last&&locked(last)?'disabled':''}></div>`;
   if(ME && !GS.every(locked)) h+=`<div class="savebar"><button class="btn" id="save" style="width:100%">${DIRTY?'Save '+esc(ME.name)+'’s picks':ENTRIES[ME.key]&&ENTRIES[ME.key].raw?'Saved ✓':'Save my picks'}</button></div>`;
@@ -186,12 +191,12 @@ function render(){
     const decided=GS.reduce((a,g)=>a+C.filter(k=>answer(g,k)!=null).length,0), total=GS.length*C.length;
     h+=`<div class="card"><b>Standings</b> <span class="muted">· ${decided} of ${total} picks decided</span><table class="lb">`+
       rows.map((r,i)=>`<tr class="${ME&&r.e.key===ME.key?'me':''}"><td>${i+1}. ${esc(r.e.name)}<div class="muted">${r.s.w}-${r.s.l}${r.s.open?` · ${r.s.open} to go`:''}${r.e.tb&&last&&locked(last)?` · TB ${esc(r.e.tb)}`:''}</div></td><td class="n">${r.s.w}</td></tr>`).join('')+`</table></div>`;
-    h+=`<div class="card"><b>Everyone's picks</b> <span class="muted">· hidden until kickoff</span><div class="grid"><table><tr><th></th>${GS.map(g=>`<th colspan="${C.length}">${esc(g.away.abbr)}@${esc(g.home.abbr)}</th>`).join('')}</tr>`+
-      `<tr><th></th>${GS.map(()=>C.map(k=>`<th>${COLS[k].g}</th>`).join('')).join('')}</tr>`+
-      rows.map(r=>`<tr><td>${esc(r.e.name)}</td>${GS.map(g=>C.map(k=>{ const p=(r.e.picks[g.id]||{})[k]; if(!p) return '<td class="hid">–</td>';
-        if(!locked(g) && !(ME&&r.e.key===ME.key)) return '<td class="hid">🔒</td>';
+    h+=`<div class="card"><b>Everyone's picks</b> <span class="muted">· hidden until kickoff</span><div class="grid"><table><tr><th></th>${GS.map(g=>`<th class="g0" colspan="${C.length}">${esc(g.away.abbr)}@${esc(g.home.abbr)}</th>`).join('')}</tr>`+
+      `<tr><th></th>${GS.map(()=>C.map((k,i)=>`<th class="${i?'':'g0'}">${COLS[k].g}</th>`).join('')).join('')}</tr>`+
+      rows.map(r=>`<tr><td>${esc(r.e.name)}</td>${GS.map(g=>C.map((k,i)=>{ const g0=i?'':' g0', p=(r.e.picks[g.id]||{})[k]; if(!p) return `<td class="hid${g0}">–</td>`;
+        if(!locked(g) && !(ME&&r.e.key===ME.key)) return `<td class="hid${g0}">🔒</td>`;
         const t = k==='o' ? null : (p===g.home.id?g.home:g.away), a=answer(g,k), cls=a&&a!=='P'?(a===p?'ok':'bad'):'';
-        return `<td class="${cls}">${t ? (t.logo?`<img src="${esc(t.logo)}" alt="${esc(t.abbr)}" title="${esc(t.abbr)}" style="${cls==='bad'?'opacity:.35':''}">`:esc(t.abbr)) : esc(p)}${cls==='ok'?' ✓':''}</td>`; }).join('')).join('')}</tr>`).join('')+`</table></div></div>`;
+        return `<td class="${cls}${i?'':' g0'}">${t ? (t.logo?`<img src="${esc(t.logo)}" alt="${esc(t.abbr)}" title="${esc(t.abbr)}" style="${cls==='bad'?'opacity:.35':''}">`:esc(t.abbr)) : esc(p)}${cls==='ok'?' ✓':''}</td>`; }).join('')).join('')}</tr>`).join('')+`</table></div></div>`;
   }
   $('#app').innerHTML=h;
   $('#copy').onclick=()=>{ navigator.clipboard?.writeText(location.href); toast('Link copied'); };
@@ -214,7 +219,7 @@ function renderSetup(){
   let h=`<div class="card"><b>Start a pick'em</b><div class="muted">Pick the slate and what to pick. You get a link to text everyone.</div>
     <div class="row" style="margin:10px 0">${SLATES.map((s,i)=>`<button class="pill ${CFG.slate===i?'on':''}" data-sl="${i}">${esc(s.label)}</button>`).join('')}</div>
     <div class="muted" style="margin-top:6px">Pick these for every game:</div>
-    ${Object.entries(COLS).map(([k,c])=>`<label class="chk"><input type="checkbox" data-col="${k}" ${CFG.cols[k]?'checked':''}> ${c.n}${k==='o'?' (over/under the betting total, locked in when you start)':k==='f'?' (which team scores first)':k==='h'?' (who leads at halftime; a tie at the half doesn’t count)':k==='s'?' (who covers the point spread, locked in when you start)':k==='w'?' (who wins the game)':''}</label>`).join('')}
+    <div class="opts">${ORDER.map(k=>[k,COLS[k]]).map(([k,c])=>`<label class="chk"><input type="checkbox" data-col="${k}" ${CFG.cols[k]?'checked':''}> ${c.n}${k==='o'?' (over/under the betting total, locked in when you start)':k==='f'?' (which team scores first)':k==='h'?' (who leads at halftime; a tie at the half doesn’t count)':k==='s'?' (who covers the point spread, locked in when you start)':k==='w'?' (who wins the game)':''}</label>`).join('')}</div>
     <div class="muted" style="margin-top:10px">Games (${GAMES.filter(g=>!CFG.skip[g.id]).length} of ${GAMES.length}) — tap to leave one out:</div>
     ${GAMES.map(g=>{ const lg=t=>t.logo?`<img src="${esc(t.logo)}" alt="" style="width:18px;height:18px;object-fit:contain;vertical-align:-4px">`:''; return `<label class="chk"><input type="checkbox" data-gm="${g.id}" ${CFG.skip[g.id]?'':'checked'}><span>${lg(g.away)} <b>${esc(g.away.abbr)}</b> <span class="muted">${esc(g.away.rec)}</span> @ ${lg(g.home)} <b>${esc(g.home.abbr)}</b> <span class="muted">${esc(g.home.rec)}</span><br><span class="muted">${esc(kick(g))}${g.line?' · '+esc(g.line):''}${g.ou!=null?' · O/U '+g.ou:''}${g.note?' · '+esc(g.note):''}</span></span></label>`; }).join('') || '<div class="muted">No games found for this day.</div>'}
     ${ME?'':signInHtml()}
