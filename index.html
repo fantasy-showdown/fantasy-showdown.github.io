@@ -335,7 +335,7 @@ async function loadPlayers(){
 }
 async function loadLive(ids){
   if(!ids.length) return;
-  if(LG==='cfb'){ await cfbLive(); savePL(); return; }
+  if(LG==='cfb'){ if(ids.some(id=>!PL[String(id).replace(/x\d+$/,'')])) await cfbLoadPlayers(); await cfbLive(); savePL(); return; }
   absorb(await kona({players:{filterIds:{value:ids.map(Number)}}})); savePL();
 }
 
