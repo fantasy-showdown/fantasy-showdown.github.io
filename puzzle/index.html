@@ -334,6 +334,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <p class="note" id="cptWhere" style="margin:0 0 10px"></p>
       <b>Saved concepts</b>
       <div id="cptList"><p class="note">Loading…</p></div>
+      <b style="display:block;margin-top:10px">My saved logos</b><p class="note" id="logoWhere" style="margin:2px 0 4px"></p><div id="logoLib"><p class="note">Loading…</p></div>
       <div style="display:flex;gap:6px;margin-top:10px"><button id="cptExport" style="flex:1">Export all (.json)</button><button id="cptImportBtn" style="flex:1">Import (.json)</button></div>
       <input type="file" id="cptImport" accept=".json,application/json" hidden>
     </div></div></div>
@@ -1325,7 +1326,7 @@ $('#svgIn').addEventListener('change',async e=>{
       const parts=flattenSVG(await f.text(),$('#skipWhite').checked);
       const id='u'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name=f.name.replace(/\.svg$/i,'').replace(/[_-]+/g,' ').trim().slice(0,28)||'Logo';
       SHAPES[id]={id,name,parts,builtin:false};st.custom.push({id,name,parts:parts.map(p=>p.map(r=>r.map(q=>[+q[0].toFixed(4),+q[1].toFixed(4)])))});
-      ok.push(id);
+      ok.push(id);putLogo(id);
     }catch(err){bad.push(f.name+': '+err.message);}
   }
   if(ok.length===1){const t=st.tokens[st.tokens.length-1];t.shape=ok[0];t.size=DEFSZ;}
@@ -1912,7 +1913,7 @@ function lineShapes(){
   });
 }
 /* ---------- layered logos: compose, builder, paint ---------- */
-function addToLogoSet(id){genInit();if(!st.gen.shapes.includes(id))st.gen.shapes.unshift(id);renderGen();}
+function addToLogoSet(id){putLogo(id);genInit();if(!st.gen.shapes.includes(id))st.gen.shapes.unshift(id);renderGen();}
 function mkDock(){
   const top=document.querySelector('.top');if(!top||$('#dock'))return;const chips=top.querySelector('.chips');
   const dock=document.createElement('div');dock.id='dock';
@@ -2353,6 +2354,63 @@ function renderPaint(){
   if(!D()){R=rng(11);autoDesign();R=Math.random;}
   syncControls();renderLists();renderInspector();render();scheduleSolve();syncNums();
 })();
+/* ---------- logo library: every logo you make or import is kept on the page database (or this browser) ---------- */
+const LKEY='ipd_logos_v1',LDEL='ipd_logos_del';
+const libLocal=()=>{try{const a=JSON.parse(localStorage.getItem(LKEY)||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}};
+const libDel=()=>{try{return JSON.parse(localStorage.getItem(LDEL)||'[]');}catch(e){return [];}};
+let libCache=[];
+async function putLogo(id){
+  const sh=SHAPES[id];if(!sh||sh.builtin)return;
+  const doc={id,name:sh.name,parts:sh.parts,ml:sh.ml||null,savedAt:Date.now()};
+  const db=await getDB();
+  if(db){try{await db.collection('logos').doc(id).set(doc);}catch(e){}}
+  else{try{const a=libLocal().filter(c=>c.id!==id);a.push(doc);localStorage.setItem(LKEY,JSON.stringify(a));}catch(e){}}
+  if(!libCache.some(c=>c.id===id))libCache.unshift({...doc,src:db?'db':'local'});renderLogoLib();
+}
+async function loadLogoLib(){
+  const db=await getDB();let list=[];
+  if($('#logoWhere'))$('#logoWhere').textContent=db?'Stored on this page, so they are there whenever you open it.':'Stored in this browser only.';
+  if(db){try{const s=await db.collection('logos').get();list=s.docs.map(d=>({...d.data(),id:d.id,src:'db'}));}catch(e){}}
+  libLocal().forEach(c=>{if(!list.some(x=>x.id===c.id))list.push({...c,src:'local'});});
+  const del=new Set(libDel());list=list.filter(c=>!del.has(c.id));
+  list.sort((a,b)=>(b.savedAt||0)-(a.savedAt||0));libCache=list;
+  let added=false;
+  list.forEach(c=>{if(!SHAPES[c.id]&&c.parts){SHAPES[c.id]={id:c.id,name:c.name,parts:c.parts,ml:c.ml||undefined,builtin:false};if(!st.custom.some(x=>x.id===c.id))st.custom.push({id:c.id,name:c.name,parts:c.parts,ml:c.ml||undefined});added=true;}});
+  // back up logos already in this design that are not in the library yet
+  (st.custom||[]).forEach(c=>{if(!del.has(c.id)&&!libCache.some(x=>x.id===c.id)&&SHAPES[c.id])putLogo(c.id);});
+  renderLogoLib();if(added)try{refresh({lists:true});}catch(e){}
+}
+function logoThumb(c){
+  const pd=ps=>ps.map(p=>p.map(r=>'M'+r.map(q=>(q[0]).toFixed(3)+' '+(q[1]).toFixed(3)).join('L')+'Z').join('')).join('');
+  const ml=c.ml&&c.ml.length;
+  const body=ml?c.ml.map(l=>'<path fill="'+LCOL[l.k%3]+'" fill-rule="evenodd" d="'+pd(l.parts)+'"/>').join(''):'<path fill="#334155" fill-rule="evenodd" d="'+pd(c.parts||[])+'"/>';
+  return '<svg viewBox="-.55 -.55 1.1 1.1" width="48" height="48" aria-hidden="true">'+body+'</svg>';
+}
+function renderLogoLib(){
+  const box=$('#logoLib');if(!box)return;box.textContent='';
+  if(!libCache.length){const p=document.createElement('p');p.className='note';p.textContent='Nothing saved yet. Logos you make or import are added here automatically.';box.appendChild(p);return;}
+  libCache.forEach(c=>{
+    const row=document.createElement('div');row.className='cpt';
+    const th=document.createElement('div');th.className='ph';th.style.cssText='display:flex;align-items:center;justify-content:center';th.innerHTML=logoThumb(c);
+    const mid=document.createElement('div');const nm=document.createElement('div');nm.className='nm';nm.textContent=c.name||'Logo';const sub=document.createElement('div');sub.className='sub';sub.textContent=(c.ml&&c.ml.length>1?c.ml.length+' colors':'1 color')+(c.src==='local'?' · this browser':'');mid.append(nm,sub);
+    const bt=document.createElement('div');bt.style.cssText='display:flex;gap:4px';
+    const a=document.createElement('button');a.textContent='Add to set';a.dataset.lact='add';a.dataset.id=c.id;
+    const d=document.createElement('button');d.textContent='Delete';d.dataset.lact='del';d.dataset.id=c.id;d.setAttribute('aria-label','Delete '+(c.name||'logo'));
+    bt.append(a,d);row.append(th,mid,bt);box.appendChild(row);
+  });
+}
+$('#logoLib').addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-lact]');if(!b)return;const id=b.dataset.id,c=libCache.find(x=>x.id===id);if(!c)return;
+  if(b.dataset.lact==='add'){
+    if(!SHAPES[id]){SHAPES[id]={id,name:c.name,parts:c.parts,ml:c.ml||undefined,builtin:false};}
+    if(!st.custom.some(x=>x.id===id))st.custom.push({id,name:c.name,parts:c.parts,ml:c.ml||undefined});
+    genInit();if(!st.gen.shapes.includes(id))st.gen.shapes.unshift(id);renderGen();refresh({lists:true});msg('Added "'+c.name+'" to your Logo set.','ok');return;}
+  if(b.dataset.lact==='del'){
+    if(c.src==='db'){const db=await getDB();if(db){try{await db.collection('logos').doc(id).delete();}catch(err){}}}
+    try{localStorage.setItem(LKEY,JSON.stringify(libLocal().filter(x=>x.id!==id)));localStorage.setItem(LDEL,JSON.stringify([...new Set([...libDel(),id])]));}catch(err){}
+    libCache=libCache.filter(x=>x.id!==id);renderLogoLib();msg('Removed from your saved logos. Designs that already use it keep it.','ok');}
+});
+loadLogoLib().catch(()=>{});
 window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()=>Object.keys(SHAPES).filter(k=>k.startsWith("ln_")),shapeById:id=>SHAPES[id],shapeOk:id=>!!SHAPES[id],PRESETS,applyState,loadPreset,loadConcepts,st:()=>st,solve,layersFor,autoDesign,slots:()=>slots,flatten:flattenSVG,trayLayers,buildMeshes,polyArea};
 })();
 </script>
