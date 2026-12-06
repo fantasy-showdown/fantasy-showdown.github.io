@@ -281,7 +281,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 #pic .mbox{width:min(900px,100%)}#pic .bbody{grid-template-columns:minmax(220px,380px) 1fr}
 @media(max-width:640px){#pic .bbody{grid-template-columns:1fr}.pprev{position:static}#pic .bprev{width:min(100%,40vh);display:block;margin:0 auto}}
 #pic .preg{cursor:pointer}#pic .preg:hover,#pic .preg:focus{opacity:.7;outline:none}
-.origcv{width:100%;max-height:200px;object-fit:contain;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:repeating-conic-gradient(#e5e7eb 0 25%,#fff 0 50%) 0 0/14px 14px}.origcv[data-pick]{cursor:crosshair;outline:2px solid #2563eb}
+.origtools{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}.origwrap{position:relative;display:inline-block;overflow:hidden;max-width:100%;margin-bottom:8px;touch-action:pinch-zoom}.origwrap[data-act]{touch-action:none}.origwrap .origcv{display:block;max-width:100%;max-height:230px;width:auto;height:auto;margin:0}.cropbox{position:absolute;border:2px solid #2563eb;background:rgba(37,99,235,.12);box-shadow:0 0 0 9999px rgba(0,0,0,.35);pointer-events:none}.snipnote{margin:0 0 8px}.origcv{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:repeating-conic-gradient(#e5e7eb 0 25%,#fff 0 50%) 0 0/14px 14px}.origwrap[data-act]{cursor:crosshair;outline:2px solid #2563eb;border-radius:10px}
 .pslot{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}.pdet{width:26px;height:26px;border-radius:7px;border:1px solid var(--line);flex:none}.pdet.none{background:repeating-linear-gradient(45deg,#e5e7eb 0 4px,#fff 4px 8px)}.parr{font-size:12px;color:var(--muted)}.psw{display:flex;gap:4px;flex-wrap:wrap;flex:1}.psw .pcs{width:22px;height:22px}
 @media (max-width:640px){
  .top h1{display:none}.top>div:first-child{display:none}
@@ -2064,7 +2064,7 @@ function pedSave(){
 })();
 document.addEventListener('click',e=>{const pb=e.target.closest('[data-parts]');if(pb)openParts(+pb.dataset.parts);});
 /* ---------- Picture to logo: color-quantize, trace, then pick parts ---------- */
-const pic={img:null,url:null,svgText:null,K:3,rm:true,res:420,speck:6,smooth:.8,bgPick:null,pickMode:false,regions:[],clusters:[],slot:[],slotSet:false,brush:0,name:'Picture logo',busy:false,err:'',work:null};
+const pic={img:null,url:null,svgText:null,K:3,rm:true,res:420,speck:6,smooth:.8,bgPick:null,pickMode:false,crop:null,cropMode:false,disp:null,regions:[],clusters:[],slot:[],slotSet:false,brush:0,name:'Picture logo',busy:false,err:'',work:null};
 function picKmeans(px,K){
   const n=px.length/3;if(!n)return {cent:[],lab:new Int16Array(0)};
   const cent=[];let mr=0,mg=0,mb=0;for(let i=0;i<n;i++){mr+=px[i*3];mg+=px[i*3+1];mb+=px[i*3+2];}cent.push([mr/n,mg/n,mb/n]);
@@ -2135,8 +2135,8 @@ function picRun(){
   if(pic.svgText)return picRunSVG();
   const pc=PC();if(!pc||!pic.img)return;pic.err='';
   try{
-    const im=pic.img,sc=pic.res/Math.max(im.naturalWidth,im.naturalHeight),w=Math.max(16,Math.round(im.naturalWidth*sc)),h=Math.max(16,Math.round(im.naturalHeight*sc)),N=w*h;
-    const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d',{willReadFrequently:true});cx.imageSmoothingQuality='high';cx.drawImage(im,0,0,w,h);
+    const im=pic.img,cr=pic.crop||{x:0,y:0,w:1,h:1},sx=cr.x*im.naturalWidth,sy=cr.y*im.naturalHeight,sw=cr.w*im.naturalWidth,shh=cr.h*im.naturalHeight,sc=pic.res/Math.max(sw,shh),w=Math.max(16,Math.round(sw*sc)),h=Math.max(16,Math.round(shh*sc)),N=w*h;
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d',{willReadFrequently:true});cx.imageSmoothingQuality='high';cx.drawImage(im,sx,sy,sw,shh,0,0,w,h);
     const d=cx.getImageData(0,0,w,h).data;pic.work={w,h,d};
     const idxs=[];for(let i=0;i<N;i++)if(d[i*4+3]>=128)idxs.push(i);
     const hasAlpha=idxs.length<N*.985;
@@ -2240,21 +2240,22 @@ function renderPic(){
   const B=$('#pic');if(!B)return;
   const pd=poly=>poly.map(r=>'M'+r.map(q=>q[0].toFixed(3)+' '+q[1].toFixed(3)).join('L')+'Z').join('');
   const hasImg=!!(pic.img||pic.svgText),regs=pic.regions,pal=st.palette.filter(c=>c.id!==st.body);
-  const drop='<label class="dz" id="picDrop" tabindex="0">'+(hasImg?'<img src="'+pic.url+'" alt="Your picture" class="pthumb">':'')+'<span>'+(hasImg?'Choose a different picture':'Drop a picture here, or tap to choose one')+'<br><small>PNG, JPG, GIF, WebP, or a colored SVG. Logos and simple artwork on a plain background trace best.</small></span><input type="file" id="picFile" accept="image/*,.svg" hidden></label>';
+  const drop='<label class="dz" id="picDrop" tabindex="0">'+(hasImg?'<img src="'+pic.url+'" alt="Your picture" class="pthumb">':'')+'<span>'+(hasImg?'Choose a different picture':'Drop a picture here, or tap to choose one')+'<br><small>PNG, JPG, GIF, WebP, or a colored SVG. Logos and simple artwork on a plain background trace best.</small></span><input type="file" id="picFile" accept="image/*,.svg" hidden></label><div class="bact" style="margin:-2px 0 8px"><button type="button" class="mini" id="picSnip">Snip screen</button><span class="note snipnote" style="margin:0">Or snip with Win+Shift+S (Mac: Cmd+Shift+4), then press Ctrl+V (Cmd+V) here.</span></div>';
   let ctl='';
   if(hasImg){
     const brush=pic.clusters.map((_,k)=>k).map(k=>'<button type="button" class="mini bb" data-pbrush="'+k+'" aria-pressed="'+(pic.brush===k)+'"><i style="background:'+picCol(k)+'"></i>'+esc(colorOf(pic.slot[k]||pal[0].id).name)+'</button>').join('')+'<button type="button" class="mini bb" data-pbrush="-1" aria-pressed="'+(pic.brush===-1)+'">Empty</button>';
     const slots=pic.clusters.map((cl,k)=>{return '<div class="pslot"><span class="pdet" style="background:'+cl.hex+'" title="Color found in the picture"></span><span class="parr">use</span><span class="psw">'+pal.map(c=>'<button type="button" class="pcs" data-sk="'+k+'" data-sc="'+esc(c.id)+'" aria-pressed="'+(pic.slot[k]===c.id)+'" aria-label="Color '+(k+1)+': '+esc(c.name)+'" title="'+esc(c.name)+'" style="background:'+esc(c.hex)+'"></button>').join('')+'</span></div>';}).join('');
+    const cropBtns=pic.svgText?'':'<button type="button" class="mini" id="picCrop" aria-pressed="'+pic.cropMode+'" title="Drag a box on the picture to keep only that part">'+(pic.cropMode?'Drag on the picture…':'Crop')+'</button>'+(pic.crop?'<button type="button" class="mini" id="picUncrop">Reset crop</button>':'');
     const bgBtn=pic.svgText?'':'<button type="button" class="mini" id="picPick" aria-pressed="'+pic.pickMode+'" title="Tap the picture below to choose the background color">'+(pic.pickMode?'Tap the background…':'Pick background')+'</button>'+(pic.bgPick?'<button type="button" class="mini" id="picAuto">Auto</button>':'');
     ctl='<div class="blr"><div class="bhd"><b>Colors</b><span class="seg" role="group" aria-label="Number of colors">'+[1,2,3].map(n=>'<button type="button" data-pk="'+n+'" aria-pressed="'+(pic.K===n)+'">'+n+'</button>').join('')+'</span><label class="check" style="margin:0"><input type="checkbox" id="picRm"'+(pic.rm?' checked':'')+'> Remove background</label>'+(pic.rm?bgBtn:'')+'</div>'
      +'<div class="bsl">'+(pic.svgText?'<span class="bl">Vector file: shapes and colors come from the SVG</span>':'<label class="bl">Detail<input type="range" id="picRes" min="120" max="800" step="20" value="'+pic.res+'"></label><label class="bl">Smoothness<input type="range" id="picSm" min="0" max="5" step=".2" value="'+pic.smooth+'"></label>')+'<label class="bl">Remove specks<input type="range" id="picSp" min="0" max="80" step="2" value="'+pic.speck+'"></label></div></div>'
-     +(pic.work&&!pic.svgText?'<canvas id="picCv" class="origcv" width="'+pic.work.w+'" height="'+pic.work.h+'" aria-label="Original picture"'+(pic.pickMode?' data-pick="1"':'')+'></canvas>':'')
+     +(pic.disp&&!pic.svgText?'<div class="origtools">'+cropBtns+'</div><div class="origwrap" id="picWrap"'+(pic.pickMode||pic.cropMode?' data-act="1"':'')+'><canvas id="picCv" class="origcv" width="'+pic.disp.w+'" height="'+pic.disp.h+'" aria-label="Original picture"></canvas><div class="cropbox" id="picBox"'+(pic.crop?' style="left:'+pic.crop.x*100+'%;top:'+pic.crop.y*100+'%;width:'+pic.crop.w*100+'%;height:'+pic.crop.h*100+'%"':' hidden')+'></div></div>':'')
      +(regs.length?'<div class="blr"><div class="bhd"><b>Print colors</b><span class="note" style="margin:0">left: found in picture, right: color to use</span></div>'+slots+'</div><p class="note" style="margin:0 0 6px">'+regs.length+' parts found. To change just one part, pick a color below, then click that part in the preview. <b>Empty</b> shows the tile color.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div><div class="bact" style="margin-top:8px"><input type="text" id="picName" placeholder="Name" value="'+esc(pic.name)+'" maxlength="28" aria-label="Logo name"><button type="button" class="primary" id="picSave">Save and use</button><button type="button" class="mini" id="picDl">Download SVG</button></div><p class="note" style="margin:6px 0 0">Saved to your Logo set and put on your last token row. Each color you use counts toward the 4 filaments.</p>':'')
      +(pic.err?'<p class="note" style="color:var(--bad)">'+esc(pic.err)+'</p>':'');
   }
   const svg='<svg class="bprev" viewBox="-.55 -.55 1.1 1.1" aria-label="Traced preview"><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+regs.map((r,i)=>'<path class="preg" tabindex="0" role="button" data-pri="'+i+'" aria-label="Part '+(i+1)+', '+(r.k<0?'empty':esc(colorOf(pic.slot[r.k]).name))+'" d="'+pd(r.poly)+'" fill="'+picCol(r.k)+'" fill-rule="evenodd" stroke="'+(r.k<0?'#9ca3af':picCol(r.k))+'" stroke-width="'+(r.k<0?'.004':'.002')+'"'+(r.k<0?' stroke-dasharray=".03 .02"':'')+'/>').join('')+'</svg>';
   B.querySelector('.bbody').innerHTML='<div class="pprev">'+svg+'</div><div class="bctl">'+drop+ctl+'</div>';
-  const cvs=B.querySelector('#picCv');if(cvs&&pic.work){cvs.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pic.work.d),pic.work.w,pic.work.h),0,0);}
+  const cvs=B.querySelector('#picCv');if(cvs&&pic.disp){cvs.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pic.disp.d),pic.disp.w,pic.disp.h),0,0);}
 }
 function picSave(){
   const used=[...new Set(pic.regions.filter(r=>r.k>=0).map(r=>r.k))].sort();if(!used.length){msg('Give at least one part a color first.','warn');return;}
@@ -2267,9 +2268,19 @@ function picSave(){
   refresh({lists:true,solve:true});
 }
 let picT=null;const picLater=()=>{clearTimeout(picT);picT=setTimeout(picRun,160);};
-function picFile(f){if(!f||!(/^image\//.test(f.type)||/\.svg$/i.test(f.name))){msg('Please choose an image file.','warn');return;}if(pic.url)URL.revokeObjectURL(pic.url);pic.url=URL.createObjectURL(new Blob([f],{type:/\.svg$/i.test(f.name)?'image/svg+xml':f.type}));pic.slotSet=false;pic.bgPick=null;pic.pickMode=false;pic.regions=[];pic.name=(f.name.replace(/\.[^.]+$/,'')||'Picture').slice(0,28);
+function picOpen(){const m=$('#pic');m.hidden=false;renderPic();}
+async function picSnip(){
+  if(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia){
+    try{const stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});const v=document.createElement('video');v.srcObject=stream;v.muted=true;await v.play();await new Promise(r=>setTimeout(r,250));
+      const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);stream.getTracks().forEach(t=>t.stop());
+      const blob=await new Promise(r=>c.toBlob(r,'image/png'));picFile(new File([blob],'Snip.png',{type:'image/png'}));pic.cropMode=true;return;}catch(err){}
+  }
+  msg('Screen capture is not available here. Take a snip with Win+Shift+S (Mac: Cmd+Shift+4), then press Ctrl+V (Cmd+V) on this page.','warn');
+  const n=document.querySelector('#pic .snipnote');if(n)n.hidden=false;
+}
+function picFile(f){if(!f||!(/^image\//.test(f.type)||/\.svg$/i.test(f.name))){msg('Please choose an image file.','warn');return;}if(pic.url)URL.revokeObjectURL(pic.url);pic.url=URL.createObjectURL(new Blob([f],{type:/\.svg$/i.test(f.name)?'image/svg+xml':f.type}));pic.slotSet=false;pic.bgPick=null;pic.pickMode=false;pic.crop=null;pic.cropMode=false;pic.disp=null;pic.regions=[];pic.name=(f.name.replace(/\.[^.]+$/,'')||'Picture').slice(0,28);if(/^(image|snip)$/i.test(pic.name))pic.name='Snip';
   if(/\.svg$/i.test(f.name)||f.type==='image/svg+xml'){f.text().then(t=>{pic.svgText=t;pic.img=null;picRun();}).catch(()=>{pic.err='Could not read that SVG.';renderPic();});return;}
-  pic.svgText=null;const im=new Image();im.onload=()=>{pic.img=im;picRun();};im.onerror=()=>{pic.err='Could not read that image.';renderPic();};im.src=pic.url;}
+  pic.svgText=null;const im=new Image();im.onload=()=>{pic.img=im;const s=Math.min(1,640/Math.max(im.naturalWidth,im.naturalHeight)),dw=Math.max(1,Math.round(im.naturalWidth*s)),dh=Math.max(1,Math.round(im.naturalHeight*s)),c=document.createElement('canvas');c.width=dw;c.height=dh;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,dw,dh);pic.disp={w:dw,h:dh,d:x.getImageData(0,0,dw,dh).data};picRun();};im.onerror=()=>{pic.err='Could not read that image.';renderPic();};im.src=pic.url;}
 (function mkPic(){
   const d=document.createElement('div');d.id='pic';d.className='modal';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','SVG generator');
   d.innerHTML='<div class="mbox"><div class="mhd"><b>SVG generator</b><button type="button" class="x" id="picX" aria-label="Close">×</button></div><div class="bbody"></div></div>';document.body.appendChild(d);
@@ -2278,10 +2289,13 @@ function picFile(f){if(!f||!(/^image\//.test(f.type)||/\.svg$/i.test(f.name))){m
     if(e.target.closest('#picDrop')&&e.target.id!=='picFile'){d.querySelector('#picFile').click();return;}
     const k=e.target.closest('[data-pk]');if(k){pic.K=+k.dataset.pk;picRun();return;}
     const sk=e.target.closest('[data-sk]');if(sk){pic.slot[+sk.dataset.sk]=sk.dataset.sc;pic.slotSet=true;renderPic();return;}
-    if(e.target.id==='picPick'){pic.pickMode=!pic.pickMode;renderPic();return;}
+    if(e.target.id==='picPick'){pic.pickMode=!pic.pickMode;pic.cropMode=false;renderPic();return;}
+    if(e.target.id==='picCrop'){pic.cropMode=!pic.cropMode;pic.pickMode=false;renderPic();return;}
+    if(e.target.id==='picUncrop'){pic.crop=null;pic.cropMode=false;picRun();return;}
+    if(e.target.id==='picSnip'){picSnip();return;}
     if(e.target.id==='picAuto'){pic.bgPick=null;pic.pickMode=false;picRun();return;}
-    if(e.target.id==='picCv'&&pic.pickMode&&pic.work){const cv=e.target,r=cv.getBoundingClientRect(),W=pic.work.w,H=pic.work.h,s=Math.min(r.width/W,r.height/H),ox=(r.width-W*s)/2,oy=(r.height-H*s)/2,x=Math.floor((e.clientX-r.left-ox)/s),y=Math.floor((e.clientY-r.top-oy)/s);
-      if(x>=0&&y>=0&&x<W&&y<H){const i=(y*W+x)*4,dd=pic.work.d;if(dd[i+3]>=128){pic.bgPick=[dd[i],dd[i+1],dd[i+2]];pic.rm=true;pic.pickMode=false;picRun();}}return;}
+    if(e.target.id==='picCv'&&pic.pickMode&&pic.disp){const cv=e.target,r=cv.getBoundingClientRect(),W=pic.disp.w,H=pic.disp.h,x=Math.floor((e.clientX-r.left)/r.width*W),y=Math.floor((e.clientY-r.top)/r.height*H);
+      if(x>=0&&y>=0&&x<W&&y<H){const i=(y*W+x)*4,dd=pic.disp.d;if(dd[i+3]>=128){pic.bgPick=[dd[i],dd[i+1],dd[i+2]];pic.rm=true;pic.pickMode=false;picRun();}}return;}
     const pb=e.target.closest('[data-pbrush]');if(pb){pic.brush=+pb.dataset.pbrush;renderPic();return;}
     const rg=e.target.closest('[data-pri]');if(rg){pic.regions[+rg.dataset.pri].k=pic.brush;renderPic();return;}
     if(e.target.id==='picSave'){picSave();return;}
@@ -2289,6 +2303,11 @@ function picFile(f){if(!f||!(/^image\//.test(f.type)||/\.svg$/i.test(f.name))){m
   });
   d.addEventListener('change',e=>{if(e.target.id==='picFile'){picFile(e.target.files[0]);}if(e.target.id==='picRm'){pic.rm=e.target.checked;picRun();}});
   d.addEventListener('input',e=>{if(e.target.id==='picRes'){pic.res=+e.target.value;picLater();}if(e.target.id==='picSp'){pic.speck=+e.target.value;picLater();}if(e.target.id==='picSm'){pic.smooth=+e.target.value;picLater();}if(e.target.id==='picName')pic.name=e.target.value;});
+  document.addEventListener('paste',e=>{const t=e.target;if(t&&(t.tagName==='INPUT'&&t.type==='text'||t.tagName==='TEXTAREA'||t.isContentEditable))return;const it=[...(e.clipboardData&&e.clipboardData.items||[])].find(i=>i.kind==='file'&&/^image\//.test(i.type));if(!it)return;const f=it.getAsFile();if(!f)return;e.preventDefault();if(d.hidden){d.hidden=false;}picFile(f);pic.cropMode=true;});
+  let cs=null;
+  d.addEventListener('pointerdown',e=>{const w=e.target.closest('#picWrap');if(!w||!pic.cropMode)return;const r=w.getBoundingClientRect();cs={x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)),r};w.setPointerCapture(e.pointerId);e.preventDefault();});
+  d.addEventListener('pointermove',e=>{if(!cs)return;const x=Math.min(1,Math.max(0,(e.clientX-cs.r.left)/cs.r.width)),y=Math.min(1,Math.max(0,(e.clientY-cs.r.top)/cs.r.height)),b=d.querySelector('#picBox');cs.cur={x:Math.min(cs.x,x),y:Math.min(cs.y,y),w:Math.abs(x-cs.x),h:Math.abs(y-cs.y)};b.hidden=false;b.style.cssText='left:'+cs.cur.x*100+'%;top:'+cs.cur.y*100+'%;width:'+cs.cur.w*100+'%;height:'+cs.cur.h*100+'%';});
+  d.addEventListener('pointerup',e=>{if(!cs)return;const c=cs.cur;cs=null;if(c&&c.w>.03&&c.h>.03){pic.crop=c;pic.cropMode=false;picRun();}else renderPic();});
   d.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.pri!=null){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
   ['dragover','dragenter'].forEach(ev=>d.addEventListener(ev,e=>{e.preventDefault();}));
   d.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer&&e.dataTransfer.files[0];if(f)picFile(f);});
