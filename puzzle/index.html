@@ -531,7 +531,7 @@ function subpaths(d,pathEl){
     const rel=p[0]==='m',body=p.slice(1),nums=body.match(NUM)||[];
     if(nums.length<2)continue;
     const x=parseFloat(nums[0]),y=parseFloat(nums[1]),ax=rel?cur[0]+x:x,ay=rel?cur[1]+y:y;
-    const idx=body.indexOf(nums[1])+nums[1].length;let rest=body.slice(idx).trim();
+    const idx=(()=>{const re=new RegExp(NUM.source,'g');re.exec(body);const m2=re.exec(body);return m2?m2.index+m2[0].length:body.length;})();let rest=body.slice(idx).trim();
     let s='M'+ax+' '+ay+' ';
     if(rest){s+=/^[A-Za-z]/.test(rest)?rest:(rel?'l':'L')+rest;}
     out.push(s);
@@ -554,7 +554,9 @@ function flattenSVG(text,skipWhite,collect){
     imp.querySelectorAll('path,polygon,polyline,rect,circle,ellipse').forEach(el=>{
       if(el.closest('defs,clipPath,mask,symbol,pattern'))return;
       const cs=getComputedStyle(el);
-      if(cs.display==='none'||cs.fill==='none'||cs.visibility==='hidden')return;
+      if(cs.display==='none'||cs.visibility==='hidden')return;
+      const strokeOnly=cs.fill==='none'&&cs.stroke&&cs.stroke!=='none'&&parseFloat(cs.strokeWidth)>0;
+      if(cs.fill==='none'&&!strokeOnly)return;
       if(skipWhite){const m=cs.fill.match(/\d+/g);if(m&&+m[0]>=245&&+m[1]>=245&&+m[2]>=245)return;}
       let d='';const g=n=>parseFloat(el.getAttribute(n))||0;
       const tag=el.tagName.toLowerCase();
@@ -567,17 +569,28 @@ function flattenSVG(text,skipWhite,collect){
       const tmp=document.createElementNS(NS,'path');
       if(el.getAttribute('transform'))tmp.setAttribute('transform',el.getAttribute('transform'));
       el.parentNode.insertBefore(tmp,el);
-      const rings=[];
+      const rings=[];let tmpM={a:1,b:0,c:0,d:1,e:0,f:0};
       subpaths(d,tmp).forEach(sd=>{
         tmp.setAttribute('d',sd);
         const L=tmp.getTotalLength();if(!(L>0))return;
         const n=Math.min(600,Math.max(24,Math.ceil(L/(ref/170))));
-        const m=tmp.getCTM()||{a:1,b:0,c:0,d:1,e:0,f:0};
+        const m=tmp.getCTM()||{a:1,b:0,c:0,d:1,e:0,f:0};tmpM=m;
         const pts=[];
         for(let i=0;i<n;i++){const q=tmp.getPointAtLength(L*i/n);pts.push([m.a*q.x+m.c*q.y+m.e,m.b*q.x+m.d*q.y+m.f]);}
         if(pts.length>=3)rings.push(pts);
       });
       tmp.remove();
+      if(strokeOnly&&rings.length){
+        const pcl=PC();
+        if(pcl){
+          const sc=Math.sqrt(Math.abs((tmpM.a*tmpM.d-tmpM.b*tmpM.c)))||1,hw=parseFloat(cs.strokeWidth)*sc/2,quads=[];
+          rings.forEach(r=>{for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,nx=-dy/L*hw,ny=dx/L*hw,ex=dx/L*hw*.6,ey=dy/L*hw*.6;quads.push([[[a[0]+nx-ex,a[1]+ny-ey],[b[0]+nx+ex,b[1]+ny+ey],[b[0]-nx+ex,b[1]-ny+ey],[a[0]-nx-ex,a[1]-ny-ey],[a[0]+nx-ex,a[1]+ny-ey]]]);}});
+          let u=[];try{u=pcl.union(quads[0],...quads.slice(1));}catch(e){u=[];}
+          const sr=[];u.forEach(poly=>poly.forEach(ring=>sr.push(ring.slice(0,-1))));
+          if(sr.length){parts.push(sr);if(collect)collect.push({fill:cs.stroke,op:parseFloat(cs.strokeOpacity)||1,rings:sr});}
+        }
+        return;
+      }
       if(rings.length){parts.push(rings);if(collect)collect.push({fill:cs.fill,op:parseFloat(cs.fillOpacity),rings});}
     });
     if(!parts.length)throw new Error('No vector shapes found. A file that only embeds a PNG has to be traced to vectors first.');
@@ -2206,7 +2219,7 @@ function picRunSVG(){
     let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;col.forEach(e=>e.rings.forEach(r=>r.forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);})));
     const s=1/Math.max(x1-x0,y1-y0),cx=(x0+x1)/2,cy=(y0+y1)/2;
     let els=col.map(e=>{const m=(e.fill.match(/[\d.]+/g)||[0,0,0]).slice(0,3).map(Number);return {rgb:m,mp:(()=>{const rs=e.rings.map(r=>[[r.map(([x,y])=>[(x-cx)*s,(y-cy)*s]).concat([[(r[0][0]-cx)*s,(r[0][1]-cy)*s]])]]);return rs.length===1?rs[0]:pc.xor(...rs);})()};}).filter(e=>e.mp.length);
-    if(els.length>600){els.forEach(e=>e.a=e.mp.reduce((a,p)=>a+Math.abs(polyArea(p)),0));els.sort((a,b)=>b.a-a.a);els=els.slice(0,600);}
+    if(els.length>900){els.forEach(e=>e.a=e.mp.reduce((a,p)=>a+Math.abs(polyArea(p)),0));els.sort((a,b)=>b.a-a.a);els=els.slice(0,900);}
     // top-most wins: subtract later shapes from earlier ones (document order = paint order)
     let used=null;const disjoint=[];
     for(let i=els.length-1;i>=0;i--){let mp=els[i].mp;if(used)mp=pc.difference(mp,used);if(mp.length){disjoint.push({rgb:els[i].rgb,mp});used=used?pc.union(used,els[i].mp):els[i].mp;}}
@@ -2215,12 +2228,14 @@ function picRunSVG(){
     const tot=1; // bounding box is 1 x (<=1)
     if(pic.rm){
       const white=p=>p.rgb.every(v=>v>=245);
-      polys=polys.filter(p=>!white(p));
+      let ex0=1e9,ey0=1e9,ex1=-1e9,ey1=-1e9;polys.forEach(p=>p.poly[0].forEach(([x,y])=>{ex0=Math.min(ex0,x);ex1=Math.max(ex1,x);ey0=Math.min(ey0,y);ey1=Math.max(ey1,y);}));
+      const tol=.012,edge=p=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;p.poly[0].forEach(([x,y])=>{a=Math.min(a,x);c=Math.max(c,x);b=Math.min(b,y);d=Math.max(d,y);});return a<=ex0+tol||c>=ex1-tol||b<=ey0+tol||d>=ey1-tol;};
+      polys=polys.filter(p=>!(white(p)&&edge(p)));
       const big=polys.slice().sort((a,b)=>b.a-a.a)[0];
       if(big){const bx=big.poly[0],w=Math.max(...bx.map(q=>q[0]))-Math.min(...bx.map(q=>q[0])),hh=Math.max(...bx.map(q=>q[1]))-Math.min(...bx.map(q=>q[1]));if(w>.97&&hh>.97&&big.a>.5*w*hh&&polys.length>1)polys=polys.filter(p=>p!==big);}
     }
     if(!polys.length)throw new Error('Nothing left after removing the background.');
-    polys=polys.sort((a,b)=>b.a-a.a).slice(0,200);
+    polys=polys.sort((a,b)=>b.a-a.a).slice(0,420);
     const rgbs=[];polys.forEach(p=>{const n=Math.min(60,Math.max(1,Math.ceil(p.a*600)));for(let i=0;i<n;i++)rgbs.push(...p.rgb);});
     const uniq=new Set(polys.map(p=>p.rgb.join())).size,K=Math.min(pic.K,uniq),{cent,lab}=picKmeans(new Float32Array(rgbs),K);
     const counts=new Array(cent.length).fill(0);for(let i=0;i<lab.length;i++)counts[lab[i]]++;
