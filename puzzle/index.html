@@ -628,7 +628,7 @@ function defaults(){
 }
 let st=defaults();
 try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.st)st=Object.assign(defaults(),o.st);}}catch(e){}
-st.custom.forEach(c=>{SHAPES[c.id]={id:c.id,name:c.name,parts:c.parts,ml:c.ml,builtin:false};});
+st.custom.forEach(c=>{SHAPES[c.id]={id:c.id,name:c.name,parts:c.parts||(c.ml||[]).flatMap(l=>l.parts),ml:c.ml,builtin:false};});
 if(st.TH===3.2)st.TH=4;
 st.tokens.forEach(t=>{if(!(t.size>0))t.size=DEFSZ;if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
 function save(){try{localStorage.setItem(KEY,JSON.stringify({st}));}catch(e){}}
@@ -1726,10 +1726,10 @@ function draw3D(){
 /* ---------- concepts ---------- */
 const CKEY='inland-concepts-v1';
 let dbP=null;const getDB=()=>dbP||(dbP=(window.claude&&window.claude.use)?window.claude.use('db').catch(()=>null):Promise.resolve(null));
-const snapState=()=>{const o=JSON.parse(JSON.stringify(st));delete o.sel;delete o.view;return o;};
+const snapState=()=>{const o=JSON.parse(JSON.stringify(st));delete o.sel;delete o.view;(o.custom||[]).forEach(c=>{if(c.ml)delete c.parts;});return JSON.parse(JSON.stringify(o).replace(/(\d\.\d{3})\d+/g,'$1'));};
 function applyState(o,keepView){
   const v=st.view;st=Object.assign(defaults(),JSON.parse(JSON.stringify(o)));st.sel=null;if(keepView!==false)st.view=v;
-  (st.custom||[]).forEach(c=>{SHAPES[c.id]={id:c.id,name:c.name,parts:c.parts,ml:c.ml,builtin:false};});
+  (st.custom||[]).forEach(c=>{SHAPES[c.id]={id:c.id,name:c.name,parts:c.parts||(c.ml||[]).flatMap(l=>l.parts),ml:c.ml,builtin:false};});
   st.tokens.forEach(t=>{if(!SHAPES[t.shape])t.shape='circle';if(!(t.size>0))t.size=DEFSZ;if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
   build();if(!D()){R=rng(st.seed||11);autoDesign();R=Math.random;}
   syncControls();refresh({lists:true,solve:true});
@@ -1825,10 +1825,11 @@ function renderConcepts(){
   });
 }
 async function putConcept(doc){
-  const db=await getDB();
-  if(db){try{await db.collection('concepts').doc(doc.id).set(doc);return 'db';}catch(e){}}
-  const a=readLocal().filter(c=>c.id!==doc.id);a.push(doc);
-  if(!writeLocal(a))throw new Error('Could not save here. Use Export to keep a copy.');return 'local';
+  const db=await getDB(),slim=Object.assign({},doc,{thumb:''});
+  if(db){for(const d of [doc,slim]){try{await db.collection('concepts').doc(d.id).set(d);return 'db';}catch(e){}}}
+  const keep=readLocal().filter(c=>c.id!==doc.id);
+  for(const d of [doc,slim]){if(writeLocal(keep.concat([d])))return 'local';}
+  throw new Error('Could not save here: this design is too large for the page or browser storage. Use Export to keep a copy.');
 }
 $('#ddCptBtn').addEventListener('click',()=>{if(!$('#ddCpt').hidden)loadConcepts();});
 Object.keys(PRESETS).forEach(k=>{const b=document.createElement('button');b.textContent=PRESETS[k].name;b.dataset.pre=k;$(/^th_/.test(PRESETS[k].group)?'#cpth_'+PRESETS[k].group.slice(3):PRESETS[k].group==='art'?'#cpst2':PRESETS[k].group==='college'?'#cpst3':'#cpst').appendChild(b);});
