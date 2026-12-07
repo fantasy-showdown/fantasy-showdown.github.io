@@ -66,7 +66,8 @@ async function build(sat) {
       if (c.proj < (pos === 'K' ? 3 : 2.5)) return;
       PL[c.aid] = { id: c.aid, name: c.a.name, pos, team: T.abbr, tid: +tid, gid: T.gid, inj: 'ACTIVE', proj: c.proj, pts: 0 }; }));
   });
-  return { built: new Date().toISOString(), dates: DATES, games: GAMES.length, players: PL };
+  const kicks = {}; events.forEach(e => { kicks[String(e.id)] = e.date; });
+  return { built: new Date().toISOString(), dates: DATES, games: GAMES.length, kicks, players: PL };
 }
 
 // the coming Saturday, or yesterday's on a Sunday (US Central time)
@@ -77,5 +78,12 @@ fs.mkdirSync('data', { recursive: true });
 const file = `data/cfb-${ymd(sat)}.json`;
 const old = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
 if (Object.keys(out.players).length < 20 && old) { console.log('ESPN returned too little; keeping the previous file'); process.exit(0); }
+// Freeze each game's players once it kicks off: matchups were built from the pool as it stood before kickoff, so
+// a rebuild after that (new box scores, a player dropping out of the "played recently" window) must not change it.
+if (old && old.players) {
+  const started = gid => { const k = (out.kicks || {})[gid] || (old.kicks || {})[gid]; return k && Date.parse(k) <= Date.now(); };
+  Object.entries(out.players).forEach(([id, p]) => { if (started(p.gid)) delete out.players[id]; });
+  Object.entries(old.players).forEach(([id, p]) => { if (started(p.gid)) out.players[id] = p; });
+}
 fs.writeFileSync(file, JSON.stringify(out));
 console.log(`${file}: ${out.games} games, ${Object.keys(out.players).length} players`);
