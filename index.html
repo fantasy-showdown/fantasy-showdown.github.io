@@ -364,7 +364,8 @@ const fpOf = o => o.pass[0]*0.04 + o.pass[1]*4 - o.pass[2]*2 + o.rush[0]*0.1 + o
 async function cfbLoadPlayers(){
   // fast path: the pool GitHub pre-builds every 30 minutes (tools/cfb-build.mjs); fall back to building it here
   try{ const j=await fetch(`data/cfb-${DATE}.json?t=${Math.floor(Date.now()/600000)}`).then(r=>r.ok?r.json():null);
-    if(j && j.players && Date.now()-Date.parse(j.built)<6*3600000 && Object.keys(j.players).length>=20){
+    // once the slate has kicked off (or it's a past day) the saved file is the right pre-game pool no matter how old it is
+    if(j && j.players && (Date.now()-Date.parse(j.built)<6*3600000 || GAMES.some(g=>g.state!=='pre')) && Object.keys(j.players).length>=20){
       Object.values(j.players).forEach(p=>{ if(!G[p.gid]) return; const o=PL[p.id]||(PL[p.id]={}); const pts=o.pts; Object.assign(o,p); if(pts!=null) o.pts=pts; });
       await cfbLive(true); return; } }catch(e){}
   const sums=await pool(GAMES, 6, g=>getJ(`${ESPN}/summary?event=${g.id}`));
