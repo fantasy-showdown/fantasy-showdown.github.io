@@ -242,7 +242,8 @@ function slateDay(dow){ const d=new Date(); d.setHours(12,0,0,0); const back=(d.
 const ymd = d => d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
 const DATE = Q.get('date') || ymd(slateDay(LG==='cfb'?6:0));                  // the slate's anchor day (Sat / Sun)
 // the whole weekend: college = Friday + Saturday, NFL = Sunday + Monday (a ?date= link shows just that day)
-const DATES = Q.get('date') ? [DATE] : (()=>{ const d=new Date(+DATE.slice(0,4),+DATE.slice(4,6)-1,+DATE.slice(6,8),12), o=new Date(d); o.setDate(o.getDate()+(LG==='cfb'?-1:1)); return LG==='cfb'?[ymd(o),DATE]:[DATE,ymd(o)]; })();
+// a ?date= link still covers that whole weekend (so a saved matchup with a Friday or Monday player loads); add &one=1 for just that day
+const DATES = Q.get('one') ? [DATE] : (()=>{ const d=new Date(+DATE.slice(0,4),+DATE.slice(4,6)-1,+DATE.slice(6,8),12), o=new Date(d); o.setDate(o.getDate()+(LG==='cfb'?-1:1)); return LG==='cfb'?[ymd(o),DATE]:[DATE,ymd(o)]; })();
 const WEEK = +(Q.get('week') || Math.round((Date.UTC(+DATE.slice(0,4),+DATE.slice(4,6)-1,+DATE.slice(6,8)) - Date.UTC(2026,10,29))/604800000) + 12);  // ESPN Fantasy scoring period (NFL)
 const ESPN = `https://site.api.espn.com/apis/site/v2/sports/football/${LG==='cfb'?'college-football':'nfl'}`;
 const SEASON = 2026;
