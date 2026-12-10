@@ -437,6 +437,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <span class="barlbl" style="margin-left:6px">Pegs</span><span class="seg" id="pegSeg" role="group" aria-label="Tray pegs"><button type="button" data-v="off" aria-pressed="false">Off</button><button type="button" data-v="3" aria-pressed="true">3</button><button type="button" data-v="6" aria-pressed="false">6</button></span>
       <label class="check hs" title="Extra clearance between each peg and its socket. Raise it if pieces are tight, lower it if they feel loose. A test print will tell you.">Peg fit <input type="range" id="pegFit" min="0" max="0.5" step=".05"><output id="pegFit_o"></output></label>
       <label class="check hs" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height.">Tray floor <input type="range" id="trayFloor" min="1" max="4" step=".2"><output id="trayFloor_o"></output></label>
+      <label class="check hs" title="Adds a plaque to the bottom of the tray with your text in an accent color">Name plaque <input type="checkbox" id="plqOn" style="width:auto"></label>
+      <label class="check hs" id="plqRow" style="display:none;gap:6px;flex-wrap:wrap">Text <input type="text" id="plqText" maxlength="40" style="min-width:160px" aria-label="Plaque text"> Color <select id="plqCol" aria-label="Plaque text color"></select></label>
     </div>
 
     </div>
@@ -625,7 +627,7 @@ function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
   return {tex:'off',peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
-    trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
+    plaque:{on:false,text:'Weinberg Family Workshop 2026',color:null},trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
 let st=defaults();
@@ -1099,6 +1101,7 @@ function syncBg(){
 function syncControls(){syncFace();syncPeg();syncTex();syncBg();
   [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['trayW','mm'],['trayFloor','mm'],['pegFit','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
   $('#gap').value=st.gap;$('#gap_o').textContent=st.gap+' mm';
+  if(window.__plqSync)window.__plqSync();
   $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#diff').value=st.diff;$('#bed').value=String(st.bed);
   document.querySelectorAll('#layoutSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===st.layout));
   document.querySelectorAll('#viewSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.view));
@@ -1127,6 +1130,14 @@ function bindRange(id,key,solveToo){
     if(key==='S'){build();} refresh({insp:key==='S',solve:solveToo});});
 }
 bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindRange('clr','clr');bindRange('logo','logo');bindRange('nudge','nudge');bindRange('pgap','pgap');bindRange('TH','TH');bindRange('logoDepth','logoDepth');bindRange('trayW','trayW');bindRange('trayR','trayR');bindRange('trayFloor','trayFloor');
+(function(){
+  const P=()=>st.plaque||(st.plaque={on:false,text:'Weinberg Family Workshop 2026',color:null});
+  const fill=()=>{const sel=$('#plqCol');if(!sel)return;sel.innerHTML=st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.value=plaqueColor();};
+  window.__plqSync=()=>{const p=P();$('#plqOn').checked=!!p.on;$('#plqText').value=p.text||'';$('#plqRow').style.display=p.on?'flex':'none';fill();};
+  $('#plqOn').addEventListener('change',e=>{P().on=e.target.checked;window.__plqSync();refresh({solve:false,insp:false});});
+  let t=null;$('#plqText').addEventListener('input',e=>{P().text=e.target.value;clearTimeout(t);t=setTimeout(()=>refresh({solve:false,insp:false}),250);});
+  $('#plqCol').addEventListener('change',e=>{P().color=e.target.value;refresh({solve:false,insp:false});});
+})();
 $('#bgType').addEventListener('change',e=>{st.bg.type=e.target.value;if(st.bg.type==='custom'&&!(st.bg.shapes&&st.bg.shapes.length))st.bg.shapes=['circle','star','heart'];syncBg();refresh({insp:false});});
 $('#bgDensity').addEventListener('input',e=>{st.bg.density=+e.target.value;$('#bgDensity_o').textContent=st.bg.density;refresh({insp:false});});
 $('#bgSize').addEventListener('input',e=>{st.bg.size=+e.target.value;$('#bgSize_o').textContent=st.bg.size;refresh({insp:false});});
@@ -1374,7 +1385,44 @@ function trayGeomW(W){
   const nrm=(a,b)=>{const d=unit(sub(b,a));return sgn>0?[d[1],-d[0]]:[-d[1],d[0]];};
   const mitre=h.map((p,i)=>{const a=h[(i+n-1)%n],b=h[(i+1)%n],n1=nrm(a,p),n2=nrm(p,b),k=W/(1+n1[0]*n2[0]+n1[1]*n2[1]);
     return [p[0]+(n1[0]+n2[0])*k,p[1]+(n1[1]+n2[1])*k];});
-  return {outer:roundedPoly(mitre,st.trayR),pocket:h};
+  const outer=roundedPoly(mitre,st.trayR);
+  const pl=plaqueOn()?extendPlaque(outer):null;
+  return pl?{outer:pl.outer,pocket:h,plaque:pl.rect}:{outer,pocket:h};
+}
+const plaqueOn=()=>!!(st.plaque&&st.plaque.on&&String(st.plaque.text||'').trim());
+const PLQ_H=24,PLQ_OVER=10;
+function extendPlaque(outer){
+  const pc=PC();if(!pc)return null;
+  let maxY=-1e9;outer.forEach(p=>{if(p[1]>maxY)maxY=p[1];});
+  let x0=1e9,x1=-1e9;outer.forEach(p=>{if(p[1]>maxY-.6){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);}});
+  const span=Math.max(0,x1-x0),cx=(x0+x1)/2,pw=Math.max(120,Math.min(span*.92,190)),top=maxY-PLQ_OVER,bot=maxY+PLQ_H;
+  const rect=[[cx-pw/2,top],[cx+pw/2,top],[cx+pw/2,bot],[cx-pw/2,bot]],rp=roundedPoly(rect,6);
+  const u=pc.union([outer.concat([outer[0]])],[rp.concat([rp[0]])]);
+  let best=null,ba=-1;u.forEach(po=>{const a=Math.abs(polyArea(po));if(a>ba){ba=a;best=po;}});
+  if(!best)return null;
+  return {outer:best[0].slice(0,-1),rect:{cx,cy:(maxY+bot)/2,pw,ph:bot-maxY,top:maxY,bot}};
+}
+let plqCache={k:'',mp:null};
+function plaqueTextMP(text,r){
+  const key=text+'|'+r.pw.toFixed(1)+'|'+r.ph.toFixed(1)+'|'+r.cx.toFixed(1)+'|'+r.cy.toFixed(1);
+  if(plqCache.k===key)return plqCache.mp;
+  const PX=1500,PY=Math.max(60,Math.round(PX*r.ph/r.pw)),cv=document.createElement('canvas');cv.width=PX;cv.height=PY;
+  const g=cv.getContext('2d');g.fillStyle='#000';g.textAlign='center';g.textBaseline='middle';
+  let fs=PY*.62;const font=f=>'bold '+f+'px Georgia, "Times New Roman", serif';g.font=font(fs);
+  const tw=g.measureText(text).width;if(tw>PX*.9){fs=fs*PX*.9/tw;g.font=font(fs);}
+  g.fillText(text,PX/2,PY/2+fs*.04);
+  const d=g.getImageData(0,0,PX,PY).data,W2=PX+2,H2=PY+2,G=new Float32Array(W2*H2).fill(-.5);
+  for(let y=0;y<PY;y++)for(let x=0;x<PX;x++)G[(y+1)*W2+x+1]=d[(y*PX+x)*4+3]/255-.5;
+  const sc=r.pw/PX,eps=1.3;
+  const rings=picContour(G,W2,H2).filter(q=>Math.abs(ringArea2(q))>=14).map(q=>picDP(q.concat([q[0]]),eps)).map(q=>q.slice(0,-1)).filter(q=>q.length>=3)
+    .map(q=>q.map(([x,y])=>[r.cx+(x-1-PX/2)*sc,r.cy+(y-1-PY/2)*sc]));
+  const pc=PC();let mp=[];
+  if(rings.length)mp=rings.length===1?[[rings[0].concat([rings[0][0]])]]:pc.xor(...rings.map(q=>[[q.concat([q[0]])]]));
+  plqCache={k:key,mp};return mp;
+}
+function plaqueColor(){
+  const pal=st.palette,pc0=st.plaque&&st.plaque.color;if(pc0&&pal.some(c=>c.id===pc0))return pc0;
+  const c=pal.find(c=>c.id!==st.body&&c.id!==st.trayColor)||pal[0];return c.id;
 }
 function trayBox(){const g=trayGeom();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.outer.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});return {x0,y0,x1,y1,w:x1-x0,h:y1-y0};}
 function borderLogos(){const out=[];slots.forEach((sl,i)=>edgeLogos(i).forEach(L=>{if(joints[sl.keys[L.j]].length===1)out.push(L);}));return out;}
@@ -1410,6 +1458,7 @@ function traySVG(){
   let s=`<clipPath id="trayclip"><path clip-rule="evenodd" d="${pd(g.outer)}${pd(g.pocket)}"/></clipPath><path class="pt" d="${pd(g.outer)}" fill="${tc}"/><path d="${pd(g.pocket)}" fill="rgba(0,0,0,.28)"/><g clip-path="url(#trayclip)">`;
   trayDecor().forEach(L=>{s+=logoEl(L);});
   borderLogos().forEach(L=>{s+=logoEl(L);});
+  if(g.plaque&&plaqueOn()){const tm=plaqueTextMP(String(st.plaque.text).trim(),g.plaque);if(tm.length)s+=`<path d="${tm.map(po=>po.map(r=>pd(r.slice(0,-1))).join('')).join('')}" fill="${colorOf(plaqueColor()).hex}" fill-rule="evenodd"/>`;}
   return s+'</g>';
 }
 function trayLayers(opts){return retry(()=>trayLayers0(opts));}
@@ -1425,6 +1474,11 @@ function trayLayers0(opts){
     let cl=(L.decor&&!L.art)?raw:pc.intersection(raw,ring);if(used&&cl.length)cl=pc.difference(cl,used);
     if(!cl.length)return;used=used?pc.union(used,cl):cl;(logos[L.color]=logos[L.color]||[]).push(...cl);
   });
+  if(g0.plaque&&plaqueOn()){
+    let tm=plaqueTextMP(String(st.plaque.text).trim(),g0.plaque);
+    let cl=tm.length?pc.intersection(tm,ring):[];if(used&&cl.length)cl=pc.difference(cl,used);
+    if(cl.length){used=used?pc.union(used,cl):cl;const cid=plaqueColor();(logos[cid]=logos[cid]||[]).push(...cl);}
+  }
   const wall=(st.inlay&&used)?pc.difference(ring,used):ring;
   const fin=mp=>mp.filter(poly=>polyArea(poly)>.25).map(poly=>poly.map(r=>r.map(p=>[p[0]+ox,p[1]+oy])));
   const tc=colorOf(st.trayColor);
