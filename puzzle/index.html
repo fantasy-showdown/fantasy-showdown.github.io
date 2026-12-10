@@ -440,7 +440,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <label class="check hs" title="Prints your text on the underside of the tray floor in an accent color (mirrored, so it reads correctly when the tray is flipped over)">Name on underside <input type="checkbox" id="plqOn" style="width:auto"></label>
       <label class="check hs" id="plqRow" style="display:none;gap:6px;flex-wrap:wrap">Text <input type="text" id="plqText" maxlength="40" style="min-width:160px" aria-label="Underside text"></label>
       <label class="check hs" title="Prints each tile's position number on its underside, in an accent color, so the numbers match the answer key on the tray">Tile numbers (underside) <input type="checkbox" id="nmOn" style="width:auto"></label>
-      <label class="check hs" title="A hidden answer key printed on the underside of the tray floor. Flip the tray over to check your solution.">Answer key on tray underside <select id="keySel" aria-label="Answer key"><option value="off">Off</option><option value="map">Number map</option><option value="pic">Mini picture</option></select></label>
+      <label class="check hs" title="A hidden answer key printed on the underside of the tray floor. Flip the tray over to check your solution.">Answer key on tray underside <select id="keySel" aria-label="Answer key"><option value="off">Off</option><option value="map">Number map (triangles + numbers)</option><option value="pic">Mini picture</option></select></label>
+      <label class="check hs" title="Numbers are assigned in a scrambled order, so they don't hint at which tiles are neighbors. The key on the tray still tells you where each number goes.">Shuffle numbers <input type="checkbox" id="shufOn" style="width:auto" checked></label>
       <label class="check hs" id="undColRow" style="display:none">Underside color <select id="plqCol" aria-label="Underside color"></select></label>
       <button type="button" class="mini" id="undPrev" title="See the tray and tile undersides as they will look when flipped over">Preview undersides</button>
     </div>
@@ -1138,10 +1139,11 @@ bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindR
   const P=()=>st.plaque||(st.plaque={on:false,text:'Weinberg Family Workshop 2026',color:null});
   const fill=()=>{const sel=$('#plqCol');if(!sel)return;sel.innerHTML=st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.value=plaqueColor();};
   window.__plqSync=()=>{const p=P();$('#plqOn').checked=!!p.on;$('#plqText').value=p.text||'';$('#plqRow').style.display=p.on?'flex':'none';
-    $('#nmOn').checked=!!p.nums;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||(p.key&&p.key!=='off'))?'flex':'none';fill();};
+    $('#nmOn').checked=!!p.nums;$('#shufOn').checked=p.shuf!==false;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||(p.key&&p.key!=='off'))?'flex':'none';fill();};
   const go=()=>{window.__plqSync();refresh({solve:false,insp:false});};
   $('#plqOn').addEventListener('change',e=>{P().on=e.target.checked;go();});
   $('#nmOn').addEventListener('change',e=>{P().nums=e.target.checked;go();});
+  $('#shufOn').addEventListener('change',e=>{P().shuf=e.target.checked;go();});
   $('#keySel').addEventListener('change',e=>{P().key=e.target.value;go();});
   let t=null;$('#plqText').addEventListener('input',e=>{P().text=e.target.value;clearTimeout(t);t=setTimeout(()=>refresh({solve:false,insp:false}),250);});
   $('#plqCol').addEventListener('change',e=>{P().color=e.target.value;refresh({solve:false,insp:false});});
@@ -1397,6 +1399,13 @@ function trayGeomW(W){
   return {outer,pocket:h};
 }
 const plaqueOn=()=>!!(st.plaque&&st.plaque.on&&String(st.plaque.text||'').trim());
+/* label shown for each position; shuffled (seeded, so it is stable) unless turned off */
+function undLabels(){const n=slots.length,L=Array.from({length:n},(_,i)=>i+1);
+  if(st.plaque&&st.plaque.shuf===false)return L;
+  const r=rng((st.seed|0)*7919+n*131+17);for(let i=n-1;i>0;i--){const j=Math.floor(r()*(i+1));[L[i],L[j]]=[L[j],L[i]];}
+  /* never leave a tile with its own sequential number, so the order is hidden */
+  for(let i=0;i<n;i++)if(L[i]===i+1){const j=(i+1)%n;[L[i],L[j]]=[L[j],L[i]];}
+  return L;}
 const uNums=()=>!!(st.plaque&&st.plaque.nums);
 const uKey=()=>(st.plaque&&st.plaque.key)||'off';
 const underOn=()=>plaqueOn()||uKey()!=='off';
@@ -1455,8 +1464,8 @@ function underTrayItems(pc){
     const outl=[];slots.forEach((sl,i)=>{const o=pieceOutline(i);outl.push(strokeMP(pc,[[o.concat([o[0]])]],Math.max(.5,.5/K.sc*.6)));});
     add(pcol.hex,pcol.name,xfMP(pc.union(...outl),tf));
     if(uKey()==='map'){
-      const fh=Math.max(6.5,Math.min(10,st.S*K.sc*.3));
-      slots.forEach((sl,i)=>{const c=[K.cx+(sl.c[0]-K.pcx)*K.sc,K.cy+(sl.c[1]-K.pcy)*K.sc];add(pcol.hex,pcol.name,xfMP(numMP(i+1,c[0],c[1],fh),mir));});
+      const LB=undLabels(),fh=Math.max(6.5,Math.min(10,st.S*K.sc*.3));
+      slots.forEach((sl,i)=>{const c=[K.cx+(sl.c[0]-K.pcx)*K.sc,K.cy+(sl.c[1]-K.pcy)*K.sc];add(pcol.hex,pcol.name,xfMP(numMP(LB[i],c[0],c[1],fh),mir));});
     }else{
       const sol=layersFor('solved',{raw:true,noNums:true});
       sol.layers.filter(l=>l.role==='logo').forEach(l=>add(l.hex,l.name,xfMP(l.mp,tf)));
@@ -1649,9 +1658,9 @@ function layersFor0(mode,opts){
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?TH-D:0,h:D||TH}));
   if(st.tex&&st.tex!=='off'){for(let k=layers.length-1;k>=0;k--){const L=layers[k];if(L.role==='body'&&L.mp.length){layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));}}}
   if(uNums()&&!raw&&!(opts&&opts.noNums)){
-    const nums=[];
+    const nums=[],LBL=undLabels();
     slots.forEach((sl,i)=>{
-      const n=numMP(i+1,2*sl.c[0]-sl.c[0],sl.c[1],9).map(po=>po.map(r=>r.map(p=>[2*sl.c[0]-p[0],p[1]])));
+      const n=numMP(LBL[i],2*sl.c[0]-sl.c[0],sl.c[1],9).map(po=>po.map(r=>r.map(p=>[2*sl.c[0]-p[0],p[1]])));
       let f2;if(pl){const it=place.get(i),c=sl.c;f2=p=>{let x=p[0],y=p[1];if(it.rot===180){x=2*c[0]-x;y=2*c[1]-y;}return [x+it.target[0]-c[0],y+it.target[1]-c[1]];};}else f2=p=>[p[0]+ex[i][0],p[1]+ex[i][1]];
       nums.push(...xfMP(n,f2));
     });
