@@ -2024,7 +2024,20 @@ function renderBuilderPrev(svg){
 }
 $('#mlBuild').addEventListener('click',openBuilder);
 /* ---------- Parts editor: click into a token and color its parts separately ---------- */
-const ped={g:0,shape:null,regions:[],brush:0,cut:{on:false,ang:0,pos:0}};
+const inRingP=(r,p)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;};
+function gapAt(regs,p){
+  const pc=PC();if(!pc)throw new Error('The geometry library did not load.');
+  const R=.62,sq=[[[-R,-R],[R,-R],[R,R],[-R,R],[-R,-R]]],occ=regs.filter(r=>r.poly&&r.poly.length).map(r=>[r.poly]);
+  const free=occ.length?pc.difference(sq,pc.union(...occ)):[sq];
+  for(const poly of free){
+    if(!inRingP(poly[0],p)||poly.slice(1).some(h=>inRingP(h,p)))continue;
+    if(poly[0].some(q=>Math.abs(q[0])>=R-1e-6||Math.abs(q[1])>=R-1e-6))return {open:true};
+    return {poly};
+  }
+  return null;
+}
+const prevPt=(e,sv)=>{const pt=sv.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const m=sv.getScreenCTM();if(!m)return null;const q=pt.matrixTransform(m.inverse());return [q.x,q.y];};
+const ped={g:0,shape:null,regions:[],extra:[],brush:0,cut:{on:false,ang:0,pos:0}};
 function pedRegions(){
   const pc=PC(),sh=ped.shape,layers=sh.ml?sh.ml:[{k:0,parts:sh.parts}];
   const mpOf=ps=>ps.length?pc.union(...ps.map(rings=>pc.xor(...rings.map(r=>[r])))):[];
@@ -2037,11 +2050,11 @@ function pedRegions(){
     const out=[];polys.forEach(r=>{const mp=[r.poly];[1,-1].forEach((sg,si)=>{const part=pc.intersection(mp,[hp(sg)]);part.forEach(pl=>{if(Math.abs(polyArea(pl))>2e-5)out.push({poly:pl,k:r.hole?-1:(r.k===-1?0:(si===0?r.k:Math.min(2,(r.k+1)%3))),hole:r.hole});});});});
     polys=out;
   }
-  return polys;
+  return polys.concat(ped.extra);
 }
 function openParts(g){
   const tk=st.tokens.find(t=>t.g===g);if(!tk)return;
-  ped.g=g;ped.shape=SHAPES[tk.shape];ped.cut={on:false,ang:0,pos:0};ped.brush=1;
+  ped.g=g;ped.shape=SHAPES[tk.shape];ped.extra=[];ped.cut={on:false,ang:0,pos:0};ped.brush=1;
   try{ped.regions=pedRegions();}catch(err){msg('Could not split this shape: '+err.message,'err');return;}
   $('#ped').hidden=false;renderParts();
 }
@@ -2051,7 +2064,7 @@ function renderParts(){
   const tk=st.tokens.find(t=>t.g===ped.g),n=ped.regions.length;
   const svg=ped.regions.map((r,i)=>'<path class="preg" tabindex="0" role="button" data-ri="'+i+'" aria-label="'+(r.hole?'Hole ':'Part ')+(i+1)+', '+(r.k<0?'empty':'layer '+(r.k+1))+'" d="'+pd(r.poly)+'" fill="'+(r.k<0?'transparent':LCOL[r.k])+'" fill-rule="evenodd" stroke="'+(r.k<0?'#9ca3af':'#ffffff')+'" stroke-width=".008"'+(r.k<0?' stroke-dasharray=".03 .02"':'')+'/>').join('');
   const brush=pic.clusters.map((_,k)=>k).map(k=>'<button type="button" class="mini bb" data-brush="'+k+'" aria-pressed="'+(ped.brush===k)+'"><i style="background:'+LCOL[k]+'"></i>Color '+('ABC'[k])+'</button>').join('')+'<button type="button" class="mini bb" data-brush="-1" aria-pressed="'+(ped.brush===-1)+'">Empty (holes only)</button>';
-  B.querySelector('.bbody').innerHTML='<svg class="bprev" viewBox="-.6 -.6 1.2 1.2" aria-label="Parts preview"><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+svg+'</svg><div class="bctl"><p class="note" style="margin:0 0 6px">'+esc(ped.shape.name)+': '+n+' parts. Pick a brush, then click a part to give it that color. Dashed outlines are holes (like eye sockets); fill them with a color to make them solid.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div>'
+  B.querySelector('.bbody').innerHTML='<svg class="bprev" viewBox="-.6 -.6 1.2 1.2" aria-label="Parts preview"><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+svg+'</svg><div class="bctl"><p class="note" style="margin:0 0 6px">'+esc(ped.shape.name)+': '+n+' parts. Pick a brush, then click a part to give it that color. Dashed outlines are holes (like eye sockets); fill them with a color to make them solid. To fill an empty space between parts, pick a color and click that space.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div>'
    +'<div class="blr" style="margin-top:8px"><label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="pedCut'+(ped.cut.on?'" checked':'"')+' style="width:auto"> <span>Also split the shape with a straight line (for two-tone logos)</span></label>'
    +(ped.cut.on?'<div class="bsl"><label class="bl">Line angle<input type="range" id="pedAng" min="-90" max="90" step="5" value="'+ped.cut.ang+'"></label><label class="bl">Line position<input type="range" id="pedPos" min="-.45" max=".45" step=".01" value="'+ped.cut.pos+'"></label></div>':'')+'</div>'
    +'<div class="bact" style="margin-top:8px"><input type="text" id="pedName" placeholder="Name" value="'+esc(ped.shape.name.replace(/ \(parts\)$/,'')+' (parts)')+'" maxlength="28" aria-label="New logo name"><button type="button" class="primary" id="pedSave">Save and use on this row</button></div><p class="note" style="margin:6px 0 0">Saved as a new logo. After saving, change each color from the row\'s color chips or with Paint. Each color you use counts toward the 4 filaments.</p></div>';
@@ -2073,7 +2086,15 @@ function pedSave(){
   d.addEventListener('click',e=>{
     if(e.target===d||e.target.id==='pX'){d.hidden=true;return;}
     const bb=e.target.closest('[data-brush]');if(bb){ped.brush=+bb.dataset.brush;renderParts();return;}
-    const rg=e.target.closest('[data-ri]');if(rg){const r=ped.regions[+rg.dataset.ri];if(ped.brush===-1&&!r.hole){msg('Only holes can be left empty.','warn');return;}r.k=ped.brush;renderParts();return;}
+    const rg=e.target.closest('[data-ri]');if(rg){const r=ped.regions[+rg.dataset.ri];
+      if(ped.brush===-1&&r.extra){ped.extra=ped.extra.filter(x=>x!==r);ped.regions=pedRegions();renderParts();return;}
+      if(ped.brush===-1&&!r.hole){msg('Only holes can be left empty.','warn');return;}r.k=ped.brush;renderParts();return;}
+    const sv=e.target.closest('svg.bprev');
+    if(sv&&e.target.tagName==='rect'){
+      if(ped.brush<0){msg('Pick a color, then click an empty area to fill it.','warn');return;}
+      const p=prevPt(e,sv);if(!p)return;let g;try{g=gapAt(ped.regions,p);}catch(err){msg(err.message,'err');return;}
+      if(!g)return;if(g.open){msg('That empty area is open to the outside, so it cannot be filled. Click an area that is closed in on all sides.','warn');return;}
+      const o={poly:g.poly,k:ped.brush,hole:false,extra:true};ped.extra.push(o);ped.regions=pedRegions();renderParts();return;}
     if(e.target.id==='pedSave')pedSave();
   });
   d.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.ri!=null){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
@@ -2272,7 +2293,7 @@ function renderPic(){
     ctl='<div class="blr"><div class="bhd"><b>Colors</b><span class="seg" role="group" aria-label="Number of colors">'+[1,2,3].map(n=>'<button type="button" data-pk="'+n+'" aria-pressed="'+(pic.K===n)+'">'+n+'</button>').join('')+'</span><label class="check" style="margin:0"><input type="checkbox" id="picRm"'+(pic.rm?' checked':'')+'> Remove background</label>'+(pic.rm?bgBtn:'')+'</div>'
      +'<div class="bsl">'+(pic.svgText?'<span class="bl">Vector file: shapes and colors come from the SVG</span>':'<label class="bl">Detail<input type="range" id="picRes" min="120" max="800" step="20" value="'+pic.res+'"></label><label class="bl">Smoothness<input type="range" id="picSm" min="0" max="5" step=".2" value="'+pic.smooth+'"></label>')+'<label class="bl">Remove specks<input type="range" id="picSp" min="0" max="80" step="2" value="'+pic.speck+'"></label></div></div>'
      +(pic.disp&&!pic.svgText?'<div class="origtools">'+cropBtns+'</div><div class="origwrap" id="picWrap"'+(pic.pickMode||pic.cropMode?' data-act="1"':'')+'><canvas id="picCv" class="origcv" width="'+pic.disp.w+'" height="'+pic.disp.h+'" aria-label="Original picture"></canvas><div class="cropbox" id="picBox"'+(pic.crop?' style="left:'+pic.crop.x*100+'%;top:'+pic.crop.y*100+'%;width:'+pic.crop.w*100+'%;height:'+pic.crop.h*100+'%"':' hidden')+'></div></div>':'')
-     +(regs.length?'<div class="blr"><div class="bhd"><b>Print colors</b><span class="note" style="margin:0">left: found in picture, right: color to use</span></div>'+slots+'</div><p class="note" style="margin:0 0 6px">'+regs.length+' parts found. To change just one part, pick a color below, then click that part in the preview. <b>Empty</b> shows the tile color.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div><div class="bact" style="margin-top:8px"><input type="text" id="picName" placeholder="Name" value="'+esc(pic.name)+'" maxlength="28" aria-label="Logo name"><button type="button" class="primary" id="picSave">Save and use</button><button type="button" class="mini" id="picDl">Download SVG</button></div><p class="note" style="margin:6px 0 0">Saved to your Logo set and put on your last token row. Each color you use counts toward the 4 filaments.</p>':'')
+     +(regs.length?'<div class="blr"><div class="bhd"><b>Print colors</b><span class="note" style="margin:0">left: found in picture, right: color to use</span></div>'+slots+'</div><p class="note" style="margin:0 0 6px">'+regs.length+' parts found. To change just one part, pick a color below, then click that part in the preview. <b>Empty</b> shows the tile color. To fill an empty space inside the artwork, pick a color and click that space.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div><div class="bact" style="margin-top:8px"><input type="text" id="picName" placeholder="Name" value="'+esc(pic.name)+'" maxlength="28" aria-label="Logo name"><button type="button" class="primary" id="picSave">Save and use</button><button type="button" class="mini" id="picDl">Download SVG</button></div><p class="note" style="margin:6px 0 0">Saved to your Logo set and put on your last token row. Each color you use counts toward the 4 filaments.</p>':'')
      +(pic.err?'<p class="note" style="color:var(--bad)">'+esc(pic.err)+'</p>':'');
   }
   const svg='<svg class="bprev" viewBox="-.55 -.55 1.1 1.1" aria-label="Traced preview"><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+regs.map((r,i)=>'<path class="preg" tabindex="0" role="button" data-pri="'+i+'" aria-label="Part '+(i+1)+', '+(r.k<0?'empty':esc(colorOf(pic.slot[r.k]).name))+'" d="'+pd(r.poly)+'" fill="'+picCol(r.k)+'" fill-rule="evenodd" stroke="'+(r.k<0?'#9ca3af':picCol(r.k))+'" stroke-width="'+(r.k<0?'.004':'.002')+'"'+(r.k<0?' stroke-dasharray=".03 .02"':'')+'/>').join('')+'</svg>';
@@ -2320,6 +2341,12 @@ function picFile(f){if(!f||!(/^image\//.test(f.type)||/\.svg$/i.test(f.name))){m
       if(x>=0&&y>=0&&x<W&&y<H){const i=(y*W+x)*4,dd=pic.disp.d;if(dd[i+3]>=128){pic.bgPick=[dd[i],dd[i+1],dd[i+2]];pic.rm=true;pic.pickMode=false;picRun();}}return;}
     const pb=e.target.closest('[data-pbrush]');if(pb){pic.brush=+pb.dataset.pbrush;renderPic();return;}
     const rg=e.target.closest('[data-pri]');if(rg){pic.regions[+rg.dataset.pri].k=pic.brush;renderPic();return;}
+    {const sv=e.target.closest('svg.bprev');
+    if(sv&&e.target.tagName==='rect'&&pic.regions.length){
+      if(pic.brush<0){msg('Pick a color, then click an empty area to fill it.','warn');return;}
+      const p=prevPt(e,sv);if(!p)return;let g;try{g=gapAt(pic.regions,p);}catch(err){msg(err.message,'err');return;}
+      if(!g)return;if(g.open){msg('That empty area is open to the outside, so it cannot be filled. Click an area that is closed in on all sides.','warn');return;}
+      pic.regions.push({poly:g.poly,k:pic.brush,hole:false,hex:(pic.clusters[pic.brush]||{}).hex});renderPic();return;}}
     if(e.target.id==='picSave'){picSave();return;}
     if(e.target.id==='picDl'){deliver((pic.name||'logo').replace(/[^a-z0-9_-]+/gi,'_')+'.svg',picSVG());}
   });
