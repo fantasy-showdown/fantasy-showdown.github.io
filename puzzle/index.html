@@ -437,7 +437,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <span class="barlbl" style="margin-left:6px">Pegs</span><span class="seg" id="pegSeg" role="group" aria-label="Tray pegs"><button type="button" data-v="off" aria-pressed="false">Off</button><button type="button" data-v="3" aria-pressed="true">3</button><button type="button" data-v="6" aria-pressed="false">6</button></span>
       <label class="check hs" title="Extra clearance between each peg and its socket. Raise it if pieces are tight, lower it if they feel loose. A test print will tell you.">Peg fit <input type="range" id="pegFit" min="0" max="0.5" step=".05"><output id="pegFit_o"></output></label>
       <label class="check hs" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height.">Tray floor <input type="range" id="trayFloor" min="1" max="4" step=".2"><output id="trayFloor_o"></output></label>
-      <label class="check hs" title="Adds a plaque to the bottom of the tray with your text in an accent color">Name plaque <input type="checkbox" id="plqOn" style="width:auto"></label>
+      <label class="check hs" title="Prints your text on the underside of the tray floor in an accent color (mirrored, so it reads correctly when the tray is flipped over)">Name on underside <input type="checkbox" id="plqOn" style="width:auto"></label>
       <label class="check hs" id="plqRow" style="display:none;gap:6px;flex-wrap:wrap">Text <input type="text" id="plqText" maxlength="40" style="min-width:160px" aria-label="Plaque text"> Color <select id="plqCol" aria-label="Plaque text color"></select></label>
     </div>
 
@@ -1385,19 +1385,13 @@ function trayGeomW(W){
   const nrm=(a,b)=>{const d=unit(sub(b,a));return sgn>0?[d[1],-d[0]]:[-d[1],d[0]];};
   const mitre=h.map((p,i)=>{const a=h[(i+n-1)%n],b=h[(i+1)%n],n1=nrm(a,p),n2=nrm(p,b),k=W/(1+n1[0]*n2[0]+n1[1]*n2[1]);
     return [p[0]+(n1[0]+n2[0])*k,p[1]+(n1[1]+n2[1])*k];});
-  let mit=mitre;
-  if(plaqueOn()){let my=-1e9;mit.forEach(p=>{if(p[1]>my)my=p[1];});mit=mit.map(p=>p[1]>my-.5?[p[0],p[1]+PLQ_H]:p);}
-  const outer=roundedPoly(mit,st.trayR);
-  return plaqueOn()?{outer,pocket:h,plaque:plaqueZone(outer,h)}:{outer,pocket:h};
+  const outer=roundedPoly(mitre,st.trayR);
+  return {outer,pocket:h};
 }
 const plaqueOn=()=>!!(st.plaque&&st.plaque.on&&String(st.plaque.text||'').trim());
-const PLQ_H=18;
-function plaqueZone(outer,h){
-  let pm=-1e9,om=-1e9;h.forEach(p=>{if(p[1]>pm)pm=p[1];});outer.forEach(p=>{if(p[1]>om)om=p[1];});
-  const cy=(pm+om)/2,xs=[];
-  for(let i=0;i<outer.length;i++){const a=outer[i],b=outer[(i+1)%outer.length];if((a[1]>cy)!==(b[1]>cy))xs.push(a[0]+(cy-a[1])*(b[0]-a[0])/(b[1]-a[1]));}
-  const x0=Math.min(...xs),x1=Math.max(...xs);
-  return {cx:(x0+x1)/2,cy,pw:Math.max(40,(x1-x0)*.86),ph:Math.max(8,(om-pm)*.5)};
+function plaqueZone(){
+  const bb=trayBox(),pw=Math.max(40,Math.min(bb.w,bb.h*1.5)*.78);
+  return {cx:(bb.x0+bb.x1)/2,cy:(bb.y0+bb.y1)/2,pw,ph:Math.max(14,pw*.12)};
 }
 let plqCache={k:'',mp:null};
 function plaqueTextMP(text,r){
@@ -1455,7 +1449,6 @@ function traySVG(){
   let s=`<clipPath id="trayclip"><path clip-rule="evenodd" d="${pd(g.outer)}${pd(g.pocket)}"/></clipPath><path class="pt" d="${pd(g.outer)}" fill="${tc}"/><path d="${pd(g.pocket)}" fill="rgba(0,0,0,.28)"/><g clip-path="url(#trayclip)">`;
   trayDecor().forEach(L=>{s+=logoEl(L);});
   borderLogos().forEach(L=>{s+=logoEl(L);});
-  if(g.plaque&&plaqueOn()){const tm=plaqueTextMP(String(st.plaque.text).trim(),g.plaque);if(tm.length)s+=`<path d="${tm.map(po=>po.map(r=>pd(r.slice(0,-1))).join('')).join('')}" fill="${colorOf(plaqueColor()).hex}" fill-rule="evenodd"/>`;}
   return s+'</g>';
 }
 function trayLayers(opts){return retry(()=>trayLayers0(opts));}
@@ -1471,16 +1464,23 @@ function trayLayers0(opts){
     let cl=(L.decor&&!L.art)?raw:pc.intersection(raw,ring);if(used&&cl.length)cl=pc.difference(cl,used);
     if(!cl.length)return;used=used?pc.union(used,cl):cl;(logos[L.color]=logos[L.color]||[]).push(...cl);
   });
-  if(g0.plaque&&plaqueOn()){
-    let tm=plaqueTextMP(String(st.plaque.text).trim(),g0.plaque);
-    let cl=tm.length?pc.intersection(tm,ring):[];if(used&&cl.length)cl=pc.difference(cl,used);
-    if(cl.length){used=used?pc.union(used,cl):cl;const cid=plaqueColor();(logos[cid]=logos[cid]||[]).push(...cl);}
-  }
   const wall=(st.inlay&&used)?pc.difference(ring,used):ring;
   const fin=mp=>mp.filter(poly=>polyArea(poly)>.25).map(poly=>poly.map(r=>r.map(p=>[p[0]+ox,p[1]+oy])));
   const tc=colorOf(st.trayColor);
   const D=logoD(),F=st.trayFloor,TH=st.TH;
   const layers=[{role:'floor',name:tc.name,hex:tc.hex,mp:fin([[g.outer.concat([g.outer[0]])]]),z:0,h:F}];
+  if(plaqueOn()){
+    const z=plaqueZone(),tm0=plaqueTextMP(String(st.plaque.text).trim(),z);
+    const tm=xfMP(tm0,p=>[2*z.cx-p[0]+ox,p[1]+oy]);/* mirrored: the underside is read after flipping the tray over */
+    const cl=tm.length?pc.intersection(tm,fin([[g.outer.concat([g.outer[0]])]])):[];
+    const T=Math.min(.6,Math.max(.2,F-.4));
+    if(cl.length){
+      const fl=layers[0];
+      layers[0]={...fl,role:'floorlo',mp:pc.difference(fl.mp,cl),z:0,h:T};
+      layers.push({role:'floor',name:tc.name,hex:tc.hex,mp:fl.mp,z:T,h:F-T});
+      layers.push({role:'under',name:colorOf(plaqueColor()).name,hex:colorOf(plaqueColor()).hex,mp:cl,z:0,h:T});
+    }
+  }
   if(D)layers.push({role:'base',name:tc.name,hex:tc.hex,mp:fin(ring),z:F,h:TH-D},{role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F+TH-D,h:D});
   else layers.push({role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F,h:TH});
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?F+TH-D:F,h:D||TH}));
