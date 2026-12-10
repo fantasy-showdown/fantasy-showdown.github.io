@@ -2488,6 +2488,8 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
    +'<div style="display:grid;gap:10px;margin-top:10px">'
    +'<label>Title<input id="cdTitle" type="text" style="width:100%"></label>'
    +'<label>Line under the title<input id="cdSub" type="text" style="width:100%"></label>'
+   +'<label>Designed by<select id="cdBy" style="width:100%"></select></label>'
+   +'<div style="display:flex;gap:8px"><input id="cdKid" type="text" placeholder="Add a name (for example Eli)" style="flex:1" maxlength="24"><button type="button" id="cdAddKid" class="mini">Add name</button><button type="button" id="cdDelKid" class="mini" title="Remove the selected name from the list">Remove</button></div>'
    +'<label>Note<textarea id="cdNote" rows="4" style="width:100%"></textarea></label>'
    +'<label>Signed<input id="cdSign" type="text" style="width:100%"></label>'
    +'<label style="display:flex;gap:8px;align-items:center"><input id="cdTray" type="checkbox" checked> Show the tray around the puzzle</label>'
@@ -2498,6 +2500,16 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
   $c('#cdTitle').value='The Weinberg Family Workshop';$c('#cdSub').value='Christmas 2026';
   $c('#cdNote').value='Every piece of this puzzle was designed and printed by us,\nThrough long December nights of printing, with a little holiday fuss.\nMatch the shapes along each edge, turn and try till they fit right,\nMerry Christmas from our family, with love and delight!';
   $c('#cdSign').value='With love, the Weinberg family';
+  const KEY='ipd_kids_v1';let kids=[];try{kids=JSON.parse(localStorage.getItem(KEY)||'[]').filter(x=>typeof x==='string');}catch(e){}
+  let sel='';try{sel=localStorage.getItem(KEY+'_sel')||'';}catch(e){}
+  const saveKids=()=>{try{localStorage.setItem(KEY,JSON.stringify(kids));localStorage.setItem(KEY+'_sel',$c('#cdBy').value);}catch(e){}};
+  const fillKids=pick=>{const b=$c('#cdBy');b.innerHTML='';const o0=document.createElement('option');o0.value='';o0.textContent='No name on the card';b.appendChild(o0);
+    kids.forEach(k=>{const o=document.createElement('option');o.value=k;o.textContent=k;b.appendChild(o);});b.value=kids.includes(pick)?pick:'';};
+  fillKids(sel);
+  $c('#cdBy').addEventListener('change',saveKids);
+  $c('#cdAddKid').addEventListener('click',()=>{const v=$c('#cdKid').value.trim().slice(0,24);if(!v)return;if(!kids.includes(v))kids.push(v);$c('#cdKid').value='';fillKids(v);saveKids();});
+  $c('#cdKid').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$c('#cdAddKid').click();}});
+  $c('#cdDelKid').addEventListener('click',()=>{const v=$c('#cdBy').value;if(!v)return;kids=kids.filter(k=>k!==v);fillKids('');saveKids();});
   $('#cardBtn').addEventListener('click',()=>{d.hidden=false;$c('#cdTitle').focus();});
   d.addEventListener('click',e=>{if(e.target===d||e.target.id==='cardX')d.hidden=true;});
   const wrap=(ctx,text,w)=>{const out=[];text.split(/\n/).forEach(par=>{let line='';par.split(/\s+/).forEach(wd=>{const t=line?line+' '+wd:wd;if(ctx.measureText(t).width>w&&line){out.push(line);line=wd;}else line=t;});out.push(line);});return out;};
@@ -2524,7 +2536,7 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
     const m=$c('#cdMsg');m.textContent='Building the card…';
     const title=$c('#cdTitle').value.trim(),sub=$c('#cdSub').value.trim(),note=$c('#cdNote').value.trim(),sign=$c('#cdSign').value.trim();
     const W=2550,H=3300;
-    const page=async(heading,img,cap,text,signed)=>{
+    const page=async(heading,img,cap,text,signed,by)=>{
       const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
       g.fillStyle='#fbf6ea';g.fillRect(0,0,W,H);
       g.strokeStyle='#7a1f2b';g.lineWidth=14;g.strokeRect(110,110,W-220,H-220);g.strokeStyle='#2f5d3a';g.lineWidth=5;g.strokeRect(150,150,W-300,H-300);
@@ -2533,6 +2545,7 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
       while(g.measureText(heading).width>W-520&&fs>90){fs-=6;g.font='bold '+fs+'px Georgia, "Times New Roman", serif';}
       g.fillText(heading,W/2,y);
       if(sub){g.fillStyle='#2f5d3a';g.font='italic 100px Georgia, serif';y+=150;g.fillText(sub,W/2,y);}
+      if(by){g.fillStyle='#4a3b2a';g.font='italic 72px Georgia, serif';y+=105;g.fillText('Designed by '+by,W/2,y);}
       g.strokeStyle='#c9a24a';g.lineWidth=6;y+=90;g.beginPath();g.moveTo(W/2-500,y);g.lineTo(W/2+500,y);g.stroke();
       g.fillStyle='#c9a24a';g.beginPath();g.arc(W/2,y,16,0,7);g.fill();
       g.fillStyle='#4a3b2a';g.font='italic 62px Georgia, serif';y+=130;g.fillText(cap,W/2,y);
@@ -2547,7 +2560,7 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
     const withTray=$c('#cdTray').checked;
     const pl=layersFor('solved',{raw:true}).layers.map(L=>Object.assign({pc:1},L));
     const img=await loadSvg(withTray?boundsSVG(trayLayers({raw:true}).layers.concat(pl)):boundsSVG(pl));
-    const pages=[await page(title,img,withTray?'The solution, in its tray':'The solution',note,sign)];
+    const pages=[await page(title,img,withTray?'The solution, in its tray':'The solution',note,sign,$c('#cdBy').value)];
     await deliver('puzzle_solution_card.pdf',pdfFromJpegs(pages,W,H));
     m.textContent=$('#msg').textContent;
   }));
