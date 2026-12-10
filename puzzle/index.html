@@ -1385,22 +1385,19 @@ function trayGeomW(W){
   const nrm=(a,b)=>{const d=unit(sub(b,a));return sgn>0?[d[1],-d[0]]:[-d[1],d[0]];};
   const mitre=h.map((p,i)=>{const a=h[(i+n-1)%n],b=h[(i+1)%n],n1=nrm(a,p),n2=nrm(p,b),k=W/(1+n1[0]*n2[0]+n1[1]*n2[1]);
     return [p[0]+(n1[0]+n2[0])*k,p[1]+(n1[1]+n2[1])*k];});
-  const outer=roundedPoly(mitre,st.trayR);
-  const pl=plaqueOn()?extendPlaque(outer):null;
-  return pl?{outer:pl.outer,pocket:h,plaque:pl.rect}:{outer,pocket:h};
+  let mit=mitre;
+  if(plaqueOn()){let my=-1e9;mit.forEach(p=>{if(p[1]>my)my=p[1];});mit=mit.map(p=>p[1]>my-.5?[p[0],p[1]+PLQ_H]:p);}
+  const outer=roundedPoly(mit,st.trayR);
+  return plaqueOn()?{outer,pocket:h,plaque:plaqueZone(outer,h)}:{outer,pocket:h};
 }
 const plaqueOn=()=>!!(st.plaque&&st.plaque.on&&String(st.plaque.text||'').trim());
-const PLQ_H=24,PLQ_OVER=10;
-function extendPlaque(outer){
-  const pc=PC();if(!pc)return null;
-  let maxY=-1e9;outer.forEach(p=>{if(p[1]>maxY)maxY=p[1];});
-  let x0=1e9,x1=-1e9;outer.forEach(p=>{if(p[1]>maxY-.6){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);}});
-  const span=Math.max(0,x1-x0),cx=(x0+x1)/2,pw=Math.max(120,Math.min(span*.92,190)),top=maxY-PLQ_OVER,bot=maxY+PLQ_H;
-  const rect=[[cx-pw/2,top],[cx+pw/2,top],[cx+pw/2,bot],[cx-pw/2,bot]],rp=roundedPoly(rect,6);
-  const u=pc.union([outer.concat([outer[0]])],[rp.concat([rp[0]])]);
-  let best=null,ba=-1;u.forEach(po=>{const a=Math.abs(polyArea(po));if(a>ba){ba=a;best=po;}});
-  if(!best)return null;
-  return {outer:best[0].slice(0,-1),rect:{cx,cy:(maxY+bot)/2,pw,ph:bot-maxY,top:maxY,bot}};
+const PLQ_H=18;
+function plaqueZone(outer,h){
+  let pm=-1e9,om=-1e9;h.forEach(p=>{if(p[1]>pm)pm=p[1];});outer.forEach(p=>{if(p[1]>om)om=p[1];});
+  const cy=(pm+om)/2,xs=[];
+  for(let i=0;i<outer.length;i++){const a=outer[i],b=outer[(i+1)%outer.length];if((a[1]>cy)!==(b[1]>cy))xs.push(a[0]+(cy-a[1])*(b[0]-a[0])/(b[1]-a[1]));}
+  const x0=Math.min(...xs),x1=Math.max(...xs);
+  return {cx:(x0+x1)/2,cy,pw:Math.max(40,(x1-x0)*.86),ph:Math.max(8,(om-pm)*.5)};
 }
 let plqCache={k:'',mp:null};
 function plaqueTextMP(text,r){
