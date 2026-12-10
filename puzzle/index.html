@@ -2542,6 +2542,7 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
    +'<div style="display:grid;gap:10px;margin-top:10px">'
    +'<label>Title<input id="cdTitle" type="text" style="width:100%"></label>'
    +'<label>Line under the title<input id="cdSub" type="text" style="width:100%"></label>'
+   +'<label style="display:flex;gap:8px;align-items:center"><input id="cdByOn" type="checkbox" checked style="width:auto"> Show the "Designed by" line</label>'
    +'<label>Designed by<select id="cdBy" style="width:100%"></select></label>'
    +'<div style="display:flex;gap:8px"><input id="cdKid" type="text" placeholder="Add a name (for example Eli)" style="flex:1" maxlength="24"><button type="button" id="cdAddKid" class="mini">Add name</button><button type="button" id="cdDelKid" class="mini" title="Remove the selected name from the list">Remove</button></div>'
    +'<label>Note<textarea id="cdNote" rows="4" style="width:100%"></textarea></label>'
@@ -2614,7 +2615,7 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
     const withTray=$c('#cdTray').checked;
     const pl=layersFor('solved',{raw:true}).layers.map(L=>Object.assign({pc:1},L));
     const img=await loadSvg(withTray?boundsSVG(trayLayers({raw:true}).layers.concat(pl)):boundsSVG(pl));
-    const pages=[await page(title,img,withTray?'The solution, in its tray':'The solution',note,sign,$c('#cdBy').value)];
+    const pages=[await page(title,img,withTray?'The solution, in its tray':'The solution',note,sign,$c('#cdByOn').checked?$c('#cdBy').value:'')];
     await deliver('puzzle_solution_card.pdf',pdfFromJpegs(pages,W,H));
     m.textContent=$('#msg').textContent;
   }));
