@@ -2438,7 +2438,7 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
    +'<label>Line under the title<input id="cdSub" type="text" style="width:100%"></label>'
    +'<label>Note<textarea id="cdNote" rows="4" style="width:100%"></textarea></label>'
    +'<label>Signed<input id="cdSign" type="text" style="width:100%"></label>'
-   +'<label style="display:flex;gap:8px;align-items:center"><input id="cdTray" type="checkbox" checked> Add a page showing the tray</label>'
+   +'<label style="display:flex;gap:8px;align-items:center"><input id="cdTray" type="checkbox" checked> Show the tray around the puzzle</label>'
    +'<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="cdGo" class="primary">Download PDF</button></div>'
    +'<div id="cdMsg" class="note" role="status"></div></div></div>';
   document.body.appendChild(d);
@@ -2467,7 +2467,7 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
   const loadSvg=async svg=>{const img=new Image(),url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(new Error('Could not draw the picture.'));img.src=url;});URL.revokeObjectURL(url);return img;};
   const boundsSVG=layers=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;layers.forEach(L=>L.mp.forEach(po=>po[0].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);})));
     const m=4,w=x1-x0+2*m,h=y1-y0+2*m;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w*8}" height="${h*8}" viewBox="${x0-m} ${y0-m} ${w} ${h}">`+layers.map(L=>`<path fill="${L.hex}" fill-rule="evenodd" d="${mpD(L.mp)}"/>`).join('')+'</svg>';};
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w*8}" height="${h*8}" viewBox="${x0-m} ${y0-m} ${w} ${h}">`+layers.map(L=>`<path fill="${L.hex}" fill-rule="evenodd"${L.pc&&(L.role==='body'||L.role==='base')?' stroke="#fbf6ea" stroke-opacity=".7" stroke-width=".7"':''} d="${mpD(L.mp)}"/>`).join('')+'</svg>';};
   $c('#cdGo').addEventListener('click',guard(async()=>{
     const m=$c('#cdMsg');m.textContent='Building the card…';
     const title=$c('#cdTitle').value.trim(),sub=$c('#cdSub').value.trim(),note=$c('#cdNote').value.trim(),sign=$c('#cdSign').value.trim();
@@ -2492,12 +2492,10 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
       const blob=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',.93));
       return new Uint8Array(await blob.arrayBuffer());
     };
-    const sol=await loadSvg(combinedSVG(layersFor('solved')));
-    const pages=[await page(title,sol,'The solution',note,sign)];
-    if($c('#cdTray').checked){
-      const tr=await loadSvg(boundsSVG(trayLayers({raw:true}).layers));
-      pages.push(await page(title,tr,'The tray','Set the finished puzzle inside the tray to display it.',sign));
-    }
+    const withTray=$c('#cdTray').checked;
+    const pl=layersFor('solved',{raw:true}).layers.map(L=>Object.assign({pc:1},L));
+    const img=await loadSvg(withTray?boundsSVG(trayLayers({raw:true}).layers.concat(pl)):boundsSVG(pl));
+    const pages=[await page(title,img,withTray?'The solution, in its tray':'The solution',note,sign)];
     await deliver('puzzle_solution_card.pdf',pdfFromJpegs(pages,W,H));
     m.textContent=$('#msg').textContent;
   }));
