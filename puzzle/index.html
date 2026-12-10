@@ -336,7 +336,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div id="cptList"><p class="note">Loading…</p></div>
       <b style="display:block;margin-top:10px">My saved logos</b><p class="note" id="logoWhere" style="margin:2px 0 4px"></p><div id="logoLib"><p class="note">Loading…</p></div>
       <div style="display:flex;gap:6px;margin-top:10px"><button id="cptExport" style="flex:1">Export all (.json)</button><button id="cptImportBtn" style="flex:1">Import (.json)</button></div>
-      <input type="file" id="cptImport" accept=".json,application/json" hidden>
+      <input type="file" id="cptImport" hidden>
     </div></div></div>
 
       <div class="dd"><button class="ddbtn" id="ddColBtn" aria-expanded="false" aria-controls="ddCol">Edit colors</button><div class="ddp" id="ddCol" hidden><div>
@@ -1861,10 +1861,13 @@ $('#cptImportBtn').addEventListener('click',()=>$('#cptImport').click());
 $('#cptImport').addEventListener('change',guard(async e=>{
   const f=e.target.files[0];e.target.value='';if(!f)return;
   const o=JSON.parse(await f.text());
-  const arr=Array.isArray(o.concepts)?o.concepts:(o.st?[{name:f.name.replace(/\.json$/i,''),st:o.st}]:[]);
-  let n=0;for(const c of arr){if(!c||!c.st||!Array.isArray(c.st.tokens))continue;
+  const nm=f.name.replace(/\.json$/i,'');
+  const asC=x=>x&&x.st&&Array.isArray(x.st.tokens)?x:(x&&Array.isArray(x.tokens)?{name:nm,st:x}:(x&&x.state&&Array.isArray(x.state.tokens)?{name:x.name||nm,st:x.state}:null));
+  let arr=Array.isArray(o)?o:Array.isArray(o.concepts)?o.concepts:[o.concept||o];
+  arr=arr.map(asC).filter(Boolean);
+  let n=0;for(const c of arr){
     await putConcept({id:'c'+Date.now().toString(36)+(n++),name:String(c.name||'Imported').slice(0,60),savedAt:c.savedAt||Date.now(),st:c.st,thumb:typeof c.thumb==='string'?c.thumb:''});}
-  msg(n?('Imported '+n+' concept'+(n>1?'s':'')+'.'):'No concepts found in that file.',n?'ok':'warn');await loadConcepts();
+  msg(n?('Imported '+n+' concept'+(n>1?'s':'')+'.'):'No design found in that file. It needs to be a .json exported from this designer.',n?'ok':'warn');await loadConcepts();
 }));
 
 /* ---------- typed values next to every slider ---------- */
