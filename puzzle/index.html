@@ -779,7 +779,7 @@ function autoDesign(){
   while(performance.now()-t0<1800&&tries<500&&cands.length<14){
     tries++;
     const J={};
-    const assign=ks=>{const pool=ks.map((_,i)=>i%nt);shuffle(pool);ks.forEach((k,i)=>{J[k]={t:pool[i],ang:(()=>{const A=angPool();return A[Math.floor(R()*A.length)];})(),shift:0,sc:1};});};
+    const perm=shuffle([...Array(nt).keys()]);let off=0;const assign=ks=>{const pool=ks.map((_,i)=>perm[(i+off)%nt]);off+=ks.length;shuffle(pool);ks.forEach((k,i)=>{J[k]={t:pool[i],ang:(()=>{const A=angPool();return A[Math.floor(R()*A.length)];})(),shift:0,sc:1};});};
     assign(inter);assign(bord);
     st.designs[st.layout]=J;
     if(!distinctPieces())continue;
