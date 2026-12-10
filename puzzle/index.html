@@ -438,7 +438,11 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <label class="check hs" title="Extra clearance between each peg and its socket. Raise it if pieces are tight, lower it if they feel loose. A test print will tell you.">Peg fit <input type="range" id="pegFit" min="0" max="0.5" step=".05"><output id="pegFit_o"></output></label>
       <label class="check hs" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height.">Tray floor <input type="range" id="trayFloor" min="1" max="4" step=".2"><output id="trayFloor_o"></output></label>
       <label class="check hs" title="Prints your text on the underside of the tray floor in an accent color (mirrored, so it reads correctly when the tray is flipped over)">Name on underside <input type="checkbox" id="plqOn" style="width:auto"></label>
-      <label class="check hs" id="plqRow" style="display:none;gap:6px;flex-wrap:wrap">Text <input type="text" id="plqText" maxlength="40" style="min-width:160px" aria-label="Plaque text"> Color <select id="plqCol" aria-label="Plaque text color"></select></label>
+      <label class="check hs" id="plqRow" style="display:none;gap:6px;flex-wrap:wrap">Text <input type="text" id="plqText" maxlength="40" style="min-width:160px" aria-label="Underside text"></label>
+      <label class="check hs" title="Prints each tile's position number on its underside, in an accent color, so the numbers match the answer key on the tray">Tile numbers (underside) <input type="checkbox" id="nmOn" style="width:auto"></label>
+      <label class="check hs" title="A hidden answer key printed on the underside of the tray floor. Flip the tray over to check your solution.">Answer key on tray underside <select id="keySel" aria-label="Answer key"><option value="off">Off</option><option value="map">Number map</option><option value="pic">Mini picture</option></select></label>
+      <label class="check hs" id="undColRow" style="display:none">Underside color <select id="plqCol" aria-label="Underside color"></select></label>
+      <button type="button" class="mini" id="undPrev" title="See the tray and tile undersides as they will look when flipped over">Preview undersides</button>
     </div>
 
     </div>
@@ -627,7 +631,7 @@ function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
   return {tex:'off',peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
-    plaque:{on:false,text:'Weinberg Family Workshop 2026',color:null},trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
+    plaque:{on:false,text:'Weinberg Family Workshop 2026',color:null,nums:false,key:'off'},trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
 let st=defaults();
@@ -1133,8 +1137,12 @@ bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindR
 (function(){
   const P=()=>st.plaque||(st.plaque={on:false,text:'Weinberg Family Workshop 2026',color:null});
   const fill=()=>{const sel=$('#plqCol');if(!sel)return;sel.innerHTML=st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.value=plaqueColor();};
-  window.__plqSync=()=>{const p=P();$('#plqOn').checked=!!p.on;$('#plqText').value=p.text||'';$('#plqRow').style.display=p.on?'flex':'none';fill();};
-  $('#plqOn').addEventListener('change',e=>{P().on=e.target.checked;window.__plqSync();refresh({solve:false,insp:false});});
+  window.__plqSync=()=>{const p=P();$('#plqOn').checked=!!p.on;$('#plqText').value=p.text||'';$('#plqRow').style.display=p.on?'flex':'none';
+    $('#nmOn').checked=!!p.nums;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||(p.key&&p.key!=='off'))?'flex':'none';fill();};
+  const go=()=>{window.__plqSync();refresh({solve:false,insp:false});};
+  $('#plqOn').addEventListener('change',e=>{P().on=e.target.checked;go();});
+  $('#nmOn').addEventListener('change',e=>{P().nums=e.target.checked;go();});
+  $('#keySel').addEventListener('change',e=>{P().key=e.target.value;go();});
   let t=null;$('#plqText').addEventListener('input',e=>{P().text=e.target.value;clearTimeout(t);t=setTimeout(()=>refresh({solve:false,insp:false}),250);});
   $('#plqCol').addEventListener('change',e=>{P().color=e.target.value;refresh({solve:false,insp:false});});
 })();
@@ -1389,27 +1397,74 @@ function trayGeomW(W){
   return {outer,pocket:h};
 }
 const plaqueOn=()=>!!(st.plaque&&st.plaque.on&&String(st.plaque.text||'').trim());
-function plaqueZone(){
-  const bb=trayBox(),pw=Math.max(40,Math.min(bb.w,bb.h*1.5)*.78);
-  return {cx:(bb.x0+bb.x1)/2,cy:(bb.y0+bb.y1)/2,pw,ph:Math.max(14,pw*.12)};
+const uNums=()=>!!(st.plaque&&st.plaque.nums);
+const uKey=()=>(st.plaque&&st.plaque.key)||'off';
+const underOn=()=>plaqueOn()||uKey()!=='off';
+const UND_T=()=>Math.min(.6,Math.max(.2,st.trayFloor-.4));
+function inPoly(p,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
+function spanAt(poly,y){const xs=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];if((a[1]>y)!==(b[1]>y))xs.push(a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]));}return xs.length?[Math.min(...xs),Math.max(...xs)]:[0,0];}
+/* where the underside content goes (tray coordinates, before mirroring): name low, key above it */
+function underLayout(){
+  const g=trayGeom(),bb=trayBox(),cx=(bb.x0+bb.x1)/2,out={cx,name:null,key:null};
+  let nameTop=bb.y1-.1*bb.h;
+  if(plaqueOn()){
+    const ph=12,cy=bb.y1-12-ph/2,s1=spanAt(g.outer,cy-ph/2),s2=spanAt(g.outer,cy+ph/2);
+    const span=Math.min(s1[1]-s1[0],s2[1]-s2[0]);
+    out.name={cx,cy,pw:Math.max(40,Math.min(span*.86,bb.w*.78)),ph};nameTop=cy-ph/2-4;
+  }
+  if(uKey()!=='off'){
+    let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;slots.forEach(sl=>sl.v.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}));
+    const pw=x1-x0,ph=y1-y0,pcx=(x0+x1)/2,pcy=(y0+y1)/2;
+    const top=bb.y0+.1*bb.h,availH=Math.max(30,nameTop-top),ky=top+availH/2;
+    let sc=Math.min(.8,availH/ph,bb.w*.8/pw);
+    const ok=k=>slots.every(sl=>sl.v.every(p=>{const q=[cx+(p[0]-pcx)*k,ky+(p[1]-pcy)*k];return inPoly(q,g.outer)&&inPoly([q[0]+(q[0]-cx)*.04,q[1]+(q[1]-ky)*.04+(q[1]>ky?3:-3)],g.outer);}));
+    for(let n=0;n<40&&!ok(sc);n++)sc*=.95;
+    out.key={cx:cx,cy:ky,pcx,pcy,sc};
+  }
+  return out;
 }
-let plqCache={k:'',mp:null};
-function plaqueTextMP(text,r){
-  const key=text+'|'+r.pw.toFixed(1)+'|'+r.ph.toFixed(1)+'|'+r.cx.toFixed(1)+'|'+r.cy.toFixed(1);
-  if(plqCache.k===key)return plqCache.mp;
-  const PX=1500,PY=Math.max(60,Math.round(PX*r.ph/r.pw)),cv=document.createElement('canvas');cv.width=PX;cv.height=PY;
+const textCache=new Map();
+function textMP(text,cx,cy,pw,ph,PX){
+  PX=PX||1500;const key=[text,cx.toFixed(2),cy.toFixed(2),pw.toFixed(2),ph.toFixed(2),PX].join('|');
+  if(textCache.has(key))return textCache.get(key);
+  const PY=Math.max(40,Math.round(PX*ph/pw)),cv=document.createElement('canvas');cv.width=PX;cv.height=PY;
   const g=cv.getContext('2d');g.fillStyle='#000';g.textAlign='center';g.textBaseline='middle';
   let fs=PY*.62;const font=f=>'bold '+f+'px Georgia, "Times New Roman", serif';g.font=font(fs);
   const tw=g.measureText(text).width;if(tw>PX*.9){fs=fs*PX*.9/tw;g.font=font(fs);}
   g.fillText(text,PX/2,PY/2+fs*.04);
   const d=g.getImageData(0,0,PX,PY).data,W2=PX+2,H2=PY+2,G=new Float32Array(W2*H2).fill(-.5);
   for(let y=0;y<PY;y++)for(let x=0;x<PX;x++)G[(y+1)*W2+x+1]=d[(y*PX+x)*4+3]/255-.5;
-  const sc=r.pw/PX,eps=1.3;
-  const rings=picContour(G,W2,H2).filter(q=>Math.abs(ringArea2(q))>=14).map(q=>picDP(q.concat([q[0]]),eps)).map(q=>q.slice(0,-1)).filter(q=>q.length>=3)
-    .map(q=>q.map(([x,y])=>[r.cx+(x-1-PX/2)*sc,r.cy+(y-1-PY/2)*sc]));
+  const sc=pw/PX,eps=1.3*PX/1500+.2,minA=PX>=1000?14:3;
+  const rings=picContour(G,W2,H2).filter(q=>Math.abs(ringArea2(q))>=minA).map(q=>picDP(q.concat([q[0]]),eps)).map(q=>q.slice(0,-1)).filter(q=>q.length>=3)
+    .map(q=>q.map(([x,y])=>[cx+(x-1-PX/2)*sc,cy+(y-1-PY/2)*sc]));
   const pc=PC();let mp=[];
   if(rings.length)mp=rings.length===1?[[rings[0].concat([rings[0][0]])]]:pc.xor(...rings.map(q=>[[q.concat([q[0]])]]));
-  plqCache={k:key,mp};return mp;
+  if(textCache.size>400)textCache.clear();
+  textCache.set(key,mp);return mp;
+}
+const plaqueTextMP=(text,r)=>textMP(text,r.cx,r.cy,r.pw,r.ph,1500);
+const numMP=(n,cx,cy,ph)=>{const t=String(n);return textMP(t,cx,cy,ph*(.62*t.length+.35),ph,260);};
+/* everything printed on the underside of the tray floor, mirrored, as [{hex,name,mp}] in tray coordinates */
+function underTrayItems(pc){
+  const L=underLayout(),mir=p=>[2*L.cx-p[0],p[1]],groups=new Map();
+  const add=(hex,name,mp)=>{if(!mp||!mp.length)return;const g=groups.get(hex)||{hex,name,mp:[]};g.mp.push(...mp);groups.set(hex,g);};
+  const pcol=colorOf(plaqueColor());
+  if(L.name)add(pcol.hex,pcol.name,xfMP(plaqueTextMP(String(st.plaque.text).trim(),L.name),mir));
+  if(L.key){
+    const K=L.key,tf=p=>mir([K.cx+(p[0]-K.pcx)*K.sc,K.cy+(p[1]-K.pcy)*K.sc]);
+    const outl=[];slots.forEach((sl,i)=>{const o=pieceOutline(i);outl.push(strokeMP(pc,[[o.concat([o[0]])]],Math.max(.5,.5/K.sc*.6)));});
+    add(pcol.hex,pcol.name,xfMP(pc.union(...outl),tf));
+    if(uKey()==='map'){
+      const fh=Math.max(6.5,Math.min(10,st.S*K.sc*.3));
+      slots.forEach((sl,i)=>{const c=[K.cx+(sl.c[0]-K.pcx)*K.sc,K.cy+(sl.c[1]-K.pcy)*K.sc];add(pcol.hex,pcol.name,xfMP(numMP(i+1,c[0],c[1],fh),mir));});
+    }else{
+      const sol=layersFor('solved',{raw:true,noNums:true});
+      sol.layers.filter(l=>l.role==='logo').forEach(l=>add(l.hex,l.name,xfMP(l.mp,tf)));
+    }
+  }
+  const out=[];let used=null;
+  groups.forEach(g=>{let mp=pc.union(...g.mp.map(m=>m));if(used)mp=pc.difference(mp,used);if(mp.length){used=used?pc.union(used,mp):mp;out.push({hex:g.hex,name:g.name,mp});}});
+  return out;
 }
 function plaqueColor(){
   const pal=st.palette,pc0=st.plaque&&st.plaque.color;if(pc0&&pal.some(c=>c.id===pc0))return pc0;
@@ -1469,16 +1524,14 @@ function trayLayers0(opts){
   const tc=colorOf(st.trayColor);
   const D=logoD(),F=st.trayFloor,TH=st.TH;
   const layers=[{role:'floor',name:tc.name,hex:tc.hex,mp:fin([[g.outer.concat([g.outer[0]])]]),z:0,h:F}];
-  if(plaqueOn()){
-    const z=plaqueZone(),tm0=plaqueTextMP(String(st.plaque.text).trim(),z);
-    const tm=xfMP(tm0,p=>[2*z.cx-p[0]+ox,p[1]+oy]);/* mirrored: the underside is read after flipping the tray over */
-    const cl=tm.length?pc.intersection(tm,fin([[g.outer.concat([g.outer[0]])]])):[];
-    const T=Math.min(.6,Math.max(.2,F-.4));
-    if(cl.length){
-      const fl=layers[0];
-      layers[0]={...fl,role:'floorlo',mp:pc.difference(fl.mp,cl),z:0,h:T};
+  if(underOn()&&!raw){
+    const items=underTrayItems(pc),T=UND_T(),outerMP=fin([[g.outer.concat([g.outer[0]])]]);
+    const parts=items.map(it=>({...it,mp:pc.intersection(it.mp.map(poly=>poly.map(r=>r.map(p=>[p[0]+ox,p[1]+oy]))),outerMP)})).filter(it=>it.mp.length);
+    if(parts.length){
+      const fl=layers[0],all=pc.union(...parts.map(p=>p.mp));
+      layers[0]={...fl,role:'floorlo',mp:pc.difference(fl.mp,all),z:0,h:T};
       layers.push({role:'floor',name:tc.name,hex:tc.hex,mp:fl.mp,z:T,h:F-T});
-      layers.push({role:'under',name:colorOf(plaqueColor()).name,hex:colorOf(plaqueColor()).hex,mp:cl,z:0,h:T});
+      parts.forEach(p=>layers.push({role:'under',name:p.name,hex:p.hex,mp:p.mp,z:0,h:T}));
     }
   }
   if(D)layers.push({role:'base',name:tc.name,hex:tc.hex,mp:fin(ring),z:F,h:TH-D},{role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F+TH-D,h:D});
@@ -1595,6 +1648,25 @@ function layersFor0(mode,opts){
   const layers=D?[...(PO?[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solidLo),z:0,h:sd},{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:sd,h:TH-D-sd}]:[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:0,h:TH-D}]),{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:TH-D,h:D}]:[{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:0,h:TH}];
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?TH-D:0,h:D||TH}));
   if(st.tex&&st.tex!=='off'){for(let k=layers.length-1;k>=0;k--){const L=layers[k];if(L.role==='body'&&L.mp.length){layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));}}}
+  if(uNums()&&!raw&&!(opts&&opts.noNums)){
+    const nums=[];
+    slots.forEach((sl,i)=>{
+      const n=numMP(i+1,2*sl.c[0]-sl.c[0],sl.c[1],9).map(po=>po.map(r=>r.map(p=>[2*sl.c[0]-p[0],p[1]])));
+      let f2;if(pl){const it=place.get(i),c=sl.c;f2=p=>{let x=p[0],y=p[1];if(it.rot===180){x=2*c[0]-x;y=2*c[1]-y;}return [x+it.target[0]-c[0],y+it.target[1]-c[1]];};}else f2=p=>[p[0]+ex[i][0],p[1]+ex[i][1]];
+      nums.push(...xfMP(n,f2));
+    });
+    const nm=fin(nums);
+    if(nm.length){
+      const T=UND_T(),pcol=colorOf(plaqueColor()),out=[];
+      layers.forEach(L=>{
+        if(L.z>.001){out.push(L);return;}
+        out.push({...L,mp:pc.difference(L.mp,nm),h:Math.min(T,L.h)});
+        if(L.h>T+.01)out.push({...L,mp:L.mp,z:T,h:L.h-T});
+      });
+      out.push({role:'under',name:pcol.name,hex:pcol.hex,mp:pc.intersection(nm,fin(solid)),z:0,h:T});
+      layers.length=0;layers.push(...out);
+    }
+  }
   return {layers:layers.filter(l=>l.mp.length),w,h};
 }
 const mpD=mp=>mp.map(poly=>poly.map(r=>'M'+r.slice(0,-1).map(p=>p[0].toFixed(3)+' '+p[1].toFixed(3)).join('L')+'Z').join('')).join('');
@@ -2531,6 +2603,24 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
     try{await loadConcepts();}catch(e){}
     msg('Opened "'+(arr[0].name||nm0(f))+'"'+(arr.length>1?' and added '+saved+' concept'+(saved===1?'':'s')+' to your saved list':'')+'.','ok');
   }));
+})();
+/* ---------- underside preview ---------- */
+(function(){
+  const d=document.createElement('div');d.id='undm';d.className='modal';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Underside preview');
+  d.innerHTML='<div class="mbox" style="width:min(860px,100%)"><div class="mhd"><b>Undersides, as you will see them when flipped over</b><button type="button" class="x" id="undX" aria-label="Close">×</button></div><div id="undBody" style="display:grid;gap:14px;margin-top:10px"></div></div>';
+  document.body.appendChild(d);
+  const draw=(res,keep)=>{const L=res.layers.filter(keep);const w=res.w,h=res.h;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="width:100%;max-height:70vh;background:#e9eaee;transform:scaleX(-1)">`+L.map(l=>`<path fill="${l.hex}" fill-rule="evenodd" d="${mpD(l.mp)}"/>`).join('')+'</svg>';};
+  $('#undPrev').addEventListener('click',guard(async()=>{
+    const body=d.querySelector('#undBody');let html='';
+    if(underOn()){const r=trayLayers();html+='<div><b>Tray underside</b>'+draw(r,l=>l.role==='floorlo'||l.role==='under')+'<small>The cream-colored areas are the accent color; the rest is the tray color.</small></div>';}
+    else html+='<div><small>Tray underside: turn on the name or an answer key to see it.</small></div>';
+    if(uNums()){const r=layersFor('solved');const keep=l=>l.z<.001&&(l.role==='base'||l.role==='body'||l.role==='under'||l.role==='logo');
+      html+='<div><b>Tile undersides (each tile flipped over; numbers match the key)</b>'+draw(r,keep)+'</div>';}
+    else html+='<div><small>Tile numbers are off.</small></div>';
+    body.innerHTML=html;d.hidden=false;
+  }));
+  d.addEventListener('click',e=>{if(e.target===d||e.target.id==='undX')d.hidden=true;});
 })();
 /* ---------- gift card: solution + note as a PDF ---------- */
 (function(){
