@@ -336,7 +336,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div id="cptList"><p class="note">Loading…</p></div>
       <b style="display:block;margin-top:10px">My saved logos</b><p class="note" id="logoWhere" style="margin:2px 0 4px"></p><div id="logoLib"><p class="note">Loading…</p></div>
       <div style="display:flex;gap:6px;margin-top:10px"><button id="cptExport" style="flex:1">Export all (.json)</button><button id="cptImportBtn" style="flex:1">Import (.json)</button></div>
-      <input type="file" id="cptImport" hidden>
+      <input type="file" id="cptImport" aria-hidden="true" tabindex="-1" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0">
     </div></div></div>
 
       <div class="dd"><button class="ddbtn" id="ddColBtn" aria-expanded="false" aria-controls="ddCol">Edit colors</button><div class="ddp" id="ddCol" hidden><div>
@@ -381,6 +381,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <button class="wide" id="solvedBtn" style="margin-top:8px">Solved layout SVG</button>
       <button class="wide" id="cardBtn" style="margin-top:8px">Solution card (PDF)</button>
       <button class="wide" id="jsonBtn" style="margin-top:8px">Save design (.json)</button>
+      <button class="wide" id="impTopBtn" style="margin-top:8px">Import design (.json)</button>
       <p class="note">One SVG per filament color, all in the same 1 unit = 1 mm frame so they register. The zip also holds an OpenSCAD file that stacks the layers for STL export.</p>
     
       </div></div></div>
@@ -2432,6 +2433,27 @@ $('#logoLib').addEventListener('click',async e=>{
 });
 loadLogoLib().catch(()=>{});
 window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()=>Object.keys(SHAPES).filter(k=>k.startsWith("ln_")),shapeById:id=>SHAPES[id],shapeOk:id=>!!SHAPES[id],PRESETS,applyState,loadPreset,loadConcepts,st:()=>st,solve,layersFor,autoDesign,slots:()=>slots,flatten:flattenSVG,trayLayers,buildMeshes,polyArea};
+
+/* ---------- import a design from the top menu ---------- */
+(function(){
+  const inp=document.createElement('input');inp.type='file';inp.id='impTopFile';inp.setAttribute('aria-hidden','true');inp.tabIndex=-1;
+  inp.style.cssText='position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';document.body.appendChild(inp);
+  const open=()=>{try{inp.value='';}catch(e){}inp.click();};
+  $('#impTopBtn').addEventListener('click',open);
+  const nm0=f=>f.name.replace(/\.json$/i,'');
+  inp.addEventListener('change',guard(async()=>{
+    const f=inp.files&&inp.files[0];if(!f)return;
+    let o;try{o=JSON.parse(await f.text());}catch(e){msg('That file is not valid JSON ('+e.message+').','warn');return;}
+    const asC=x=>x&&x.st&&Array.isArray(x.st.tokens)?x:(x&&Array.isArray(x.tokens)?{name:nm0(f),st:x}:(x&&x.state&&Array.isArray(x.state.tokens)?{name:x.name||nm0(f),st:x.state}:null));
+    let arr=Array.isArray(o)?o:Array.isArray(o.concepts)?o.concepts:[o.concept||o];
+    arr=arr.map(asC).filter(Boolean);
+    if(!arr.length){msg('No design found in that file. It needs to be a .json saved from this designer.','warn');return;}
+    applyState(arr[0].st);try{$('#cptName').value=arr[0].name||nm0(f);}catch(e){}
+    let saved=0;for(let i=0;i<arr.length;i++){try{await putConcept({id:'c'+Date.now().toString(36)+i,name:String(arr[i].name||nm0(f)).slice(0,60),savedAt:arr[i].savedAt||Date.now(),st:arr[i].st,thumb:typeof arr[i].thumb==='string'?arr[i].thumb:''});saved++;}catch(e){}}
+    try{await loadConcepts();}catch(e){}
+    msg('Opened "'+(arr[0].name||nm0(f))+'"'+(arr.length>1?' and added '+saved+' concept'+(saved===1?'':'s')+' to your saved list':'')+'.','ok');
+  }));
+})();
 /* ---------- gift card: solution + note as a PDF ---------- */
 (function(){
   const d=document.createElement('div');d.id='card';d.className='modal';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Solution card');
