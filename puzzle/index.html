@@ -379,6 +379,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <button class="wide" id="zipBtn">SVG layers (.zip)</button>
       <button class="wide" id="plateBtn" style="margin-top:8px">Plate SVG, all colors</button>
       <button class="wide" id="solvedBtn" style="margin-top:8px">Solved layout SVG</button>
+      <button class="wide" id="cardBtn" style="margin-top:8px">Solution card (PDF)</button>
       <button class="wide" id="jsonBtn" style="margin-top:8px">Save design (.json)</button>
       <p class="note">One SVG per filament color, all in the same 1 unit = 1 mm frame so they register. The zip also holds an OpenSCAD file that stacks the layers for STL export.</p>
     
@@ -2428,6 +2429,67 @@ $('#logoLib').addEventListener('click',async e=>{
 });
 loadLogoLib().catch(()=>{});
 window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()=>Object.keys(SHAPES).filter(k=>k.startsWith("ln_")),shapeById:id=>SHAPES[id],shapeOk:id=>!!SHAPES[id],PRESETS,applyState,loadPreset,loadConcepts,st:()=>st,solve,layersFor,autoDesign,slots:()=>slots,flatten:flattenSVG,trayLayers,buildMeshes,polyArea};
+/* ---------- gift card: solution + note as a PDF ---------- */
+(function(){
+  const d=document.createElement('div');d.id='card';d.className='modal';d.hidden=true;d.setAttribute('role','dialog');d.setAttribute('aria-label','Solution card');
+  d.innerHTML='<div class="mbox" style="width:min(520px,100%)"><div class="mhd"><b>Solution card (PDF)</b><button type="button" class="x" id="cardX" aria-label="Close">×</button></div>'
+   +'<div style="display:grid;gap:10px;margin-top:10px">'
+   +'<label>Title<input id="cdTitle" type="text" style="width:100%"></label>'
+   +'<label>Line under the title<input id="cdSub" type="text" style="width:100%"></label>'
+   +'<label>Note<textarea id="cdNote" rows="4" style="width:100%"></textarea></label>'
+   +'<label>Signed<input id="cdSign" type="text" style="width:100%"></label>'
+   +'<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="cdGo" class="primary">Download PDF</button></div>'
+   +'<div id="cdMsg" class="note" role="status"></div></div></div>';
+  document.body.appendChild(d);
+  const $c=s=>d.querySelector(s);
+  $c('#cdTitle').value='A Weinberg Family Creation';$c('#cdSub').value='Christmas 2026';
+  $c('#cdNote').value='Every piece of this puzzle was designed and printed by us. Match the shapes along every edge until all the pieces fit together. The picture above shows the finished puzzle.';
+  $c('#cdSign').value='With love, the Weinberg family';
+  $('#cardBtn').addEventListener('click',()=>{d.hidden=false;$c('#cdTitle').focus();});
+  d.addEventListener('click',e=>{if(e.target===d||e.target.id==='cardX')d.hidden=true;});
+  const wrap=(ctx,text,w)=>{const out=[];text.split(/\n/).forEach(par=>{let line='';par.split(/\s+/).forEach(wd=>{const t=line?line+' '+wd:wd;if(ctx.measureText(t).width>w&&line){out.push(line);line=wd;}else line=t;});out.push(line);});return out;};
+  const bytes=s=>{const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)&255;return a;};
+  function pdfFromJpeg(jpg,w,h){
+    const parts=[],offs=[];let pos=0;const push=u=>{parts.push(u);pos+=u.length;};
+    push(bytes('%PDF-1.4\n'));
+    const obj=(n,body)=>{offs[n]=pos;push(bytes(n+' 0 obj\n'+body+'\nendobj\n'));};
+    obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>');
+    const cs='q 612 0 0 792 0 0 cm /Im0 Do Q';obj(4,'<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream');
+    offs[5]=pos;push(bytes('5 0 obj\n<< /Type /XObject /Subtype /Image /Width '+w+' /Height '+h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n'));push(jpg);push(bytes('\nendstream\nendobj\n'));
+    const xr=pos;let x='xref\n0 6\n0000000000 65535 f \n';for(let i=1;i<=5;i++)x+=String(offs[i]).padStart(10,'0')+' 00000 n \n';
+    push(bytes(x+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xr+'\n%%EOF'));
+    return new Blob(parts,{type:'application/pdf'});
+  }
+  $c('#cdGo').addEventListener('click',guard(async()=>{
+    const m=$c('#cdMsg');m.textContent='Building the card…';
+    const r=layersFor('solved'),svg=combinedSVG(r);
+    const img=new Image();const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+    await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(new Error('Could not draw the solved layout.'));img.src=url;});
+    const W=2550,H=3300,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+    g.fillStyle='#fbf6ea';g.fillRect(0,0,W,H);
+    g.strokeStyle='#7a1f2b';g.lineWidth=14;g.strokeRect(110,110,W-220,H-220);g.strokeStyle='#2f5d3a';g.lineWidth=5;g.strokeRect(150,150,W-300,H-300);
+    g.textAlign='center';g.fillStyle='#7a1f2b';g.textBaseline='alphabetic';
+    const title=$c('#cdTitle').value.trim(),sub=$c('#cdSub').value.trim(),note=$c('#cdNote').value.trim(),sign=$c('#cdSign').value.trim();
+    let y=470,fs=190;g.font='bold '+fs+'px Georgia, "Times New Roman", serif';
+    while(g.measureText(title).width>W-520&&fs>90){fs-=6;g.font='bold '+fs+'px Georgia, "Times New Roman", serif';}
+    g.fillText(title,W/2,y);
+    if(sub){g.fillStyle='#2f5d3a';g.font='italic 100px Georgia, serif';y+=150;g.fillText(sub,W/2,y);}
+    g.strokeStyle='#c9a24a';g.lineWidth=6;y+=90;g.beginPath();g.moveTo(W/2-500,y);g.lineTo(W/2+500,y);g.stroke();
+    g.fillStyle='#c9a24a';g.beginPath();g.arc(W/2,y,16,0,7);g.fill();
+    g.fillStyle='#4a3b2a';g.font='italic 62px Georgia, serif';y+=130;g.fillText('The solution',W/2,y);
+    const top=y+60,bot=2420,bw=W-500,bh=bot-top,sc=Math.min(bw/img.naturalWidth,bh/img.naturalHeight)||1,iw=img.naturalWidth*sc,ih=img.naturalHeight*sc;
+    g.drawImage(img,(W-iw)/2,top+(bh-ih)/2,iw,ih);URL.revokeObjectURL(url);
+    g.fillStyle='#4a3b2a';g.font='64px Georgia, serif';let ny=2560;
+    if(note){wrap(g,note,W-640).forEach(l=>{g.fillText(l,W/2,ny);ny+=92;});}
+    if(sign){g.fillStyle='#7a1f2b';g.font='italic 74px Georgia, serif';g.fillText(sign,W/2,Math.max(ny+90,2900));}
+    const blob=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',.93));
+    const jpg=new Uint8Array(await blob.arrayBuffer());
+    await deliver('puzzle_solution_card.pdf',pdfFromJpeg(jpg,W,H));
+    m.textContent=$('#msg').textContent;
+  }));
+})();
+
 })();
 </script>
 </body></html>
