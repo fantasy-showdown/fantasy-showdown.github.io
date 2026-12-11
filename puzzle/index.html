@@ -445,6 +445,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <label class="check hs" title="Color of the key. A dark color is less tempting than a bright one.">Key color <select id="keyCol" aria-label="Key color"></select></label>
       <label class="check hs" title="Numbers are assigned in a scrambled order, so they don't hint at which tiles are neighbors. The key on the tray still tells you where each number goes.">Shuffle numbers <input type="checkbox" id="shufOn" style="width:auto" checked></label>
       <label class="check hs" title="A logo at the top of the tray underside. Your own 'The Weinberg Workshop' logo is traced to one color (gear, W, banner outline and text) so it prints in a single accent color.">Underside logo <select id="logoSel" aria-label="Underside logo"><option value="off">Off</option><option value="ww">The Weinberg Workshop (your logo)</option><option value="gear">Gear badge</option></select></label>
+      <label class="check hs" title="Width of the underside logo. Bigger prints the small letters more cleanly but leaves less room for the key.">Logo size <input type="range" id="logoSz" min="24" max="60" step="1"><output id="logoSz_o"></output></label>
       <label class="check hs" id="undColRow" style="display:none">Underside color <select id="plqCol" aria-label="Underside color"></select></label>
       <button type="button" class="mini" id="undPrev" title="See the tray and tile undersides as they will look when flipped over">Preview undersides</button>
     </div>
@@ -1143,9 +1144,10 @@ bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindR
   const P=()=>st.plaque||(st.plaque={on:false,text:'Christmas 2026',text2:'',by:'',color:null});
   const fill=()=>{const sel=$('#plqCol');if(!sel)return;sel.innerHTML=st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.value=plaqueColor();const k=$('#keyCol');if(k){k.innerHTML='<option value="">Same as name</option>'+st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');k.value=(st.plaque&&st.plaque.kcolor)||'';}};
   window.__plqSync=()=>{const p=P();$('#plqOn').checked=!!p.on;$('#plqText').value=p.text||'';$('#plqText2').value=p.text2||'';$('#plqBy').value=p.by||'';try{const ks=JSON.parse(localStorage.getItem('ipd_kids_v1')||'[]').filter(x=>typeof x==='string');$('#plqKids').innerHTML=ks.map(k=>'<option value="'+esc(k)+'">').join('');}catch(e){}$('#plqRow').style.display=p.on?'flex':'none';
-    $('#nmOn').checked=!!p.nums;$('#logoSel').value=p.logo==='ww'?'ww':p.logo?'gear':'off';$('#hintSel').value=p.hint==='hints'?'hints':'full';$('#shufOn').checked=p.shuf!==false;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||p.logo||(p.key&&p.key!=='off'))?'flex':'none';fill();};
+    $('#nmOn').checked=!!p.nums;$('#logoSel').value=p.logo==='ww'?'ww':p.logo?'gear':'off';$('#logoSz').value=p.lsz||36;$('#logoSz_o').textContent=(p.lsz||36)+' mm';$('#hintSel').value=p.hint==='hints'?'hints':'full';$('#shufOn').checked=p.shuf!==false;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||p.logo||(p.key&&p.key!=='off'))?'flex':'none';fill();};
   const go=()=>{window.__plqSync();refresh({solve:false,insp:false});};
   $('#plqOn').addEventListener('change',e=>{P().on=e.target.checked;go();});
+  $('#logoSz').addEventListener('input',e=>{P().lsz=+e.target.value;$('#logoSz_o').textContent=e.target.value+' mm';clearTimeout(window.__lt);window.__lt=setTimeout(()=>refresh({solve:false,insp:false}),200);});
   $('#logoSel').addEventListener('change',e=>{const v=e.target.value;P().logo=v==='ww'?'ww':v==='gear'?true:false;go();});
   $('#nmOn').addEventListener('change',e=>{P().nums=e.target.checked;go();});
   $('#hintSel').addEventListener('change',e=>{P().hint=e.target.value;go();});
@@ -1443,7 +1445,7 @@ function underLayout(){
   }
   let topY=bb.y0+.1*bb.h;
   if(uLogo()){
-    const ww=uLogo()==='ww',R=ww?Math.min(15,bb.h*.075):Math.min(15,bb.h*.075),hw=ww?R/WW.asp:R;let cy=topY+R;
+    const ww=uLogo()==='ww',lsz=Math.max(20,Math.min(70,+((st.plaque&&st.plaque.lsz)||36))),hw=ww?lsz/2:lsz*.42,R=ww?hw*WW.asp:hw;let cy=topY+R;
     const wid=y=>{const a=spanAt(g.outer,y);return a[1]-a[0];};
     for(let n=0;n<80&&(wid(cy-R*.9)<2*hw*.9+8||wid(cy)<2*hw+8);n++)cy+=2;
     out.logo={cx,cy,R,ww,hw};topY=cy+R+4;
