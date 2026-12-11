@@ -1585,6 +1585,7 @@ function trayLayers0(opts){
   const D=logoD(),F=st.trayFloor,TH=st.TH;
   const layers=[{role:'floor',name:tc.name,hex:tc.hex,mp:fin([[g.outer.concat([g.outer[0]])]]),z:0,h:F}];
   if(underOn()&&!raw){
+   try{
     const items=underTrayItems(pc),T=UND_T(),outerMP=fin([[g.outer.concat([g.outer[0]])]]);
     const parts=items.map(it=>({...it,mp:pc.intersection(it.mp.map(poly=>poly.map(r=>r.map(p=>[p[0]+ox,p[1]+oy]))),outerMP)})).filter(it=>it.mp.length);
     if(parts.length){
@@ -1593,6 +1594,7 @@ function trayLayers0(opts){
       layers.push({role:'floor',name:tc.name,hex:tc.hex,mp:fl.mp,z:T,h:F-T});
       parts.forEach(p=>layers.push({role:'under',name:p.name,hex:p.hex,mp:p.mp,z:0,h:T}));
     }
+   }catch(e){if(JIT<.01)throw e;layers.length=Math.min(layers.length,1);try{msg('The tray underside text could not be built for this size, so it was left off. Try a slightly different piece size.','warn');}catch(_){}}
   }
   if(D)layers.push({role:'base',name:tc.name,hex:tc.hex,mp:fin(ring),z:F,h:TH-D},{role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F+TH-D,h:D});
   else layers.push({role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F,h:TH});
@@ -1709,6 +1711,7 @@ function layersFor0(mode,opts){
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?TH-D:0,h:D||TH}));
   if(st.tex&&st.tex!=='off'){for(let k=layers.length-1;k>=0;k--){const L=layers[k];if(L.role==='body'&&L.mp.length){layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));}}}
   if(uNums()&&!raw&&!(opts&&opts.noNums)){
+   const snap=layers.slice();try{
     const nums=[],LBL=undLabels();
     slots.forEach((sl,i)=>{
       const n=numMP(LBL[i],2*sl.c[0]-sl.c[0],sl.c[1],9).map(po=>po.map(r=>r.map(p=>[2*sl.c[0]-p[0],p[1]])));
@@ -1726,6 +1729,7 @@ function layersFor0(mode,opts){
       out.push({role:'under',name:pcol.name,hex:pcol.hex,mp:pc.intersection(nm,fin(solid)),z:0,h:T});
       layers.length=0;layers.push(...out);
     }
+   }catch(e){if(JIT<.01)throw e;layers.length=0;layers.push(...snap);try{msg('The tile numbers could not be built for this size, so they were left off.','warn');}catch(_){}}
   }
   return {layers:layers.filter(l=>l.mp.length),w,h};
 }
