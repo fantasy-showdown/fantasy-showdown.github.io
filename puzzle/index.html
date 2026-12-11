@@ -486,7 +486,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 
   <section class="stagewrap">
     <div class="bar">
-      <div class="seg" id="viewSeg" role="group" aria-label="View"><button data-v="solved" aria-pressed="true">Solved</button><button data-v="plate" aria-pressed="false">Print plate</button><button data-v="3d" aria-pressed="false">3D</button></div>
+      <div class="seg" id="viewSeg" role="group" aria-label="View"><button data-v="solved" aria-pressed="true">Solved</button><button data-v="plate" aria-pressed="false">Print plate</button><button data-v="3d" aria-pressed="false">3D</button><button data-v="back" aria-pressed="false" title="3D view from underneath: the tray underside with the name, logo and answer key">Back</button></div>
       <span class="seg" id="camSeg" role="group" aria-label="Camera" hidden><button data-p="0.95">Angled</button><button data-p="0.08">Top</button><button data-p="3.06">Underside</button></span>
       <label class="check" id="liftWrap" style="margin:0" hidden>Lift <input type="range" id="lift" min="0" max="40" step="1" style="width:110px"><span class="k" id="lift_o"></span></label>
       <label class="check" id="gapWrap" style="margin:0">Gap <input type="range" id="gap" min="0" max="12" step=".5" style="width:110px"><span class="k" id="gap_o"></span></label>
@@ -1143,7 +1143,7 @@ function syncControls(){syncFace();syncPeg();syncTex();syncBg();
   if(window.__plqSync)window.__plqSync();
   $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#logoHRow').style.display=st.inlay?'none':'';$('#reliefRow').style.display=st.inlay?'':'none';$('#diff').value=st.diff;$('#bed').value=String(st.bed);
   document.querySelectorAll('#layoutSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===st.layout));
-  document.querySelectorAll('#viewSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.view));
+  {let bk=false;try{bk=st.view==='3d'&&!!T&&T.pol>2;}catch(e){}document.querySelectorAll('#viewSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==='back'?bk:b.dataset.v===st.view&&!(bk&&b.dataset.v==='3d')));}
 }
 
 /* ---------- solve status ---------- */
@@ -1203,7 +1203,7 @@ $('#bgRot').addEventListener('change',e=>{st.bg.rot=e.target.checked;refresh({in
 $('#bgRand').addEventListener('click',()=>{const r=Math.random;Object.assign(st.bg,{seed:1+Math.floor(r()*9999),density:10+5*Math.floor(r()*16),var:30+5*Math.floor(r()*15),size:+(.8+Math.floor(r()*8)/10).toFixed(1)});syncBg();refresh({insp:false});});
 $('#bgRoll').addEventListener('click',()=>{st.bg.seed=1+Math.floor(Math.random()*9999);refresh({insp:false});});
 ['#showTray','#showTray2'].forEach(sel=>$(sel).addEventListener('change',e=>{st.showTray=e.target.checked;if(st.showTray&&st.view==='plate')st.view='solved';syncControls();refresh({insp:false});}));
-document.querySelectorAll('#camSeg button').forEach(b=>b.addEventListener('click',()=>{if(T){T.pol=+b.dataset.p;draw3D();}}));
+document.querySelectorAll('#camSeg button').forEach(b=>b.addEventListener('click',()=>{if(T){T.pol=+b.dataset.p;draw3D();syncControls();}}));
 $('#lift').addEventListener('input',e=>{st.lift=+e.target.value;$('#lift_o').textContent=st.lift+' mm';save();schedule3D(true);});
 $('#gap').addEventListener('input',e=>{st.gap=parseFloat(e.target.value);$('#gap_o').textContent=st.gap+' mm';refresh({insp:false});});
 $('#trayMatch').addEventListener('change',e=>{st.trayMatch=e.target.checked;refresh({solve:true});});
@@ -1217,7 +1217,7 @@ document.querySelectorAll('#layoutSeg button').forEach(b=>b.addEventListener('cl
   const S0=st.S;while(st.S>30&&!fitsPlate()){st.S-=1;build();}
   if(st.S!==S0)msg('This layout does not fit the '+st.bed+' mm plate at '+S0+' mm pieces, so the piece side was set to '+st.S+' mm, the largest that fits.','warn');
   if(!D())autoDesign();syncControls();refresh({solve:true});}));
-document.querySelectorAll('#viewSeg button').forEach(b=>b.addEventListener('click',()=>{st.view=b.dataset.v;syncControls();refresh({insp:false});}));
+document.querySelectorAll('#viewSeg button').forEach(b=>b.addEventListener('click',()=>{const back=b.dataset.v==='back';st.view=back?'3d':b.dataset.v;if(!back&&T&&T.pol>2&&st.view==='3d'){T.pol=.95;}syncControls();refresh({insp:false});if(back){let n=0;const go=()=>{if(T){T.pol=3.06;draw3D();syncControls();}else if(n++<20)setTimeout(go,150);};go();}}));
 $('#newBtn').addEventListener('click',()=>{
   const btn=$('#newBtn');btn.disabled=true;btn.textContent='Searching…';
   setTimeout(()=>{R=Math.random;const ok=autoDesign();st.sel=null;btn.disabled=false;btn.textContent='New design';
