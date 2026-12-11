@@ -370,7 +370,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row" style="grid-template-columns:104px 1fr"><label for="bed">Build plate</label>
         <select id="bed"><option value="256">P2S / A1 · 256 mm</option><option value="180">A1 mini · 180 mm</option></select></div>
       <div class="row"><label for="pgap">Plate spacing</label><input id="pgap" type="range" min="1" max="8" step=".5"><output id="pgap_o"></output></div>
-      <label class="check"><input type="checkbox" id="inlay"> Inlay logos (flat top, tile has cutouts)</label>
+      <label class="check"><input type="checkbox" id="inlay"> Inlay logos (flat top, tile has cutouts). Turn off for logos that sit on a flat top.</label>
+      <label class="check hs" id="logoHRow" title="Height of the logos sitting on top of the flat tile surface. A flat top layer is printed first, then the logos on top of it. 0.4 to 0.6 mm is a good range.">Raised logo height <input type="range" id="logoH" min="0.2" max="1.2" step=".2"><output id="logoH_o"></output></label>
       <div class="row" style="grid-template-columns:104px 1fr"><label>Pieces print</label><span class="seg" id="faceSeg" role="group" aria-label="Piece print orientation"><button type="button" data-v="up" aria-pressed="true">Face up</button><button type="button" data-v="down" aria-pressed="false">Face down</button></span></div>
       <p class="note" id="faceNote" style="margin:2px 0 6px"></p>
       <div class="row" id="mfRow" style="grid-template-columns:104px 1fr"><label for="minFeat">Drop specks</label><span><input id="minFeat" type="number" min="0" max="20" step=".5" style="width:64px"> mm² and smaller (face down, 0 = off)</span></div>
@@ -637,7 +638,7 @@ const DEFSZ=0.8;
 function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
-  return {tex:'off',peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,relief:0,
+  return {tex:'off',peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,relief:0,logoH:.6,
     plaque:{on:false,text:'Christmas 2026',text2:'',by:'',color:null,nums:false,key:'off'},trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
@@ -1123,10 +1124,10 @@ function syncBg(){
   if(st.bg.type==='art'){['bgShapeRow'].forEach(id=>$('#'+id).hidden=true);$('#bgPick').closest('.row').hidden=true;['bgDensity','bgVar'].forEach(id=>$('#'+id).closest('.row').hidden=true);$('#bgRot').closest('label').hidden=true;}
 }
 function syncControls(){syncFace();syncPeg();syncTex();syncBg();
-  [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['relief','mm'],['trayW','mm'],['trayFloor','mm'],['pegFit','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
+  [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['relief','mm'],['logoH','mm'],['trayW','mm'],['trayFloor','mm'],['pegFit','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
   $('#gap').value=st.gap;$('#gap_o').textContent=st.gap+' mm';
   if(window.__plqSync)window.__plqSync();
-  $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#diff').value=st.diff;$('#bed').value=String(st.bed);
+  $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#logoHRow').style.display=st.inlay?'none':'';$('#diff').value=st.diff;$('#bed').value=String(st.bed);
   document.querySelectorAll('#layoutSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===st.layout));
   document.querySelectorAll('#viewSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.view));
 }
@@ -1153,7 +1154,7 @@ function bindRange(id,key,solveToo){
   $('#'+id).addEventListener('input',e=>{st[key]=parseFloat(e.target.value);$('#'+id+'_o').textContent=st[key]+(['logo'].includes(key)?'':' mm');
     if(key==='S'){build();} refresh({insp:key==='S',solve:solveToo});});
 }
-bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindRange('clr','clr');bindRange('logo','logo');bindRange('nudge','nudge');bindRange('pgap','pgap');bindRange('TH','TH');bindRange('relief','relief');bindRange('logoDepth','logoDepth');bindRange('trayW','trayW');bindRange('trayR','trayR');bindRange('trayFloor','trayFloor');
+bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindRange('clr','clr');bindRange('logo','logo');bindRange('nudge','nudge');bindRange('pgap','pgap');bindRange('TH','TH');bindRange('relief','relief');bindRange('logoH','logoH');bindRange('logoDepth','logoDepth');bindRange('trayW','trayW');bindRange('trayR','trayR');bindRange('trayFloor','trayFloor');
 (function(){
   const P=()=>st.plaque||(st.plaque={on:false,text:'Christmas 2026',text2:'',by:'',color:null});
   const fill=()=>{const sel=$('#plqCol');if(!sel)return;sel.innerHTML=st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.value=plaqueColor();const k=$('#keyCol');if(k){k.innerHTML='<option value="">Same as name</option>'+st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');k.value=(st.plaque&&st.plaque.kcolor)||'';}};
@@ -1191,7 +1192,7 @@ $('#lift').addEventListener('input',e=>{st.lift=+e.target.value;$('#lift_o').tex
 $('#gap').addEventListener('input',e=>{st.gap=parseFloat(e.target.value);$('#gap_o').textContent=st.gap+' mm';refresh({insp:false});});
 $('#trayMatch').addEventListener('change',e=>{st.trayMatch=e.target.checked;refresh({solve:true});});
 $('#ids').addEventListener('change',e=>{st.ids=e.target.checked;refresh({insp:false});});
-$('#inlay').addEventListener('change',e=>{st.inlay=e.target.checked;syncFace();save();});
+$('#inlay').addEventListener('change',e=>{st.inlay=e.target.checked;$('#logoHRow').style.display=st.inlay?'none':'';syncFace();save();});
 $('#diff').addEventListener('change',e=>{st.diff=e.target.value;save();});
 $('#bed').addEventListener('change',e=>{st.bed=+e.target.value;refresh({insp:false});});
 document.querySelectorAll('#layoutSeg button').forEach(b=>b.addEventListener('click',()=>{
@@ -1614,7 +1615,8 @@ function trayLayers0(opts){
   const RT=raw?0:reliefR(D);
   if(D)layers.push({role:'base',name:tc.name,hex:tc.hex,mp:fin(ring),z:F,h:TH-D},{role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F+TH-D,h:D-RT});
   else layers.push({role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F,h:TH});
-  Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?F+TH-D:F,h:D||TH}));
+  const LH=Math.max(.2,Math.min(1.2,+st.logoH||.6));
+  Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:!st.inlay?F+TH:D?F+TH-D:F,h:!st.inlay?LH:D||TH}));
   if(st.tex&&st.tex!=='off'){const pk=pegsOn()?slots.flatMap(pegPts).map(p=>[p[0]+ox,p[1]+oy,PEG_R[0]+2.2]):[];
     for(let k=layers.length-1;k>=0;k--){const L=layers[k];
       if(L.role==='wall'&&L.mp.length)layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));
@@ -1725,7 +1727,8 @@ function layersFor0(mode,opts){
   const D=logoD(),TH=st.TH,bc=colorOf(st.body);
   const sd=PO?Math.min(PEG_T+.3,TH-D-.4):0;
   const layers=D?[...(PO?[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solidLo),z:0,h:sd},{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:sd,h:TH-D-sd}]:[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:0,h:TH-D}]),{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:TH-D,h:D}]:[{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:0,h:TH}];
-  Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?TH-D:0,h:D||TH}));
+  const LH=Math.max(.2,Math.min(1.2,+st.logoH||.6));
+  Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:!st.inlay?TH:D?TH-D:0,h:!st.inlay?LH:D||TH}));
   if(st.tex&&st.tex!=='off'){for(let k=layers.length-1;k>=0;k--){const L=layers[k];if(L.role==='body'&&L.mp.length){layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));}}}
   if(!raw){const RR=reliefR(D);if(RR>0)layers.forEach(L=>{if(L.role==='body'&&Math.abs(L.z+L.h-TH)<.01&&L.h>RR+.01)L.h-=RR;});}
   if(uNums()&&!raw&&!(opts&&opts.noNums)){
@@ -1820,7 +1823,6 @@ function buildMeshes(kind,opts){
   const flipH=raw?0:r.h;
   return r.layers.map(L=>{
     let z=L.z!==undefined?L.z:0,h=L.h!==undefined?L.h:st.TH;
-    if(L.role==='logo'&&!st.inlay){z+=h;h=.6;}
     return {name:`${L.role} ${L.name}`,role:L.role,hex:L.hex,pos:extrude(L.mp,z,h,flipH)};
   }).filter(m=>m.pos.length);
 }
