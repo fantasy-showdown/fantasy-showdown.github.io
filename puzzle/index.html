@@ -2365,7 +2365,7 @@ function pedSave(){
 })();
 document.addEventListener('click',e=>{const pb=e.target.closest('[data-parts]');if(pb)openParts(+pb.dataset.parts);});
 /* ---------- Picture to logo: color-quantize, trace, then pick parts ---------- */
-const pic={img:null,url:null,svgText:null,K:3,rm:true,res:420,speck:6,smooth:.8,bgPick:null,pickMode:false,crop:null,cropMode:false,disp:null,regions:[],clusters:[],slot:[],slotSet:false,brush:0,name:'Picture logo',busy:false,err:'',work:null};
+const pic={img:null,url:null,svgText:null,K:3,rm:true,res:420,speck:6,smooth:.8,bgPick:null,pickMode:false,crop:null,cropMode:false,disp:null,regions:[],clusters:[],slot:[],slotSet:false,brush:0,name:'Picture logo',busy:false,err:'',work:null,tool:'pick',tsz:.025,gf:0,undo:[],tile:{},_fk:null,_fv:[]};
 function picKmeans(px,K){
   const n=px.length/3;if(!n)return {cent:[],lab:new Int16Array(0)};
   const cent=[];let mr=0,mg=0,mb=0;for(let i=0;i<n;i++){mr+=px[i*3];mg+=px[i*3+1];mb+=px[i*3+2];}cent.push([mr/n,mg/n,mb/n]);
@@ -2433,6 +2433,7 @@ function picSlotsInit(){
 }
 const picCol=k=>k<0?'transparent':colorOf(pic.slot[k]||st.palette[0].id).hex;
 function picRun(){
+  pic.undo=[];pic.tile={};pic._fk=null;
   if(pic.svgText)return picRunSVG();
   const pc=PC();if(!pc||!pic.img)return;pic.err='';
   try{
@@ -2536,8 +2537,64 @@ function picRunSVG(){
 }
 function picSVG(){
   const pd=poly=>poly.map(r=>'M'+r.map(q=>(q[0]*1000).toFixed(1)+' '+(q[1]*1000).toFixed(1)).join('L')+'Z').join('');
-  const hexes=[...new Set(pic.regions.filter(r=>r.k>=0).map(r=>r.hex))];
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-520 -520 1040 1040">\n'+hexes.map(hx=>'  <path fill="'+hx+'" fill-rule="evenodd" d="'+pic.regions.filter(r=>r.k>=0&&r.hex===hx).map(r=>pd(r.poly)).join('')+'"/>').join('\n')+'\n</svg>\n';
+  const AL=picAll(),hexes=[...new Set(AL.filter(r=>r.k>=0).map(r=>r.hex))];
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-520 -520 1040 1040">\n'+hexes.map(hx=>'  <path fill="'+hx+'" fill-rule="evenodd" d="'+AL.filter(r=>r.k>=0&&r.hex===hx).map(r=>pd(r.poly)).join('')+'"/>').join('\n')+'\n</svg>\n';
+}
+
+function pipoly(p,poly){let c=false;poly.forEach(r=>{for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}});return c;}
+/* Fill small gaps: close narrow channels and small holes between the colored parts, and give each gap the color of the part it touches most. */
+function picFills(){
+  const W=+pic.gf||0;if(!(W>0)||!pic.regions.length)return [];
+  const pc=PC();if(!pc)return [];
+  const act=pic.regions.filter(r=>r.k>=0);if(!act.length)return [];
+  const key=W+'|'+pic.regions.map(r=>(r.k<0?'-':'+')+r.poly[0].length).join(',');
+  if(pic._fk===key)return pic._fv;
+  const out=[];
+  try{
+    const U=pc.union(...act.map(r=>r.poly));
+    const sr=mp=>{const ss=[];mp.forEach(po=>po.forEach(r=>{if(r.length>4)ss.push(strokeMPpts(pc,r.slice(0,-1),W,true));}));return ss.length?pc.union(...ss):[];};
+    const cl=[];
+    U.forEach(po=>{try{const dil=pc.union([po],sr([po]));pc.difference(dil,sr(dil)).forEach(x=>cl.push(x));}catch(e){}});
+    if(cl.length){
+      const gaps=pc.difference(cl.length>1?pc.union(...cl):[cl[0]],U);
+      gaps.forEach(g=>{
+        if(Math.abs(polyArea(g))<2e-6)return;
+        const r=g[0],n=r.length-1;if(n<3)return;
+        let sa=0;for(let i=0;i<n;i++)sa+=r[i][0]*r[i+1][1]-r[i+1][0]*r[i][1];
+        const votes=new Map(),st2=Math.max(1,Math.floor(n/14));
+        for(let i=0;i<n;i+=st2){
+          const a=r[(i+n-1)%n],b=r[(i+1)%n],tx=b[0]-a[0],ty=b[1]-a[1],l=Math.hypot(tx,ty)||1;
+          const ox=sa>0?ty/l:-ty/l,oy=sa>0?-tx/l:tx/l,q=[r[i][0]+ox*.006,r[i][1]+oy*.006];
+          const hit=act.find(z=>pipoly(q,z.poly));if(hit)votes.set(hit,(votes.get(hit)||0)+1);
+        }
+        let best=null,bv=0;votes.forEach((v,z)=>{if(v>bv){bv=v;best=z;}});
+        if(best)out.push({poly:g,src:best,fill:true,get k(){return this.src.k;},get hex(){return this.src.hex;}});
+      });
+    }
+  }catch(e){}
+  pic._fk=key;pic._fv=out;return out;
+}
+const picAll=()=>pic.regions.concat(picFills().filter(f=>f.k>=0));
+function picStroke(pts){
+  const pc=PC();if(!pc||!pts.length)return;const w=pic.tsz;let S;
+  try{
+    if(pts.length>1)S=strokeMPpts(pc,pts,w,false);
+    else{const d=[];for(let k=0;k<16;k++){const t=k/16*2*Math.PI;d.push([pts[0][0]+w/2*Math.cos(t),pts[0][1]+w/2*Math.sin(t)]);}d.push(d[0]);S=[[d]];}
+  }catch(e){msg('That stroke could not be drawn. Try again.','warn');return;}
+  if(!S||!S.length)return;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;S.forEach(po=>po[0].forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}));
+  const draw=pic.tool==='draw'&&pic.brush>=0;
+  pic.undo.push(pic.regions.map(r=>({...r})));if(pic.undo.length>30)pic.undo.shift();
+  const next=[];
+  pic.regions.forEach(r=>{
+    if(draw&&r.k===pic.brush){next.push(r);return;}
+    let a0=1e9,b0=1e9,a1=-1e9,b1=-1e9;r.poly[0].forEach(q=>{a0=Math.min(a0,q[0]);a1=Math.max(a1,q[0]);b0=Math.min(b0,q[1]);b1=Math.max(b1,q[1]);});
+    if(a0>x1||a1<x0||b0>y1||b1<y0){next.push(r);return;}
+    let res;try{res=pc.difference([r.poly],S);}catch(e){next.push(r);return;}
+    res.forEach(po=>{if(Math.abs(polyArea(po))>1e-6)next.push({...r,poly:po});});
+  });
+  if(draw)S.forEach(po=>next.push({poly:po,k:pic.brush,hole:false,hex:(pic.clusters[pic.brush]||{}).hex,drawn:true}));
+  pic.regions=next;pic._fk=null;
 }
 function renderPic(){
   const B=$('#pic');if(!B)return;
@@ -2547,22 +2604,24 @@ function renderPic(){
   let ctl='';
   if(hasImg){
     const brush=pic.clusters.map((_,k)=>k).map(k=>'<button type="button" class="mini bb" data-pbrush="'+k+'" aria-pressed="'+(pic.brush===k)+'"><i style="background:'+picCol(k)+'"></i>'+esc(colorOf(pic.slot[k]||pal[0].id).name)+'</button>').join('')+'<button type="button" class="mini bb" data-pbrush="-1" aria-pressed="'+(pic.brush===-1)+'">Empty</button>';
-    const slots=pic.clusters.map((cl,k)=>{return '<div class="pslot"><span class="pdet" style="background:'+cl.hex+'" title="Color found in the picture"></span><span class="parr">use</span><span class="psw">'+pal.map(c=>'<button type="button" class="pcs" data-sk="'+k+'" data-sc="'+esc(c.id)+'" aria-pressed="'+(pic.slot[k]===c.id)+'" aria-label="Color '+(k+1)+': '+esc(c.name)+'" title="'+esc(c.name)+'" style="background:'+esc(c.hex)+'"></button>').join('')+'</span></div>';}).join('');
+    const slots=pic.clusters.map((cl,k)=>{return '<div class="pslot"><span class="pdet" style="background:'+cl.hex+'" title="Color found in the picture"></span><span class="parr">use</span><span class="psw"><button type="button" class="pcs" data-sk="'+k+'" data-sc="__tile" aria-pressed="'+(!!pic.tile[k])+'" aria-label="Color '+(k+1)+': tile color" title="Tile color (same as the tray): not printed in a separate color" style="background:'+esc(colorOf(st.body).hex)+';border:1px dashed #9ca3af"></button>'+pal.map(c=>'<button type="button" class="pcs" data-sk="'+k+'" data-sc="'+esc(c.id)+'" aria-pressed="'+(pic.slot[k]===c.id&&!pic.tile[k])+'" aria-label="Color '+(k+1)+': '+esc(c.name)+'" title="'+esc(c.name)+'" style="background:'+esc(c.hex)+'"></button>').join('')+'</span></div>';}).join('');
+    const tools='<div class="bact" role="group" aria-label="Edit tool" style="margin-top:8px"><b style="font-size:12px">Edit</b>'+[['pick','Pick parts'],['draw','Draw'],['erase','Erase']].map(([v,l])=>'<button type="button" class="mini bb" data-ptool="'+v+'" aria-pressed="'+(pic.tool===v)+'">'+l+'</button>').join('')+'<button type="button" class="mini" id="picUndo"'+(pic.undo.length?'':' disabled')+'>Undo</button></div>'+(pic.tool!=='pick'?'<div class="bsl"><label class="bl">Pen size<input type="range" id="picTsz" min=".006" max=".08" step=".002" value="'+pic.tsz+'"></label></div><p class="note" style="margin:0 0 6px">'+(pic.tool==='draw'?'Drag on the preview to draw a line in the selected color. With Empty selected, drawing erases.':'Drag on the preview to erase.')+' Changing Colors, Detail or Smoothness re-traces and clears your edits.</p>':'')+'<div class="bsl"><label class="bl">Fill small gaps<input type="range" id="picGf" min="0" max=".05" step=".0025" value="'+pic.gf+'"></label></div><p class="note" style="margin:0 0 6px">Fill small gaps closes thin spaces and small holes between the colored parts, using the color of the part they touch.</p>';
     const cropBtns=pic.svgText?'':'<button type="button" class="mini" id="picCrop" aria-pressed="'+pic.cropMode+'" title="Drag a box on the picture to keep only that part">'+(pic.cropMode?'Drag on the picture…':'Crop')+'</button>'+(pic.crop?'<button type="button" class="mini" id="picUncrop">Reset crop</button>':'');
     const bgBtn=pic.svgText?'':'<button type="button" class="mini" id="picPick" aria-pressed="'+pic.pickMode+'" title="Tap the picture below to choose the background color">'+(pic.pickMode?'Tap the background…':'Pick background')+'</button>'+(pic.bgPick?'<button type="button" class="mini" id="picAuto">Auto</button>':'');
     ctl='<div class="blr"><div class="bhd"><b>Colors</b><span class="seg" role="group" aria-label="Number of colors">'+[1,2,3].map(n=>'<button type="button" data-pk="'+n+'" aria-pressed="'+(pic.K===n)+'">'+n+'</button>').join('')+'</span><label class="check" style="margin:0"><input type="checkbox" id="picRm"'+(pic.rm?' checked':'')+'> Remove background</label>'+(pic.rm?bgBtn:'')+'</div>'
      +'<div class="bsl">'+(pic.svgText?'<span class="bl">Vector file: shapes and colors come from the SVG</span>':'<label class="bl">Detail<input type="range" id="picRes" min="120" max="800" step="20" value="'+pic.res+'"></label><label class="bl">Smoothness<input type="range" id="picSm" min="0" max="5" step=".2" value="'+pic.smooth+'"></label>')+'<label class="bl">Remove specks<input type="range" id="picSp" min="0" max="80" step="2" value="'+pic.speck+'"></label></div></div>'
      +(pic.disp&&!pic.svgText?'<div class="origtools">'+cropBtns+'</div><div class="origwrap" id="picWrap"'+(pic.pickMode||pic.cropMode?' data-act="1"':'')+'><canvas id="picCv" class="origcv" width="'+pic.disp.w+'" height="'+pic.disp.h+'" aria-label="Original picture"></canvas><div class="cropbox" id="picBox"'+(pic.crop?' style="left:'+pic.crop.x*100+'%;top:'+pic.crop.y*100+'%;width:'+pic.crop.w*100+'%;height:'+pic.crop.h*100+'%"':' hidden')+'></div></div>':'')
-     +(regs.length?'<div class="blr"><div class="bhd"><b>Print colors</b><span class="note" style="margin:0">left: found in picture, right: color to use</span></div>'+slots+'</div><p class="note" style="margin:0 0 6px">'+regs.length+' parts found. To change just one part, pick a color below, then click that part in the preview. <b>Empty</b> shows the tile color. To fill an empty space inside the artwork, pick a color and click that space.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div><div class="bact" style="margin-top:8px"><input type="text" id="picName" placeholder="Name" value="'+esc(pic.name)+'" maxlength="28" aria-label="Logo name"><button type="button" class="primary" id="picSave">Save and use</button><button type="button" class="mini" id="picDl">Download SVG</button></div><p class="note" style="margin:6px 0 0">Saved to your Logo set and put on your last token row. Each color you use counts toward the 4 filaments.</p>':'')
+     +(regs.length?'<div class="blr"><div class="bhd"><b>Print colors</b><span class="note" style="margin:0">left: found in picture, right: color to use</span></div>'+slots+'</div><p class="note" style="margin:0 0 6px">'+regs.length+' parts found. To change just one part, pick a color below, then click that part in the preview. <b>Empty</b> shows the tile color. To fill an empty space inside the artwork, pick a color and click that space.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div>'+tools+'<div class="bact" style="margin-top:8px"><input type="text" id="picName" placeholder="Name" value="'+esc(pic.name)+'" maxlength="28" aria-label="Logo name"><button type="button" class="primary" id="picSave">Save and use</button><button type="button" class="mini" id="picDl">Download SVG</button></div><p class="note" style="margin:6px 0 0">Saved to your Logo set and put on your last token row. Each color you use counts toward the 4 filaments.</p>':'')
      +(pic.err?'<p class="note" style="color:var(--bad)">'+esc(pic.err)+'</p>':'');
   }
-  const svg='<svg class="bprev" viewBox="-.55 -.55 1.1 1.1" aria-label="Traced preview"><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+regs.map((r,i)=>'<path class="preg" tabindex="0" role="button" data-pri="'+i+'" aria-label="Part '+(i+1)+', '+(r.k<0?'empty':esc(colorOf(pic.slot[r.k]).name))+'" d="'+pd(r.poly)+'" fill="'+picCol(r.k)+'" fill-rule="evenodd" stroke="'+(r.k<0?'#9ca3af':picCol(r.k))+'" stroke-width="'+(r.k<0?'.004':'.002')+'"'+(r.k<0?' stroke-dasharray=".03 .02"':'')+'/>').join('')+'</svg>';
+  const fills=picFills().filter(f=>f.k>=0);
+  const svg='<svg class="bprev" viewBox="-.55 -.55 1.1 1.1" aria-label="Traced preview"'+(pic.tool!=='pick'?' style="touch-action:none;cursor:crosshair"':'')+'><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+regs.map((r,i)=>'<path class="preg" tabindex="0" role="button" data-pri="'+i+'" aria-label="Part '+(i+1)+', '+(r.k<0?'empty':esc((colorOf(pic.slot[r.k])||{name:'color'}).name))+'" d="'+pd(r.poly)+'" fill="'+picCol(r.k)+'" fill-rule="evenodd" stroke="'+(r.k<0?'#9ca3af':picCol(r.k))+'" stroke-width="'+(r.k<0?'.004':'.002')+'"'+(r.k<0?' stroke-dasharray=".03 .02"':'')+'/>').join('')+fills.map(f=>'<path class="pfil" d="'+pd(f.poly)+'" fill="'+picCol(f.k)+'" fill-rule="evenodd" stroke="'+picCol(f.k)+'" stroke-width=".002" pointer-events="none"/>').join('')+'</svg>';
   B.querySelector('.bbody').innerHTML='<div class="pprev">'+svg+'</div><div class="bctl">'+drop+ctl+'</div>';
   const cvs=B.querySelector('#picCv');if(cvs&&pic.disp){cvs.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pic.disp.d),pic.disp.w,pic.disp.h),0,0);}
 }
 function picSave(){
-  const used=[...new Set(pic.regions.filter(r=>r.k>=0).map(r=>r.k))].sort();if(!used.length){msg('Give at least one part a color first.','warn');return;}
-  const idx=new Map(used.map((k,i)=>[k,i])),layers=used.map(k=>({k:idx.get(k),parts:pic.regions.filter(r=>r.k===k).map(r=>r.poly.map(ring=>ring.slice(0,-1)))}));
+  const AL=picAll(),used=[...new Set(AL.filter(r=>r.k>=0).map(r=>r.k))].sort();if(!used.length){msg('Give at least one part a color first.','warn');return;}
+  const idx=new Map(used.map((k,i)=>[k,i])),layers=used.map(k=>({k:idx.get(k),parts:AL.filter(r=>r.k===k).map(r=>r.poly.map(ring=>ring.slice(0,-1)))}));
   const name=((document.querySelector('#picName').value||'Picture logo').trim()).slice(0,28),id='ml'+Date.now().toString(36);
   const sh={id,name,parts:layers.flatMap(l=>l.parts),ml:layers,builtin:false};SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});addToLogoSet(id);
   const lc=used.map(k=>pic.slot[k]);
@@ -2591,7 +2650,13 @@ function picFile(f){if(!f||!(/^image\//.test(f.type)||/\.svg$/i.test(f.name))){m
     if(e.target===d||e.target.id==='picX'){d.hidden=true;return;}
     if(e.target.closest('#picDrop')&&e.target.id!=='picFile'){d.querySelector('#picFile').click();return;}
     const k=e.target.closest('[data-pk]');if(k){pic.K=+k.dataset.pk;picRun();return;}
-    const sk=e.target.closest('[data-sk]');if(sk){pic.slot[+sk.dataset.sk]=sk.dataset.sc;pic.slotSet=true;renderPic();return;}
+    if(pic.tool!=='pick'&&e.target.closest('svg.bprev'))return;
+    const pt=e.target.closest('[data-ptool]');if(pt){pic.tool=pt.dataset.ptool;renderPic();return;}
+    if(e.target.id==='picUndo'){if(pic.undo.length){pic.regions=pic.undo.pop();pic._fk=null;renderPic();}return;}
+    const sk=e.target.closest('[data-sk]');if(sk){const k=+sk.dataset.sk,sc=sk.dataset.sc;
+      if(sc==='__tile'){pic.tile[k]=true;pic.regions.forEach(r=>{if(r.k===k){r.k=-1;r.tileOf=k;}});}
+      else{pic.slot[k]=sc;pic.slotSet=true;if(pic.tile[k]){delete pic.tile[k];pic.regions.forEach(r=>{if(r.tileOf===k){r.k=k;delete r.tileOf;}});}}
+      pic._fk=null;renderPic();return;}
     if(e.target.id==='picPick'){pic.pickMode=!pic.pickMode;pic.cropMode=false;renderPic();return;}
     if(e.target.id==='picCrop'){pic.cropMode=!pic.cropMode;pic.pickMode=false;renderPic();return;}
     if(e.target.id==='picUncrop'){pic.crop=null;pic.cropMode=false;picRun();return;}
@@ -2611,8 +2676,14 @@ function picFile(f){if(!f||!(/^image\//.test(f.type)||/\.svg$/i.test(f.name))){m
     if(e.target.id==='picDl'){deliver((pic.name||'logo').replace(/[^a-z0-9_-]+/gi,'_')+'.svg',picSVG());}
   });
   d.addEventListener('change',e=>{if(e.target.id==='picFile'){picFile(e.target.files[0]);}if(e.target.id==='picRm'){pic.rm=e.target.checked;picRun();}});
-  d.addEventListener('input',e=>{if(e.target.id==='picRes'){pic.res=+e.target.value;picLater();}if(e.target.id==='picSp'){pic.speck=+e.target.value;picLater();}if(e.target.id==='picSm'){pic.smooth=+e.target.value;picLater();}if(e.target.id==='picName')pic.name=e.target.value;});
+  d.addEventListener('input',e=>{if(e.target.id==='picRes'){pic.res=+e.target.value;picLater();}if(e.target.id==='picSp'){pic.speck=+e.target.value;picLater();}if(e.target.id==='picSm'){pic.smooth=+e.target.value;picLater();}if(e.target.id==='picTsz'){pic.tsz=+e.target.value;}if(e.target.id==='picGf'){pic.gf=+e.target.value;clearTimeout(pic._gt);pic._gt=setTimeout(renderPic,120);}if(e.target.id==='picName')pic.name=e.target.value;});
   document.addEventListener('paste',e=>{const t=e.target;if(t&&(t.tagName==='INPUT'&&t.type==='text'||t.tagName==='TEXTAREA'||t.isContentEditable))return;const it=[...(e.clipboardData&&e.clipboardData.items||[])].find(i=>i.kind==='file'&&/^image\//.test(i.type));if(!it)return;const f=it.getAsFile();if(!f)return;e.preventDefault();if(d.hidden){d.hidden=false;}picFile(f);pic.cropMode=true;});
+  let ds=null;
+  d.addEventListener('pointerdown',e=>{const sv=e.target.closest('svg.bprev');if(!sv||pic.tool==='pick'||!pic.regions.length)return;const p=prevPt(e,sv);if(!p)return;
+    const pl=document.createElementNS(NS,'polyline'),dr=pic.tool==='draw'&&pic.brush>=0;pl.setAttribute('fill','none');pl.setAttribute('stroke-linecap','round');pl.setAttribute('stroke-linejoin','round');pl.setAttribute('stroke-width',pic.tsz);pl.setAttribute('stroke',dr?picCol(pic.brush):'#ff3b3b');pl.setAttribute('stroke-opacity',dr?1:.45);pl.setAttribute('points',p.join(','));pl.setAttribute('pointer-events','none');sv.appendChild(pl);
+    ds={sv,pts:[p],pl};try{sv.setPointerCapture(e.pointerId);}catch(_){}e.preventDefault();});
+  d.addEventListener('pointermove',e=>{if(!ds)return;const p=prevPt(e,ds.sv);if(!p)return;const l=ds.pts[ds.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])<.003)return;ds.pts.push(p);ds.pl.setAttribute('points',ds.pts.map(q=>q.join(',')).join(' '));});
+  d.addEventListener('pointerup',e=>{if(!ds)return;const pts=ds.pts;ds=null;picStroke(pts);renderPic();});
   let cs=null;
   d.addEventListener('pointerdown',e=>{const w=e.target.closest('#picWrap');if(!w||!pic.cropMode)return;const r=w.getBoundingClientRect();cs={x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)),r};w.setPointerCapture(e.pointerId);e.preventDefault();});
   d.addEventListener('pointermove',e=>{if(!cs)return;const x=Math.min(1,Math.max(0,(e.clientX-cs.r.left)/cs.r.width)),y=Math.min(1,Math.max(0,(e.clientY-cs.r.top)/cs.r.height)),b=d.querySelector('#picBox');cs.cur={x:Math.min(cs.x,x),y:Math.min(cs.y,y),w:Math.abs(x-cs.x),h:Math.abs(y-cs.y)};b.hidden=false;b.style.cssText='left:'+cs.cur.x*100+'%;top:'+cs.cur.y*100+'%;width:'+cs.cur.w*100+'%;height:'+cs.cur.h*100+'%';});
