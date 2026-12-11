@@ -1441,7 +1441,7 @@ function underLayout(){
   }
   let topY=bb.y0+.1*bb.h;
   if(uLogo()){
-    const ww=uLogo()==='ww',R=ww?Math.min(22,bb.h*.11):Math.min(15,bb.h*.075),hw=ww?R/WW.asp:R;let cy=topY+R;
+    const ww=uLogo()==='ww',R=ww?Math.min(20,bb.h*.1):Math.min(15,bb.h*.075),hw=ww?R/WW.asp:R;let cy=topY+R;
     const wid=y=>{const a=spanAt(g.outer,y);return a[1]-a[0];};
     for(let n=0;n<80&&(wid(cy-R*.9)<2*hw*.9+8||wid(cy)<2*hw+8);n++)cy+=2;
     out.logo={cx,cy,R,ww,hw};topY=cy+R+4;
@@ -1451,7 +1451,7 @@ function underLayout(){
   if(uKey()!=='off'){
     let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;slots.forEach(sl=>sl.v.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}));
     const pw=x1-x0,ph=y1-y0,pcx=(x0+x1)/2,pcy=(y0+y1)/2;
-    const top=topY,availH=Math.max(30,nameTop-top),ky=top+availH/2;
+    const top=topY,mid=(top+nameTop)/2,ct=(bb.y0+bb.y1)/2,ky=(ct+mid)/2,availH=Math.max(30,2*Math.min(ky-top,nameTop-ky));
     let sc=Math.min(.8,availH/ph,bb.w*.8/pw);
     const ok=k=>slots.every(sl=>sl.v.every(p=>{const q=[cx+(p[0]-pcx)*k,ky+(p[1]-pcy)*k];return inPoly(q,g.outer)&&inPoly([q[0]+(q[0]-cx)*.04,q[1]+(q[1]-ky)*.04+(q[1]>ky?3:-3)],g.outer);}));
     for(let n=0;n<40&&!ok(sc);n++)sc*=.95;
