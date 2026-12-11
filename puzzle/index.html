@@ -444,6 +444,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <label class="check hs" title="Full shows every tile's place. Hints only shows just a few tiles under a 'Stuck? Here's a start.' line, so the key can't solve the whole puzzle.">Key shows <select id="hintSel" aria-label="Key detail"><option value="full">Full key</option><option value="hints">Hints only</option></select></label>
       <label class="check hs" title="Color of the key. A dark color is less tempting than a bright one.">Key color <select id="keyCol" aria-label="Key color"></select></label>
       <label class="check hs" title="Numbers are assigned in a scrambled order, so they don't hint at which tiles are neighbors. The key on the tray still tells you where each number goes.">Shuffle numbers <input type="checkbox" id="shufOn" style="width:auto" checked></label>
+      <label class="check hs" title="Adds a small Weinberg Workshop badge (gear ring, puzzle triangle and a W) to the top of the tray underside">Workshop logo (underside) <input type="checkbox" id="logoOn" style="width:auto"></label>
       <label class="check hs" id="undColRow" style="display:none">Underside color <select id="plqCol" aria-label="Underside color"></select></label>
       <button type="button" class="mini" id="undPrev" title="See the tray and tile undersides as they will look when flipped over">Preview undersides</button>
     </div>
@@ -1141,9 +1142,10 @@ bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindR
   const P=()=>st.plaque||(st.plaque={on:false,text:'Weinberg Family Workshop 2026',color:null});
   const fill=()=>{const sel=$('#plqCol');if(!sel)return;sel.innerHTML=st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.value=plaqueColor();const k=$('#keyCol');if(k){k.innerHTML='<option value="">Same as name</option>'+st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');k.value=(st.plaque&&st.plaque.kcolor)||'';}};
   window.__plqSync=()=>{const p=P();$('#plqOn').checked=!!p.on;$('#plqText').value=p.text||'';$('#plqRow').style.display=p.on?'flex':'none';
-    $('#nmOn').checked=!!p.nums;$('#hintSel').value=p.hint==='hints'?'hints':'full';$('#shufOn').checked=p.shuf!==false;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||(p.key&&p.key!=='off'))?'flex':'none';fill();};
+    $('#nmOn').checked=!!p.nums;$('#logoOn').checked=!!p.logo;$('#hintSel').value=p.hint==='hints'?'hints':'full';$('#shufOn').checked=p.shuf!==false;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||p.logo||(p.key&&p.key!=='off'))?'flex':'none';fill();};
   const go=()=>{window.__plqSync();refresh({solve:false,insp:false});};
   $('#plqOn').addEventListener('change',e=>{P().on=e.target.checked;go();});
+  $('#logoOn').addEventListener('change',e=>{P().logo=e.target.checked;go();});
   $('#nmOn').addEventListener('change',e=>{P().nums=e.target.checked;go();});
   $('#hintSel').addEventListener('change',e=>{P().hint=e.target.value;go();});
   $('#keyCol').addEventListener('change',e=>{P().kcolor=e.target.value||null;go();});
@@ -1417,7 +1419,8 @@ function hintSlots(){const n=slots.length,r=rng((st.seed|0)*104729+n*31+5),idx=A
   for(let i=n-1;i>0;i--){const j=Math.floor(r()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]];}
   return new Set(idx.slice(0,Math.max(3,Math.round(n*.25))));}
 function keyColorId(){const c=st.plaque&&st.plaque.kcolor;return c&&st.palette.some(x=>x.id===c)?c:plaqueColor();}
-const underOn=()=>plaqueOn()||uKey()!=='off';
+const uLogo=()=>!!(st.plaque&&st.plaque.logo);
+const underOn=()=>plaqueOn()||uKey()!=='off'||uLogo();
 const UND_T=()=>Math.min(.6,Math.max(.2,st.trayFloor-.4));
 function inPoly(p,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}return c;}
 function spanAt(poly,y){const xs=[];for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];if((a[1]>y)!==(b[1]>y))xs.push(a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1]));}return xs.length?[Math.min(...xs),Math.max(...xs)]:[0,0];}
@@ -1430,12 +1433,19 @@ function underLayout(){
     const span=Math.min(s1[1]-s1[0],s2[1]-s2[0]);
     out.name={cx,cy,pw:Math.max(40,Math.min(span*.86,bb.w*.78)),ph};nameTop=cy-ph/2-4;
   }
+  let topY=bb.y0+.1*bb.h;
+  if(uLogo()){
+    const R=Math.min(15,bb.h*.075);let cy=topY+R;
+    const wid=y=>{const a=spanAt(g.outer,y);return a[1]-a[0];};
+    for(let n=0;n<60&&(wid(cy-R*.9)<2*R*.9+8||wid(cy)<2*R+8);n++)cy+=2;
+    out.logo={cx,cy,R};topY=cy+R+4;
+  }
   if(uKey()!=='off'&&uHints()){const ph=7,cy=nameTop-ph/2,s1=spanAt(g.outer,cy-ph/2),s2=spanAt(g.outer,cy+ph/2);
     out.hint={cx,cy,pw:Math.max(30,Math.min(Math.min(s1[1]-s1[0],s2[1]-s2[0])*.8,bb.w*.6)),ph};nameTop=cy-ph/2-3;}
   if(uKey()!=='off'){
     let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;slots.forEach(sl=>sl.v.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}));
     const pw=x1-x0,ph=y1-y0,pcx=(x0+x1)/2,pcy=(y0+y1)/2;
-    const top=bb.y0+.1*bb.h,availH=Math.max(30,nameTop-top),ky=top+availH/2;
+    const top=topY,availH=Math.max(30,nameTop-top),ky=top+availH/2;
     let sc=Math.min(.8,availH/ph,bb.w*.8/pw);
     const ok=k=>slots.every(sl=>sl.v.every(p=>{const q=[cx+(p[0]-pcx)*k,ky+(p[1]-pcy)*k];return inPoly(q,g.outer)&&inPoly([q[0]+(q[0]-cx)*.04,q[1]+(q[1]-ky)*.04+(q[1]>ky?3:-3)],g.outer);}));
     for(let n=0;n<40&&!ok(sc);n++)sc*=.95;
@@ -1465,12 +1475,25 @@ function textMP(text,cx,cy,pw,ph,PX){
 const plaqueTextMP=(text,r)=>textMP(text,r.cx,r.cy,r.pw,r.ph,1500);
 const numMP=(n,cx,cy,ph)=>{const t=String(n);return textMP(t,cx,cy,ph*(.62*t.length+.35),ph,260);};
 /* everything printed on the underside of the tray floor, mirrored, as [{hex,name,mp}] in tray coordinates */
+function workshopLogoMP(pc,cx,cy,R){
+  const N=12,gear=[];
+  for(let i=0;i<N;i++){const a0=i/N*2*Math.PI,w=Math.PI/N;
+    [[-.5,.84],[-.3,1],[.3,1],[.5,.84]].forEach(([t,r])=>{const a=a0+t*w*1.55;gear.push([cx+R*r*Math.cos(a),cy+R*r*Math.sin(a)]);});}
+  const disc=(r,n=64)=>{const d=[];for(let i=0;i<n;i++){const t=i/n*2*Math.PI;d.push([cx+r*Math.cos(t),cy+r*Math.sin(t)]);}return d;};
+  const G=[[gear.concat([gear[0]])]],D=[[disc(R*.7).concat([disc(R*.7)[0]])]];
+  let mp=pc.difference(G,D);
+  const ph=R*1.05;mp=pc.union(mp,textMP('W',cx,cy-R*.06,ph*1.7,ph,500));
+  const tr=[];for(let k=0;k<3;k++){const a=-Math.PI/2+k*2*Math.PI/3;tr.push([cx+R*.17*Math.cos(a),cy+R*.45+R*.17*Math.sin(a)]);}tr.push(tr[0]);
+  mp=pc.union(mp,[[tr]]);
+  return mp;
+}
 function underTrayItems(pc){
   const L=underLayout(),mir=p=>[2*L.cx-p[0],p[1]],groups=new Map();
   const add=(hex,name,mp)=>{if(!mp||!mp.length)return;const g=groups.get(hex)||{hex,name,mp:[]};g.mp.push(...mp);groups.set(hex,g);};
   const pcol=colorOf(plaqueColor());
   const kcol=colorOf(keyColorId()),HS=uHints()?hintSlots():null;
   if(L.name)add(pcol.hex,pcol.name,xfMP(plaqueTextMP(String(st.plaque.text).trim(),L.name),mir));
+  if(L.logo)add(pcol.hex,pcol.name,xfMP(workshopLogoMP(pc,L.logo.cx,L.logo.cy,L.logo.R),mir));
   if(L.hint)add(kcol.hex,kcol.name,xfMP(textMP("Stuck? Here's a start.",L.hint.cx,L.hint.cy,L.hint.pw,L.hint.ph,900),mir));
   if(L.key){
     const K=L.key,tf=p=>mir([K.cx+(p[0]-K.pcx)*K.sc,K.cy+(p[1]-K.pcy)*K.sc]);
