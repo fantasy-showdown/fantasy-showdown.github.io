@@ -975,9 +975,21 @@ let JIT=0;
 const jrMP=mp=>JIT?mp.map(po=>po.map(jr)):mp;
 const jr=ring=>JIT?ring.map(p=>[p[0]+JIT*Math.sin(p[0]*12.9898+p[1]*78.233),p[1]+JIT*Math.sin(p[0]*39.3468+p[1]*11.135)]):ring;
 function retry(fn){let last;for(const j of [0,3e-4,1.1e-3,4e-3,1.5e-2,5e-2]){JIT=j;try{const r=fn();JIT=0;return r;}catch(e){last=e;}}JIT=0;throw last;}
+function snapRing(r,q){const o=[];r.forEach(p=>{const x=Math.round(p[0]/q)*q,y=Math.round(p[1]/q)*q,l=o[o.length-1];if(!l||l[0]!==x||l[1]!==y)o.push([x,y]);});return o;}
+function snapMP(mp,q){const out=[];mp.forEach(po=>{const rs=po.map(r=>snapRing(r,q));if(!rs[0]||rs[0].length<4)return;out.push(rs.filter((r,k)=>k===0||r.length>=4));});return out;}
+function safeOp(pc,op,a,b,fb){
+  try{return pc[op](a,b);}catch(e){}
+  for(const q of [.01,.03,.08]){try{return pc[op](snapMP(a,q),snapMP(b,q));}catch(e){}}
+  return fb;
+}
+const sU=(pc,a,b)=>safeOp(pc,'union',a,b,a.concat(b));
+const sD=(pc,a,b)=>safeOp(pc,'difference',a,b,a);
+const sI=(pc,a,b)=>safeOp(pc,'intersection',a,b,a);
 function logoMP(pc,L){
-  const raw=pc.union(...L.parts.map(rings=>pc.xor(...rings.map(r=>[jr(r)]))));
-  return L.outline?strokeMP(pc,raw,L.line):raw;
+  const build=q=>pc.union(...L.parts.map(rings=>pc.xor(...rings.map(r=>{const j=jr(r);return [q?snapRing(j,q):j];}))));
+  let raw;try{raw=build(0);}catch(e){let err=e;for(const q of [.01,.03,.08]){try{raw=build(q);err=null;break;}catch(e2){err=e2;}}if(err)throw err;}
+  if(!L.outline)return raw;
+  try{return strokeMP(pc,raw,L.line);}catch(e){return strokeMP(pc,snapMP(raw,.02),L.line);}
 }
 function pieceSVG(i,tf,tag){
   const o=pieceOutline(i),id='cp'+tag+i;
@@ -1573,13 +1585,13 @@ function trayLayers0(opts){
   const g0=trayGeom(),bb=trayBox(),bed=st.bed,g={outer:jr(g0.outer),pocket:jr(g0.pocket)};
   if(!raw&&(bb.w>bed-4||bb.h>bed-4))throw new Error(`The tray is ${bb.w.toFixed(0)} × ${bb.h.toFixed(0)} mm and does not fit a ${bed} mm plate. Reduce the piece side.`);
   const ox=raw?0:bed/2-(bb.x0+bb.x1)/2,oy=raw?0:bed/2-(bb.y0+bb.y1)/2;
-  const ring=pc.difference([g.outer],[g.pocket]);let used=null;const logos={};
+  const ring=sD(pc,[g.outer],[g.pocket]);let used=null;const logos={};
   borderLogos().concat(trayDecor()).forEach(L=>{
     const raw=logoMP(pc,L);
-    let cl=(L.decor&&!L.art)?raw:pc.intersection(raw,ring);if(used&&cl.length)cl=pc.difference(cl,used);
-    if(!cl.length)return;used=used?pc.union(used,cl):cl;(logos[L.color]=logos[L.color]||[]).push(...cl);
+    let cl=(L.decor&&!L.art)?raw:sI(pc,raw,ring);if(used&&cl.length)cl=sD(pc,cl,used);
+    if(!cl.length)return;used=used?sU(pc,used,cl):cl;(logos[L.color]=logos[L.color]||[]).push(...cl);
   });
-  const wall=(st.inlay&&used)?pc.difference(ring,used):ring;
+  const wall=(st.inlay&&used)?sD(pc,ring,used):ring;
   const fin=mp=>mp.filter(poly=>polyArea(poly)>.25).map(poly=>poly.map(r=>r.map(p=>[p[0]+ox,p[1]+oy])));
   const tc=colorOf(st.trayColor);
   const D=logoD(),F=st.trayFloor,TH=st.TH;
@@ -1672,17 +1684,17 @@ function layersFor0(mode,opts){
     const outline=jr(pieceOutline(i));let used=null;const parts=[];
     edgeLogos(i).concat(decorLogos(i)).forEach(L=>{
       let raw=logoMP(pc,L);
-      let cl=(L.decor&&!L.art)?raw:pc.intersection(raw,[outline]);
-      if(used&&cl.length)cl=pc.difference(cl,used);
+      let cl=(L.decor&&!L.art)?raw:sI(pc,raw,[outline]);
+      if(used&&cl.length)cl=sD(pc,cl,used);
       if(!cl.length)return;
-      used=used?pc.union(used,cl):cl;parts.push({color:L.color,mp:cl});
+      used=used?sU(pc,used,cl):cl;parts.push({color:L.color,mp:cl});
     });
     const MF=(opts&&opts.clean&&st.minFeat>0)?st.minFeat:0;
     if(MF&&parts.length){
       used=null;
-      parts.forEach(pt=>{pt.mp=pt.mp.filter(po=>polyArea(po)>=MF);if(pt.mp.length)used=used?pc.union(used,pt.mp):pt.mp;});
+      parts.forEach(pt=>{pt.mp=pt.mp.filter(po=>polyArea(po)>=MF);if(pt.mp.length)used=used?sU(pc,used,pt.mp):pt.mp;});
     }
-    let bmp=(st.inlay&&used)?pc.difference([outline],used):[[outline.concat([outline[0]])]];
+    let bmp=(st.inlay&&used)?sD(pc,[outline],used):[[outline.concat([outline[0]])]];
     if(MF&&used&&parts.length){
       const keep=[];
       bmp.forEach(po=>{
