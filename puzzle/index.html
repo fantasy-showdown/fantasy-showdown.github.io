@@ -125,6 +125,20 @@ input[type=range]{width:100%;accent-color:var(--accent);min-width:0}
 details summary{cursor:pointer;color:var(--accent);margin:6px 0}
 .note{color:var(--muted);font-size:12px;margin:6px 0 0}
 .hs{white-space:nowrap}
+details.grp{border-top:1px solid var(--line);padding:2px 0 6px;margin:0}
+details.grp:first-of-type{border-top:0}
+details.grp>summary{font-family:var(--f-head);font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:8px 0;list-style:none;display:flex;align-items:center;gap:6px}
+details.grp>summary::before{content:"";border:4px solid transparent;border-left-color:var(--muted);border-right:0;transition:transform .15s}
+details.grp[open]>summary::before{transform:rotate(90deg)}
+details.grp>summary::-webkit-details-marker{display:none}
+details.grp .row select,details.grp .row .seg{justify-self:start;max-width:100%}
+details.grp .row select{width:100%}
+#undLive svg{max-height:300px;border-radius:6px;display:block;margin:4px auto 0}
+details.grp .hint{color:var(--muted);font-size:11.5px}
+details.grp .sub{display:grid;gap:6px;margin:0 0 10px 22px}
+details.grp .sub input{width:100%;box-sizing:border-box}
+details.grp .row .cpw{width:100%}
+
 input.numin{width:100%;min-width:0;max-width:58px;box-sizing:border-box;padding:3px 4px;font-family:var(--f-mono);font-size:12px;text-align:right;border:1px solid var(--line);border-radius:6px;background:var(--bg);-moz-appearance:textfield}
 input.numin::-webkit-outer-spin-button,input.numin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .hasnum+output,.hasnum+.k,.hasnum~output.hid{display:none}
@@ -370,9 +384,6 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <div class="row" style="grid-template-columns:104px 1fr"><label for="bed">Build plate</label>
         <select id="bed"><option value="256">P2S / A1 · 256 mm</option><option value="180">A1 mini · 180 mm</option></select></div>
       <div class="row"><label for="pgap">Plate spacing</label><input id="pgap" type="range" min="1" max="8" step=".5"><output id="pgap_o"></output></div>
-      <label class="check"><input type="checkbox" id="inlay"> Inlay logos (flat top, tile has cutouts). Turn off for logos that sit on a flat top.</label>
-      <label class="check hs" title="Fills holes inside logos that are smaller than this (square mm), so thin details where the tile color shows through become part of one solid logo. 0 keeps all details.">Fill small gaps in logos <input type="range" id="fillGap" min="0" max="30" step="1"><output id="fillGap_o"></output></label>
-      <label class="check hs" id="logoHRow" title="Height of the logos sitting on top of the flat tile surface. A flat top layer is printed first, then the logos on top of it. 0.4 to 0.6 mm is a good range.">Raised logo height <input type="range" id="logoH" min="0.2" max="1.2" step=".2"><output id="logoH_o"></output></label>
       <div class="row" style="grid-template-columns:104px 1fr"><label>Pieces print</label><span class="seg" id="faceSeg" role="group" aria-label="Piece print orientation"><button type="button" data-v="up" aria-pressed="true">Face up</button><button type="button" data-v="down" aria-pressed="false">Face down</button></span></div>
       <p class="note" id="faceNote" style="margin:2px 0 6px"></p>
       <div class="row" id="mfRow" style="grid-template-columns:104px 1fr"><label for="minFeat">Drop specks</label><span><input id="minFeat" type="number" min="0" max="20" step=".5" style="width:64px"> mm² and smaller (face down, 0 = off)</span></div>
@@ -414,47 +425,47 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <details class="finder"><summary>Where to find logos</summary><ul><li><a href="https://brand.vt.edu/downloads.html" target="_blank" rel="noopener noreferrer">Virginia Tech</a></li><li><a href="https://identity.unc.edu/brand/university-logo/" target="_blank" rel="noopener noreferrer">UNC Chapel Hill</a></li><li><a href="https://brand.ncsu.edu/downloads" target="_blank" rel="noopener noreferrer">NC State</a></li><li><a href="https://brand.psu.edu/additional-resources/master-downloads" target="_blank" rel="noopener noreferrer">Penn State</a></li><li><a href="https://www.trademark.af.mil/Branding" target="_blank" rel="noopener noreferrer">Air Force (official marks)</a></li><li><a href="https://www.af.mil/News/Art/igtag/Logos/" target="_blank" rel="noopener noreferrer">Air Force logos (af.mil)</a></li><li><a href="https://s3.us-east-2.amazonaws.com/sidearm.nextgen.sites/goairforcefalcons.com/documents/2024/3/21/AF_Athletics_Style_Guide.pdf" target="_blank" rel="noopener noreferrer">Air Force Athletics style guide (PDF)</a></li><li><a href="https://news.alaskaair.com/images-videos/alaska-airlines-brand-assets/" target="_blank" rel="noopener noreferrer">Alaska Airlines brand assets</a></li><li><a href="https://www.boeing.com/company/brand" target="_blank" rel="noopener noreferrer">Boeing logos and trademarks</a></li><li><a href="https://commons.wikimedia.org/wiki/Category:SVG_logos_of_universities_and_colleges_in_the_United_States" target="_blank" rel="noopener noreferrer">Wikimedia Commons: US university SVG logos</a></li><li><a href="https://logotyp.us/" target="_blank" rel="noopener noreferrer">logotyp.us (NCAA and college logos)</a></li><li><a href="https://cannonfield.com" target="_blank" rel="noopener noreferrer">Cannon Field</a></li><li><a href="https://opcustomhomes.com" target="_blank" rel="noopener noreferrer">OP Custom Homes</a></li><li><a href="https://leggettcp.com" target="_blank" rel="noopener noreferrer">Leggett Capital Partners</a></li></ul><p class="note">Look for SVG downloads. Many brand pages offer EPS or PDF instead; open those in Inkscape or Illustrator and save as SVG. Choose bold, single-color marks. College and company logos are trademarked, so these are for personal gifts, not for sale.</p></details>
       </details>
     </div>
-    <div class="panel" id="designSec"><h2>Design</h2>
-      <div class="bar menus" style="margin-bottom:8px">
-
-
-      </div>
-    <div class="bar design">
-      <span class="barlbl">Design</span>
-      <select id="diff" aria-label="Difficulty"><option value="easy">Easier</option><option value="medium">Medium</option><option value="hard">Harder</option></select>
-      <select id="rotSel" aria-label="Rotation steps: fewer angles make a harder puzzle" title="Rotation steps: fewer angles make a harder puzzle"><option value="8">Rotation: 8 angles (easiest)</option><option value="4">Rotation: 4 angles</option><option value="3">Rotation: 3 angles</option><option value="2">Rotation: 2 angles</option><option value="1">Rotation: 1 angle, all aligned (hardest)</option></select>
+<div class="panel" id="designSec"><h2>Design</h2>
+  <details class="grp" open><summary>Puzzle &amp; colors</summary>
+    <div class="row"><label>Difficulty</label><select id="diff" aria-label="Difficulty"><option value="easy">Easier</option><option value="medium">Medium</option><option value="hard">Harder</option></select><span></span></div>
+    <div class="row"><label>Rotation</label><select id="rotSel" aria-label="Rotation steps: fewer angles make a harder puzzle" title="Rotation steps: fewer angles make a harder puzzle"><option value="8">Rotation: 8 angles (easiest)</option><option value="4">Rotation: 4 angles</option><option value="3">Rotation: 3 angles</option><option value="2">Rotation: 2 angles</option><option value="1">Rotation: 1 angle, all aligned (hardest)</option></select><span></span></div>
+    <div class="row"><label>Tile color</label><span class="cpw" id="bodySel"></span><span></span></div>
+    <div class="row" id="trayColWrap"><label>Tray color</label><span class="cpw" id="traySel2"></span><span></span></div>
+    <label class="check"><input type="checkbox" id="showTray2"> Show tray</label>
+  </details>
+  <details class="grp" open><summary>Tiles &amp; logos</summary>
+    <div class="row" title="Total thickness of each tile. The tray wall is the same height so the tops sit flush."><label for="TH">Tile height</label><input type="range" id="TH" min="2" max="6" step="0.2"><output id="TH_o"></output></div>
+    <label class="check" title="On: logos are flush with the tile top and the tile has matching cutouts (colors change inside the top layers). Off: the tile gets a clean flat top and the logos sit on top of it as raised shapes."><input type="checkbox" id="inlay"> Inlay logos <span class="hint">(off = raised logos on a flat top)</span></label>
+    <div class="row" title="How far the logo colors go down from the top. Shallow means color changes in only the top layers, so it prints faster. Set it to the tile height or more for full-depth logos."><label for="logoDepth">Logo depth</label><input type="range" id="logoDepth" min="0.4" max="6" step="0.2"><output id="logoDepth_o"></output></div>
+    <div class="row" id="reliefRow" title="Raises the logos slightly above the tile surface (the rest of the top is lowered by this much). The logos stay anchored at the full logo depth, so they are just as strong. Use multiples of your layer height, for example 0.2 mm."><label for="relief">Logo relief</label><input type="range" id="relief" min="0" max="0.6" step="0.2"><output id="relief_o"></output></div>
+    <div class="row" id="logoHRow" title="Height of the logos sitting on top of the flat tile surface. A flat top layer is printed first, then the logos on top of it. 0.4 to 0.6 mm is a good range."><label for="logoH">Raised height</label><input type="range" id="logoH" min="0.2" max="1.2" step="0.2"><output id="logoH_o"></output></div>
+    <div class="row" title="Fills holes inside logos that are smaller than this (square mm), so thin details where the tile color shows through become part of one solid logo. 0 keeps all details."><label for="fillGap">Fill small gaps</label><input type="range" id="fillGap" min="0" max="30" step="1"><output id="fillGap_o"></output></div>
+    <div class="row"><label>Texture</label><span class="seg" id="texSeg" role="group" aria-label="Surface texture"><button type="button" data-v="off" aria-pressed="true">Off</button><button type="button" data-v="dots" aria-pressed="false">Dots</button><button type="button" data-v="lines" aria-pressed="false">Lines</button><button type="button" data-v="hex" aria-pressed="false">Hex</button></span><span></span></div>
+  </details>
+  <details class="grp"><summary>Tray</summary>
+    <div class="row" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height."><label for="trayFloor">Tray floor</label><input type="range" id="trayFloor" min="1" max="4" step="0.2"><output id="trayFloor_o"></output></div>
+    <div class="row"><label>Pegs</label><span class="seg" id="pegSeg" role="group" aria-label="Tray pegs"><button type="button" data-v="off" aria-pressed="false">Off</button><button type="button" data-v="3" aria-pressed="true">3</button><button type="button" data-v="6" aria-pressed="false">6</button></span><span></span></div>
+    <div class="row" title="Extra clearance between each peg and its socket. Raise it if pieces are tight, lower it if they feel loose. A test print will tell you."><label for="pegFit">Peg fit</label><input type="range" id="pegFit" min="0" max="0.5" step="0.05"><output id="pegFit_o"></output></div>
+  </details>
+  <details class="grp" id="undGrp" open><summary>Undersides: name, key &amp; numbers</summary>
+    <label class="check" title="Prints your text on the underside of the tray floor in an accent color (mirrored, so it reads correctly when the tray is flipped over)"><input type="checkbox" id="plqOn"> Name on tray underside</label>
+    <div id="plqRow" class="sub" style="display:none">
+      <input type="text" id="plqText" maxlength="40" aria-label="Underside text, line 1" placeholder="Line 1">
+      <input type="text" id="plqText2" maxlength="30" aria-label="Underside text, line 2" placeholder="Line 2 (optional)">
+      <input type="text" id="plqBy" list="plqKids" maxlength="40" aria-label="Designed by" placeholder="Designed by (kid's name)"><datalist id="plqKids"></datalist>
     </div>
-
-      <div class="bar" style="margin:6px 0">
-      <span class="check" style="margin:0">Tile color <span class="cpw" id="bodySel"></span></span>
-      <span class="check" id="trayColWrap" style="margin:0">Tray color <span class="cpw" id="traySel2"></span></span>
-      <label class="check" style="margin:0"><input type="checkbox" id="showTray2"> Show tray</label>
-
-      </div>
-    <div class="bar heights">
-      <span class="barlbl">Heights</span>
-      <label class="check hs" title="Total thickness of each tile. The tray wall is the same height so the tops sit flush.">Tile height <input type="range" id="TH" min="2" max="6" step=".2"><output id="TH_o"></output></label>
-      <label class="check hs" title="How far the logo colors go down from the top. Shallow means color changes in only the top layers, so it prints faster. Set it to the tile height or more for full-depth logos.">Logo depth <input type="range" id="logoDepth" min="0.4" max="6" step=".2"><output id="logoDepth_o"></output></label>
-      <label class="check hs" title="Raises the logos slightly above the tile surface (the rest of the top is lowered by this much). The logos stay anchored at the full logo depth, so they are just as strong. Use multiples of your layer height, for example 0.2 mm.">Logo relief <input type="range" id="relief" min="0" max="0.6" step=".2"><output id="relief_o"></output></label>
-      <span class="barlbl" style="margin-left:6px">Texture</span><span class="seg" id="texSeg" role="group" aria-label="Surface texture"><button type="button" data-v="off" aria-pressed="true">Off</button><button type="button" data-v="dots" aria-pressed="false">Dots</button><button type="button" data-v="lines" aria-pressed="false">Lines</button><button type="button" data-v="hex" aria-pressed="false">Hex</button></span>
-      <span class="barlbl" style="margin-left:6px">Pegs</span><span class="seg" id="pegSeg" role="group" aria-label="Tray pegs"><button type="button" data-v="off" aria-pressed="false">Off</button><button type="button" data-v="3" aria-pressed="true">3</button><button type="button" data-v="6" aria-pressed="false">6</button></span>
-      <label class="check hs" title="Extra clearance between each peg and its socket. Raise it if pieces are tight, lower it if they feel loose. A test print will tell you.">Peg fit <input type="range" id="pegFit" min="0" max="0.5" step=".05"><output id="pegFit_o"></output></label>
-      <label class="check hs" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height.">Tray floor <input type="range" id="trayFloor" min="1" max="4" step=".2"><output id="trayFloor_o"></output></label>
-      <label class="check hs" title="Prints your text on the underside of the tray floor in an accent color (mirrored, so it reads correctly when the tray is flipped over)">Name on underside <input type="checkbox" id="plqOn" style="width:auto"></label>
-      <label class="check hs" id="plqRow" style="display:none;gap:6px;flex-wrap:wrap">Text <input type="text" id="plqText" maxlength="40" style="min-width:160px" aria-label="Underside text, line 1"> <input type="text" id="plqText2" maxlength="30" style="min-width:120px" aria-label="Underside text, line 2" placeholder="Second line (optional)"> <input type="text" id="plqBy" list="plqKids" maxlength="24" style="min-width:140px" aria-label="Designed by" placeholder="Designed by (kid's name)"><datalist id="plqKids"></datalist></label>
-      <label class="check hs" title="Color inlay uses an accent color. Engraved cuts the number into the back of the tile with no extra color or filament change. Face down it is the cleanest (the back is the top surface). Face up it prints as a small recess in the first layers, which works but has a slightly rougher floor.">Number style <select id="nStyle" aria-label="Tile number style"><option value="inlay">Color inlay</option><option value="cut">Engraved (no extra color)</option></select></label>
-      <label class="check hs" title="Prints each tile's position number on its underside, in an accent color, so the numbers match the answer key on the tray">Tile numbers (underside) <input type="checkbox" id="nmOn" style="width:auto"></label>
-      <label class="check hs" title="A hidden answer key printed on the underside of the tray floor. Flip the tray over to check your solution.">Answer key on tray underside <select id="keySel" aria-label="Answer key"><option value="off">Off</option><option value="map">Number map (triangles + numbers)</option><option value="pic">Mini picture</option></select></label>
-      <label class="check hs" title="Full shows every tile's place. Hints only numbers just a few tiles, so the key can't solve the whole puzzle.">Key shows <select id="hintSel" aria-label="Key detail"><option value="full">Full key</option><option value="hints">Hints only</option></select></label>
-      <label class="check hs" title="Color of the key. A dark color is less tempting than a bright one.">Key color <select id="keyCol" aria-label="Key color"></select></label>
-      <label class="check hs" title="Numbers are assigned in a scrambled order, so they don't hint at which tiles are neighbors. The key on the tray still tells you where each number goes.">Shuffle numbers <input type="checkbox" id="shufOn" style="width:auto" checked></label>
-      <label class="check hs" title="A logo at the top of the tray underside. Your own 'The Weinberg Workshop' logo is traced to one color (gear, W, banner outline and text) so it prints in a single accent color.">Underside logo <select id="logoSel" aria-label="Underside logo"><option value="off">Off</option><option value="ww">The Weinberg Workshop (your logo)</option><option value="gear">Gear badge</option></select></label>
-      <label class="check hs" title="Width of the underside logo. Bigger prints the small letters more cleanly but leaves less room for the key.">Logo size <input type="range" id="logoSz" min="24" max="60" step="1"><output id="logoSz_o"></output></label>
-      <label class="check hs" id="undColRow" style="display:none">Underside color <select id="plqCol" aria-label="Underside color"></select></label>
-      <button type="button" class="mini" id="undPrev" title="See the tray and tile undersides as they will look when flipped over">Preview undersides</button>
-    </div>
-
-    </div>
+    <div class="row" title="A logo at the top of the tray underside. Your own 'The Weinberg Workshop' logo is traced to one color (gear, W, banner outline and text) so it prints in a single accent color."><label>Logo</label><select id="logoSel" aria-label="Underside logo"><option value="off">Off</option><option value="ww">The Weinberg Workshop (your logo)</option><option value="gear">Gear badge</option></select><span></span></div>
+    <div class="row" id="logoSzRow" title="Width of the underside logo. Bigger prints the small letters more cleanly but leaves less room for the key."><label for="logoSz">Logo size</label><input type="range" id="logoSz" min="24" max="60" step="1"><output id="logoSz_o"></output></div>
+    <div class="row" title="A hidden answer key printed on the underside of the tray floor. Flip the tray over to check your solution."><label>Answer key</label><select id="keySel" aria-label="Answer key"><option value="off">Off</option><option value="map">Number map (triangles + numbers)</option><option value="pic">Mini picture</option></select><span></span></div>
+    <div class="row" id="keyRow2" title="Full shows every tile's place. Hints only numbers just a few tiles, so the key can't solve the whole puzzle."><label>Key shows</label><select id="hintSel" aria-label="Key detail"><option value="full">Full key</option><option value="hints">Hints only</option></select><span></span></div>
+    <div class="row" id="keyColRow" title="Color of the key. A dark color is less tempting than a bright one."><label>Key color</label><select id="keyCol" aria-label="Key color"></select><span></span></div>
+    <label class="check" title="Prints each tile's position number on its underside, in an accent color, so the numbers match the answer key on the tray"><input type="checkbox" id="nmOn"> Number each tile underside</label>
+    <div class="row" id="nStyleRow" title="Color inlay uses an accent color. Engraved cuts the number into the back of the tile with no extra color or filament change. Face down it is the cleanest (the back is the top surface). Face up it prints as a small recess in the first layers, which works but has a slightly rougher floor."><label>Number style</label><select id="nStyle" aria-label="Tile number style"><option value="inlay">Color inlay</option><option value="cut">Engraved (no extra color)</option></select><span></span></div>
+    <label class="check" id="shufRow" title="Numbers are assigned in a scrambled order, so they don't hint at which tiles are neighbors. The key on the tray still tells you where each number goes."><input type="checkbox" id="shufOn" checked> Shuffle numbers</label>
+    <div class="row" id="undColRow" style="display:none"><label>Color</label><select id="plqCol" aria-label="Underside color"></select><span></span></div>
+    <button type="button" class="mini" id="undPrev" title="See the tray and tile undersides as they will look when flipped over">Preview undersides</button>
+  </details>
+</div>
     <div class="panel" id="bgSec"><h2>Background</h2>
 
       <div class="row"><label for="bgType">Background</label><select id="bgType"><option value="none">None</option><option value="dots">Polka dots</option><option value="stars">Stars</option><option value="custom">Pick my own shapes</option><option value="art">Artwork across the whole puzzle</option></select><span></span></div>
@@ -640,11 +651,11 @@ function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
   return {tex:'off',peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,relief:0,logoH:.6,fillGap:0,
-    plaque:{on:false,text:'Christmas 2026',text2:'',by:'',color:null,nums:false,key:'off'},trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
+    plaque:{on:true,text:'The Weinberg Workshop',text2:'Christmas 2026',by:'Hill, Chapman, & Mary Frances',color:'tray',nums:true,key:'map',hint:'hints',shuf:true,logo:'ww',lsz:36,nstyle:'cut'},trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
 let st=defaults();
-try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.st)st=Object.assign(defaults(),o.st);}}catch(e){}
+try{const raw=localStorage.getItem(KEY);if(raw){const o=JSON.parse(raw);if(o&&o.st)st=Object.assign(defaults(),o.st);if(!localStorage.getItem('ipd_def_v2')){st.plaque=defaults().plaque;localStorage.setItem('ipd_def_v2','1');}}}catch(e){}
 st.custom.forEach(c=>{SHAPES[c.id]={id:c.id,name:c.name,parts:c.parts||(c.ml||[]).flatMap(l=>l.parts),ml:c.ml,builtin:false};});
 if(st.TH===3.2)st.TH=4;
 st.tokens.forEach(t=>{if(!(t.size>0))t.size=DEFSZ;if(t.style!=='outline')t.style='fill';if(!(t.line>0))t.line=1.2;});
@@ -1130,7 +1141,7 @@ function syncControls(){syncFace();syncPeg();syncTex();syncBg();
   [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['relief','mm'],['logoH','mm'],['fillGap','mm²'],['trayW','mm'],['trayFloor','mm'],['pegFit','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
   $('#gap').value=st.gap;$('#gap_o').textContent=st.gap+' mm';
   if(window.__plqSync)window.__plqSync();
-  $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#logoHRow').style.display=st.inlay?'none':'';$('#diff').value=st.diff;$('#bed').value=String(st.bed);
+  $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#logoHRow').style.display=st.inlay?'none':'';$('#reliefRow').style.display=st.inlay?'':'none';$('#diff').value=st.diff;$('#bed').value=String(st.bed);
   document.querySelectorAll('#layoutSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===st.layout));
   document.querySelectorAll('#viewSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===st.view));
 }
@@ -1149,7 +1160,7 @@ function scheduleSolve(){
   },140);
 }
 function refresh(opts={}){
-  save();render();if(opts.lists)renderLists();if(opts.insp!==false)renderInspector();if(opts.solve)scheduleSolve();
+  save();render();if(window.__undLive)window.__undLive();if(opts.lists)renderLists();if(opts.insp!==false)renderInspector();if(opts.solve)scheduleSolve();
 }
 
 /* ---------- events ---------- */
@@ -1160,9 +1171,11 @@ function bindRange(id,key,solveToo){
 bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindRange('clr','clr');bindRange('logo','logo');bindRange('nudge','nudge');bindRange('pgap','pgap');bindRange('TH','TH');bindRange('relief','relief');bindRange('logoH','logoH');bindRange('fillGap','fillGap');bindRange('logoDepth','logoDepth');bindRange('trayW','trayW');bindRange('trayR','trayR');bindRange('trayFloor','trayFloor');
 (function(){
   const P=()=>st.plaque||(st.plaque={on:false,text:'Christmas 2026',text2:'',by:'',color:null});
-  const fill=()=>{const sel=$('#plqCol');if(!sel)return;sel.innerHTML=st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.value=plaqueColor();const k=$('#keyCol');if(k){k.innerHTML='<option value="">Same as name</option>'+st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');k.value=(st.plaque&&st.plaque.kcolor)||'';}};
-  window.__plqSync=()=>{const p=P();$('#plqOn').checked=!!p.on;$('#plqText').value=p.text||'';$('#plqText2').value=p.text2||'';$('#plqBy').value=p.by||'';try{const ks=JSON.parse(localStorage.getItem('ipd_kids_v1')||'[]').filter(x=>typeof x==='string');$('#plqKids').innerHTML=ks.map(k=>'<option value="'+esc(k)+'">').join('');}catch(e){}$('#plqRow').style.display=p.on?'flex':'none';
-    $('#nmOn').checked=!!p.nums;$('#nStyle').value=p.nstyle==='cut'?'cut':'inlay';$('#logoSel').value=p.logo==='ww'?'ww':p.logo?'gear':'off';$('#logoSz').value=p.lsz||36;$('#logoSz_o').textContent=(p.lsz||36)+' mm';$('#hintSel').value=p.hint==='hints'?'hints':'full';$('#shufOn').checked=p.shuf!==false;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||p.logo||(p.key&&p.key!=='off'))?'flex':'none';fill();};
+  const fill=()=>{const sel=$('#plqCol');if(!sel)return;sel.innerHTML='<option value="tray">Same as tray (engraved, no extra color)</option>'+st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.value=(st.plaque&&st.plaque.color==='tray')?'tray':plaqueColor();const k=$('#keyCol');if(k){k.innerHTML='<option value="">Same as name</option>'+st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');k.value=(st.plaque&&st.plaque.kcolor)||'';}};
+  window.__plqSync=()=>{const p=P();$('#plqOn').checked=!!p.on;$('#plqText').value=p.text||'';$('#plqText2').value=p.text2||'';$('#plqBy').value=p.by||'';try{const ks=JSON.parse(localStorage.getItem('ipd_kids_v1')||'[]').filter(x=>typeof x==='string');$('#plqKids').innerHTML=ks.map(k=>'<option value="'+esc(k)+'">').join('');}catch(e){}$('#plqRow').style.display=p.on?'grid':'none';
+    $('#nmOn').checked=!!p.nums;$('#nStyle').value=p.nstyle==='cut'?'cut':'inlay';$('#logoSel').value=p.logo==='ww'?'ww':p.logo?'gear':'off';$('#logoSz').value=p.lsz||36;$('#logoSz_o').textContent=(p.lsz||36)+' mm';$('#hintSel').value=p.hint==='hints'?'hints':'full';$('#shufOn').checked=p.shuf!==false;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||p.logo||(p.key&&p.key!=='off'))?'grid':'none';fill();undVis();};
+  const undVis=()=>{const p=P(),k=p.key&&p.key!=='off',d=(el,on)=>{const e=$(el);if(e)e.style.display=on?'':'none';};d('#logoSzRow',!!p.logo);d('#keyRow2',k);d('#keyColRow',k);d('#nStyleRow',!!p.nums);d('#shufRow',!!p.nums||k);};
+  document.getElementById('undGrp').addEventListener('change',()=>setTimeout(undVis,0));
   const go=()=>{window.__plqSync();refresh({solve:false,insp:false});};
   $('#plqOn').addEventListener('change',e=>{P().on=e.target.checked;go();});
   $('#logoSz').addEventListener('input',e=>{P().lsz=+e.target.value;$('#logoSz_o').textContent=e.target.value+' mm';clearTimeout(window.__lt);window.__lt=setTimeout(()=>refresh({solve:false,insp:false}),200);});
@@ -1195,7 +1208,7 @@ $('#lift').addEventListener('input',e=>{st.lift=+e.target.value;$('#lift_o').tex
 $('#gap').addEventListener('input',e=>{st.gap=parseFloat(e.target.value);$('#gap_o').textContent=st.gap+' mm';refresh({insp:false});});
 $('#trayMatch').addEventListener('change',e=>{st.trayMatch=e.target.checked;refresh({solve:true});});
 $('#ids').addEventListener('change',e=>{st.ids=e.target.checked;refresh({insp:false});});
-$('#inlay').addEventListener('change',e=>{st.inlay=e.target.checked;$('#logoHRow').style.display=st.inlay?'none':'';syncFace();save();});
+$('#inlay').addEventListener('change',e=>{st.inlay=e.target.checked;$('#logoHRow').style.display=st.inlay?'none':'';$('#reliefRow').style.display=st.inlay?'':'none';syncFace();save();});
 $('#diff').addEventListener('change',e=>{st.diff=e.target.value;save();});
 $('#bed').addEventListener('change',e=>{st.bed=+e.target.value;refresh({insp:false});});
 document.querySelectorAll('#layoutSeg button').forEach(b=>b.addEventListener('click',()=>{
@@ -1546,7 +1559,7 @@ function underTrayItems(pc){
   return out;
 }
 function plaqueColor(){
-  const pal=st.palette,pc0=st.plaque&&st.plaque.color;if(pc0&&pal.some(c=>c.id===pc0))return pc0;
+  const pal=st.palette,pc0=st.plaque&&st.plaque.color;if(pc0==='tray')return st.trayColor;if(pc0&&pal.some(c=>c.id===pc0))return pc0;
   const c=pal.find(c=>c.id!==st.body&&c.id!==st.trayColor)||pal[0];return c.id;
 }
 function trayBox(){const g=trayGeom();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;g.outer.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});return {x0,y0,x1,y1,w:x1-x0,h:y1-y0};}
@@ -1611,7 +1624,7 @@ function trayLayers0(opts){
       const fl=layers[0],all=pc.union(...parts.map(p=>p.mp));
       layers[0]={...fl,role:'floorlo',mp:pc.difference(fl.mp,all),z:0,h:T};
       layers.push({role:'floor',name:tc.name,hex:tc.hex,mp:fl.mp,z:T,h:F-T});
-      parts.forEach(p=>layers.push({role:'under',name:p.name,hex:p.hex,mp:p.mp,z:0,h:T}));
+      parts.forEach(p=>{if(p.hex!==tc.hex)layers.push({role:'under',name:p.name,hex:p.hex,mp:p.mp,z:0,h:T});});
     }
    }catch(e){if(JIT<.01)throw e;layers.length=Math.min(layers.length,1);try{msg('The tray underside text could not be built for this size, so it was left off. Try a slightly different piece size.','warn');}catch(_){}}
   }
@@ -1830,7 +1843,7 @@ function buildMeshes(kind,opts){
   }).filter(m=>m.pos.length);
 }
 function flipPieces(ms){let H=0;ms.forEach(m=>{for(let i=2;i<m.pos.length;i+=3)H=Math.max(H,m.pos[i]);});const c=st.bed;ms.forEach(m=>{const a=m.pos;for(let i=0;i<a.length;i+=3){a[i]=c-a[i];a[i+2]=H-a[i+2];}});return ms;}
-const FACE_NOTES={up:'Logos on top. Print with ironing on the top surface (see README in the zip) for a smooth finish.',down:'Turned over so the finished face prints against the plate: glossy on a smooth PEI plate, flat and line-free. Needs "Inlay logos" on. Tiny specks are cleaned up so nothing floats loose on the first layer.'};
+const FACE_NOTES={up:'Logos on top. No ironing needed: set the top surface pattern to Monotonic line (parallel lines, same direction on every tile) for a clean finish.',down:'Turned over so the finished face prints against the plate: glossy on a smooth PEI plate, flat and line-free. Needs "Inlay logos" on. Tiny specks are cleaned up so nothing floats loose on the first layer.'};
 function syncFace(){const d=st.face==='down';document.querySelectorAll('#faceSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(d?'down':'up'))));const mf=$('#minFeat');if(mf&&document.activeElement!==mf)mf.value=st.minFeat==null?3:st.minFeat;const mr=$('#mfRow');if(mr)mr.style.opacity=d?1:.45;const n=$('#faceNote');if(n)n.textContent=FACE_NOTES[d?'down':'up']+(d&&!st.inlay?' (Inlay is off, so this export will fall back to face up.)':'');}
 document.addEventListener('input',e=>{if(e.target.id==='minFeat'){const v=parseFloat(e.target.value);st.minFeat=isNaN(v)?0:Math.max(0,Math.min(20,v));save();}});
 function syncTex(){document.querySelectorAll('#texSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(st.tex||'off'))));}
@@ -1871,7 +1884,7 @@ async function make3MF(meshes,title){
   z.file('Metadata/model_settings.config',`<?xml version="1.0" encoding="UTF-8"?>\n<config><object id="${asm}"><metadata key="name" value="${esc(title)}"/><metadata key="extruder" value="1"/>${parts}</object></config>`);
   return z.generateAsync({type:'uint8array',compression:'DEFLATE'});
 }
-const FACE_UP_README='PIECES: FACE UP (logos on top)\nFor the best top finish, in Bambu Studio process settings (use the search box if a name differs in your version):\n- Quality > Ironing: type Topmost surface for the pieces (Top surfaces for the tray), pattern Rectilinear, flow 10%, speed 15 mm/s, line spacing 0.1 mm, inset 0\n- Quality > Layer height 0.08-0.12 mm\n- Strength > Top/bottom shells: top shell layers 6; top surface pattern Monotonic (or Archimedean Chords / Hilbert Curve to hide line direction)\n- Quality > Walls printing order: inner/outer/inner if available\n- Speed: outer wall and top surface 60 mm/s or less\n- Dry the filament first. Wet PLA makes rough tops regardless of settings.';
+const FACE_UP_README='PIECES: FACE UP (logos on top)\nNo ironing is needed. For a clean, orderly top, in Bambu Studio process settings (use the search box if a name differs in your version):\n- Strength > Top surface pattern: Monotonic line (parallel lines). Aligned Rectilinear also works.\n- Strength > Top shell layers: 5 or more\n- Strength > Solid infill direction: the same angle for every piece, so all the lines run the same way\n- Quality > Layer height 0.08-0.12 mm\n- Speed: top surface 60-80 mm/s\n- Dry the filament first. Wet PLA makes rough tops regardless of settings.';
 const FACE_DOWN_README='PIECES: FACE DOWN (the finished face is printed against the plate)\nEach piece was flipped over and mirrored for you, so once printed the face reads correctly.\n- Use a clean SMOOTH PEI plate for a glossy, flat, line-free face (textured PEI gives an even matte pebble).\n- Layer 1 covers the whole piece, so bed adhesion is the full tile area, not just the logos.\n- First layer: slow (about 30-50 mm/s), 0.2 mm, bed 55-60 C for PLA. Wash the plate if the face looks hazy.\n- The back of each piece (printed last) is the rough side; ironing there is optional.\n- Colored logo layers are at the bottom, so expect a purge/prime tower; use a small wipe tower or enable Flush into infill/objects to save filament.\n- The tray is exported face up (its walls need to face up); use ironing for its floor.';
 $('#bambuBtn').addEventListener('click',guard(async()=>{
   if(!window.JSZip)throw new Error('The zip library did not load. Reload and try again.');
@@ -2698,6 +2711,10 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
   document.body.appendChild(d);
   const draw=(res,keep)=>{const L=res.layers.filter(keep);const w=res.w,h=res.h;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" style="width:100%;max-height:70vh;background:#e9eaee;transform:scaleX(-1)">`+L.map(l=>`<path fill="${l.hex}" fill-rule="evenodd" d="${mpD(l.mp)}"/>`).join('')+'</svg>';};
+  const live=document.createElement('div');live.id='undLive';live.style.cssText='margin:6px 0 8px;min-height:20px';$('#undPrev').before(live);
+  let lt=0;const liveRender=()=>{clearTimeout(lt);lt=setTimeout(()=>{const g=$('#undGrp');if(!g||!g.open)return;try{if(underOn()){const r=trayLayers();live.innerHTML='<small style="color:var(--muted)">Tray underside, as seen flipped over</small>'+draw(r,l=>l.role==='floorlo'||l.role==='under');}else live.innerHTML='<small style="color:var(--muted)">Turn on the name or an answer key to preview the tray underside.</small>';}catch(e){live.innerHTML='';}},350);};
+  window.__undLive=liveRender;setTimeout(liveRender,1500);$('#undGrp').addEventListener('toggle',liveRender);$('#undGrp').addEventListener('change',liveRender);$('#undGrp').addEventListener('input',liveRender);
+  $('#undPrev').textContent='Preview both undersides, larger';
   $('#undPrev').addEventListener('click',guard(async()=>{
     const body=d.querySelector('#undBody');let html='';
     if(underOn()){const r=trayLayers();html+='<div><b>Tray underside</b>'+draw(r,l=>l.role==='floorlo'||l.role==='under')+'<small>The cream-colored areas are the accent color; the rest is the tray color.</small></div>';}
