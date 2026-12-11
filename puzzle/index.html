@@ -439,6 +439,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <label class="check hs" title="Thickness of the solid tray floor under the pieces. The tray wall rises from it by the tile height.">Tray floor <input type="range" id="trayFloor" min="1" max="4" step=".2"><output id="trayFloor_o"></output></label>
       <label class="check hs" title="Prints your text on the underside of the tray floor in an accent color (mirrored, so it reads correctly when the tray is flipped over)">Name on underside <input type="checkbox" id="plqOn" style="width:auto"></label>
       <label class="check hs" id="plqRow" style="display:none;gap:6px;flex-wrap:wrap">Text <input type="text" id="plqText" maxlength="40" style="min-width:160px" aria-label="Underside text, line 1"> <input type="text" id="plqText2" maxlength="30" style="min-width:120px" aria-label="Underside text, line 2" placeholder="Second line (optional)"> <input type="text" id="plqBy" list="plqKids" maxlength="24" style="min-width:140px" aria-label="Designed by" placeholder="Designed by (kid's name)"><datalist id="plqKids"></datalist></label>
+      <label class="check hs" title="Color inlay uses an accent color. Engraved cuts the number into the back with no extra color or filament change, but only prints cleanly when tiles print face down (the back is then the top).">Number style <select id="nStyle" aria-label="Tile number style"><option value="inlay">Color inlay</option><option value="cut">Engraved (face-down tiles)</option></select></label>
       <label class="check hs" title="Prints each tile's position number on its underside, in an accent color, so the numbers match the answer key on the tray">Tile numbers (underside) <input type="checkbox" id="nmOn" style="width:auto"></label>
       <label class="check hs" title="A hidden answer key printed on the underside of the tray floor. Flip the tray over to check your solution.">Answer key on tray underside <select id="keySel" aria-label="Answer key"><option value="off">Off</option><option value="map">Number map (triangles + numbers)</option><option value="pic">Mini picture</option></select></label>
       <label class="check hs" title="Full shows every tile's place. Hints only numbers just a few tiles, so the key can't solve the whole puzzle.">Key shows <select id="hintSel" aria-label="Key detail"><option value="full">Full key</option><option value="hints">Hints only</option></select></label>
@@ -1156,11 +1157,12 @@ bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindR
   const P=()=>st.plaque||(st.plaque={on:false,text:'Christmas 2026',text2:'',by:'',color:null});
   const fill=()=>{const sel=$('#plqCol');if(!sel)return;sel.innerHTML=st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.value=plaqueColor();const k=$('#keyCol');if(k){k.innerHTML='<option value="">Same as name</option>'+st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');k.value=(st.plaque&&st.plaque.kcolor)||'';}};
   window.__plqSync=()=>{const p=P();$('#plqOn').checked=!!p.on;$('#plqText').value=p.text||'';$('#plqText2').value=p.text2||'';$('#plqBy').value=p.by||'';try{const ks=JSON.parse(localStorage.getItem('ipd_kids_v1')||'[]').filter(x=>typeof x==='string');$('#plqKids').innerHTML=ks.map(k=>'<option value="'+esc(k)+'">').join('');}catch(e){}$('#plqRow').style.display=p.on?'flex':'none';
-    $('#nmOn').checked=!!p.nums;$('#logoSel').value=p.logo==='ww'?'ww':p.logo?'gear':'off';$('#logoSz').value=p.lsz||36;$('#logoSz_o').textContent=(p.lsz||36)+' mm';$('#hintSel').value=p.hint==='hints'?'hints':'full';$('#shufOn').checked=p.shuf!==false;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||p.logo||(p.key&&p.key!=='off'))?'flex':'none';fill();};
+    $('#nmOn').checked=!!p.nums;$('#nStyle').value=p.nstyle==='cut'?'cut':'inlay';$('#logoSel').value=p.logo==='ww'?'ww':p.logo?'gear':'off';$('#logoSz').value=p.lsz||36;$('#logoSz_o').textContent=(p.lsz||36)+' mm';$('#hintSel').value=p.hint==='hints'?'hints':'full';$('#shufOn').checked=p.shuf!==false;$('#keySel').value=p.key||'off';$('#undColRow').style.display=(p.on||p.nums||p.logo||(p.key&&p.key!=='off'))?'flex':'none';fill();};
   const go=()=>{window.__plqSync();refresh({solve:false,insp:false});};
   $('#plqOn').addEventListener('change',e=>{P().on=e.target.checked;go();});
   $('#logoSz').addEventListener('input',e=>{P().lsz=+e.target.value;$('#logoSz_o').textContent=e.target.value+' mm';clearTimeout(window.__lt);window.__lt=setTimeout(()=>refresh({solve:false,insp:false}),200);});
   $('#logoSel').addEventListener('change',e=>{const v=e.target.value;P().logo=v==='ww'?'ww':v==='gear'?true:false;go();});
+  $('#nStyle').addEventListener('change',e=>{P().nstyle=e.target.value;go();});
   $('#nmOn').addEventListener('change',e=>{P().nums=e.target.checked;go();});
   $('#hintSel').addEventListener('change',e=>{P().hint=e.target.value;go();});
   $('#keyCol').addEventListener('change',e=>{P().kcolor=e.target.value||null;go();});
@@ -1738,7 +1740,7 @@ function layersFor0(mode,opts){
         out.push({...L,mp:pc.difference(L.mp,nm),h:Math.min(T,L.h)});
         if(L.h>T+.01)out.push({...L,mp:L.mp,z:T,h:L.h-T});
       });
-      out.push({role:'under',name:pcol.name,hex:pcol.hex,mp:pc.intersection(nm,fin(solid)),z:0,h:T});
+      if(!(st.plaque&&st.plaque.nstyle==='cut'))out.push({role:'under',name:pcol.name,hex:pcol.hex,mp:pc.intersection(nm,fin(solid)),z:0,h:T});
       layers.length=0;layers.push(...out);
     }
    }catch(e){if(JIT<.01)throw e;layers.length=0;layers.push(...snap);try{msg('The tile numbers could not be built for this size, so they were left off.','warn');}catch(_){}}
