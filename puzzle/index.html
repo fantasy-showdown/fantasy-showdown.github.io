@@ -439,6 +439,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     <div class="row" title="How far the logo colors go down from the top. Shallow means color changes in only the top layers, so it prints faster. Set it to the tile height or more for full-depth logos."><label for="logoDepth">Logo depth</label><input type="range" id="logoDepth" min="0.4" max="6" step="0.2"><output id="logoDepth_o"></output></div>
     <div class="row" id="reliefRow" title="Raises the logos slightly above the tile surface (the rest of the top is lowered by this much). The logos stay anchored at the full logo depth, so they are just as strong. Use multiples of your layer height, for example 0.2 mm."><label for="relief">Logo relief</label><input type="range" id="relief" min="0" max="0.6" step="0.2"><output id="relief_o"></output></div>
     <div class="row" id="logoHRow" title="Height of the logos sitting on top of the flat tile surface. A flat top layer is printed first, then the logos on top of it. 0.4 to 0.6 mm is a good range."><label for="logoH">Raised height</label><input type="range" id="logoH" min="0.2" max="1.2" step="0.2"><output id="logoH_o"></output></div>
+    <label class="check" id="gapRaiseRow" title="Gaps inside a logo get a raised plateau in the tile color, at the same height as the logo, so the logo reads as one solid raised shape."><input type="checkbox" id="gapRaise"> Raise logo gaps in the tile color</label>
+    <div class="row" id="gapCloseRow" title="Open channels narrower than this (mm) between logo pieces are raised in the tile color too. 0 raises only fully enclosed holes."><label for="gapClose">Gap width</label><input type="range" id="gapClose" min="0" max="2" step=".1"><output id="gapClose_o"></output></div>
     <div class="row" title="Fills holes inside logos that are smaller than this (square mm), so thin details where the tile color shows through become part of one solid logo. 0 keeps all details."><label for="fillGap">Fill small gaps</label><input type="range" id="fillGap" min="0" max="30" step="1"><output id="fillGap_o"></output></div>
     <div class="row"><label>Texture</label><span class="seg" id="texSeg" role="group" aria-label="Surface texture"><button type="button" data-v="off" aria-pressed="true">Off</button><button type="button" data-v="dots" aria-pressed="false">Dots</button><button type="button" data-v="lines" aria-pressed="false">Lines</button><button type="button" data-v="hex" aria-pressed="false">Hex</button></span><span></span></div>
   </details>
@@ -650,7 +652,7 @@ const DEFSZ=0.8;
 function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
-  return {tex:'off',peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,relief:0,logoH:.6,fillGap:0,
+  return {tex:'off',peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,relief:0,logoH:.6,fillGap:0,gapRaise:true,gapClose:1,
     plaque:{on:true,text:'The Weinberg Workshop',text2:'Christmas 2026',by:'Hill, Chapman, & Mary Frances',color:'tray',nums:true,key:'map',hint:'hints',shuf:true,logo:'ww',lsz:36,nstyle:'cut'},trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
@@ -1001,6 +1003,36 @@ const sU=(pc,a,b)=>safeOp(pc,'union',a,b,a.concat(b));
 const sD=(pc,a,b)=>safeOp(pc,'difference',a,b,a);
 const sI=(pc,a,b)=>safeOp(pc,'intersection',a,b,a);
 /* drop interior holes smaller than st.fillGap square mm, so thin details become part of the solid logo */
+const GAPC=new Map();
+function gapLayer(pc,logos,fin,hex,name,z,hh){
+  if(st.inlay||st.gapRaise===false)return null;
+  try{const all=Object.values(logos).flat();if(!all.length)return null;
+    const W=st.gapClose==null?1:Math.max(0,+st.gapClose||0);
+    let ky=W+'|'+all.length,sm=0;all.forEach(po=>po.forEach(r=>{ky+=','+r.length;r.forEach((p,i)=>{if(i%7===0)sm=(sm*31+Math.round(p[0]*10)*7+Math.round(p[1]*10)*13)%1000003;});}));ky+='|'+sm;
+    if(GAPC.has(ky)){const c=GAPC.get(ky);return c?{role:'logo',gap:true,name,hex,mp:fin(c),z,h:hh}:null;}
+    let u;try{u=pc.union(...all);}catch(e){u=[];all.forEach(m=>{u=u.length?sU(pc,u,[m]):[m];});}
+    const asMP=x=>Array.isArray(x[0][0][0])?x:[x];
+    const tryOp=(f)=>{try{return f(1);}catch(e){}for(const q of [.01,.03,.08]){try{return f(q);}catch(e){}}return null;};
+    const sq=(x,q)=>q===1?x:snapMP(asMP(x),q);
+    const sdiff=(A,Bq)=>tryOp(q=>pc.difference(sq(A,q),sq(Bq,q)));
+    const sunion=list=>list.length===1?list[0]:tryOp(q=>pc.union(sq(list[0],q),...list.slice(1).map(x=>sq(x,q))));
+    const bb=po=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;po[0].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});return [x0,y0,x1,y1];};
+    const B=u.map(bb);
+    const sr=mp=>{const ss=[];mp.forEach(po=>po.forEach(r=>{if(r.length>4)ss.push(strokeMPpts(pc,r.slice(0,-1),W,true));}));return ss.length?pc.union(...ss):[];};
+    const out=[];
+    u.forEach((po,i)=>{
+      let cand=po.slice(1).map(r=>[r]);
+      if(W>0){try{const dil=pc.union([po],sr([po]));const er=pc.difference(dil,sr(dil));er.forEach(x=>cand.push(x));}catch(e){}}
+      if(!cand.length)return;
+      const near=[];const m=W+1,bi=B[i];u.forEach((q,j)=>{const bj=B[j];if(bj[0]<=bi[2]+m&&bj[2]>=bi[0]-m&&bj[1]<=bi[3]+m&&bj[3]>=bi[1]-m)near.push(q);});
+      let d=sunion(cand);if(d&&!Array.isArray(d[0][0][0]))d=[d];for(const q of near){if(!d||!d.length)break;d=sdiff(d,q);}
+      if(d&&d.length)d.forEach(x=>out.push(x));
+    });
+    if(!out.length){GAPC.set(ky,null);return null;}
+    let g=out.map(po=>[po[0]].concat(po.slice(1).filter(r=>Math.abs(ringArea(r))>.15))).filter(po=>Math.abs(ringArea(po[0]))>.4);
+    if(!g.length){GAPC.set(ky,null);return null;}
+    if(GAPC.size>10)GAPC.delete(GAPC.keys().next().value);GAPC.set(ky,g);
+    return {role:'logo',gap:true,name,hex,mp:fin(g),z,h:hh};}catch(e){return null;}}
 function fillGaps(mp){const t=+st.fillGap||0;if(!(t>0))return mp;return mp.map(po=>[po[0]].concat(po.slice(1).filter(r=>Math.abs(ringArea(r))>=t)));}
 function logoMP(pc,L){
   const build=q=>pc.union(...L.parts.map(rings=>pc.xor(...rings.map(r=>{const j=jr(r);return [q?snapRing(j,q):j];}))));
@@ -1141,7 +1173,7 @@ function syncControls(){syncFace();syncPeg();syncTex();syncBg();
   [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['relief','mm'],['logoH','mm'],['fillGap','mm²'],['trayW','mm'],['trayFloor','mm'],['pegFit','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
   $('#gap').value=st.gap;$('#gap_o').textContent=st.gap+' mm';
   if(window.__plqSync)window.__plqSync();
-  $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#logoHRow').style.display=st.inlay?'none':'';$('#reliefRow').style.display=st.inlay?'':'none';$('#diff').value=st.diff;$('#bed').value=String(st.bed);
+  $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#logoHRow').style.display=st.inlay?'none':'';$('#gapRaiseRow').style.display=$('#gapCloseRow').style.display=st.inlay?'none':'';$('#gapRaise').checked=st.gapRaise!==false;$('#gapClose').value=st.gapClose==null?1:st.gapClose;$('#gapClose_o').textContent=(st.gapClose==null?1:st.gapClose)+' mm';$('#reliefRow').style.display=st.inlay?'':'none';$('#diff').value=st.diff;$('#bed').value=String(st.bed);
   document.querySelectorAll('#layoutSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===st.layout));
   {let bk=false;try{bk=st.view==='3d'&&!!T&&T.pol>2;}catch(e){}document.querySelectorAll('#viewSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v==='back'?bk:b.dataset.v===st.view&&!(bk&&b.dataset.v==='3d')));}
 }
@@ -1208,8 +1240,10 @@ $('#lift').addEventListener('input',e=>{st.lift=+e.target.value;$('#lift_o').tex
 $('#gap').addEventListener('input',e=>{st.gap=parseFloat(e.target.value);$('#gap_o').textContent=st.gap+' mm';refresh({insp:false});});
 $('#trayMatch').addEventListener('change',e=>{st.trayMatch=e.target.checked;refresh({solve:true});});
 $('#ids').addEventListener('change',e=>{st.ids=e.target.checked;refresh({insp:false});});
-$('#resetSet').addEventListener('click',()=>{const d=defaults();['tex','peg','pegFit','minFeat','face','inlay','TH','logoDepth','relief','logoH','fillGap','trayFloor','trayW','trayR','pgap','bed','clr','CR'].forEach(k=>{st[k]=d[k];});st.plaque=d.plaque;syncControls();try{syncFace();}catch(e){}if(window.__plqSync)window.__plqSync();refresh({solve:true});msg('Print settings are back to the defaults. Your tokens, colors and puzzle were kept.','ok');});
-$('#inlay').addEventListener('change',e=>{st.inlay=e.target.checked;$('#logoHRow').style.display=st.inlay?'none':'';$('#reliefRow').style.display=st.inlay?'':'none';syncFace();save();});
+$('#resetSet').addEventListener('click',()=>{const d=defaults();['tex','peg','pegFit','minFeat','face','inlay','TH','logoDepth','relief','logoH','fillGap','gapRaise','gapClose','trayFloor','trayW','trayR','pgap','bed','clr','CR'].forEach(k=>{st[k]=d[k];});st.plaque=d.plaque;syncControls();try{syncFace();}catch(e){}if(window.__plqSync)window.__plqSync();refresh({solve:true});msg('Print settings are back to the defaults. Your tokens, colors and puzzle were kept.','ok');});
+$('#gapRaise').addEventListener('change',e=>{st.gapRaise=e.target.checked;refresh({});});
+$('#gapClose').addEventListener('input',e=>{st.gapClose=+e.target.value;$('#gapClose_o').textContent=st.gapClose+' mm';refresh({});});
+$('#inlay').addEventListener('change',e=>{st.inlay=e.target.checked;$('#logoHRow').style.display=st.inlay?'none':'';$('#gapRaiseRow').style.display=$('#gapCloseRow').style.display=st.inlay?'none':'';$('#reliefRow').style.display=st.inlay?'':'none';syncFace();save();});
 $('#diff').addEventListener('change',e=>{st.diff=e.target.value;save();});
 $('#bed').addEventListener('change',e=>{st.bed=+e.target.value;refresh({insp:false});});
 document.querySelectorAll('#layoutSeg button').forEach(b=>b.addEventListener('click',()=>{
@@ -1552,7 +1586,7 @@ function underTrayItems(pc){
       const sol=layersFor('solved',{raw:true,noNums:true});
       const shr=i=>{const o=pieceOutline(i),c=slots[i].c,k=.93;const r=o.map(p=>[c[0]+(p[0]-c[0])*k,c[1]+(p[1]-c[1])*k]);return [[r.concat([r[0]])]];};
       const clip=pc.union(...slots.map((_,i)=>i).filter(i=>!HS||HS.has(i)).map(shr));
-      sol.layers.filter(l=>l.role==='logo').forEach(l=>{const mp=clip?pc.intersection(l.mp,clip):l.mp;add(l.hex,l.name,xfMP(mp,tf));});
+      sol.layers.filter(l=>l.role==='logo'&&!l.gap).forEach(l=>{const mp=clip?pc.intersection(l.mp,clip):l.mp;add(l.hex,l.name,xfMP(mp,tf));});
     }
   }
   const out=[];let used=null;
@@ -1634,6 +1668,7 @@ function trayLayers0(opts){
   else layers.push({role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F,h:TH});
   const LH=Math.max(.2,Math.min(1.2,+st.logoH||.6));
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:!st.inlay?F+TH:D?F+TH-D:F,h:!st.inlay?LH:D||TH}));
+  {const gl=gapLayer(pc,logos,fin,tc.hex,tc.name,F+TH,LH);if(gl&&gl.mp.length)layers.push(gl);}
   if(st.tex&&st.tex!=='off'){const pk=pegsOn()?slots.flatMap(pegPts).map(p=>[p[0]+ox,p[1]+oy,PEG_R[0]+2.2]):[];
     for(let k=layers.length-1;k>=0;k--){const L=layers[k];
       if(L.role==='wall'&&L.mp.length)layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));
@@ -1746,6 +1781,7 @@ function layersFor0(mode,opts){
   const layers=D?[...(PO?[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solidLo),z:0,h:sd},{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:sd,h:TH-D-sd}]:[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:0,h:TH-D}]),{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:TH-D,h:D}]:[{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:0,h:TH}];
   const LH=Math.max(.2,Math.min(1.2,+st.logoH||.6));
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:!st.inlay?TH:D?TH-D:0,h:!st.inlay?LH:D||TH}));
+  {const gl=gapLayer(pc,logos,fin,bc.hex,bc.name,TH,LH);if(gl&&gl.mp.length)layers.push(gl);}
   if(st.tex&&st.tex!=='off'){for(let k=layers.length-1;k>=0;k--){const L=layers[k];if(L.role==='body'&&L.mp.length){layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));}}}
   if(!raw){const RR=reliefR(D);if(RR>0)layers.forEach(L=>{if(L.role==='body'&&Math.abs(L.z+L.h-TH)<.01&&L.h>RR+.01)L.h-=RR;});}
   if(uNums()&&!raw&&!(opts&&opts.noNums)){
