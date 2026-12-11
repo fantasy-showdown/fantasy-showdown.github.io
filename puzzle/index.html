@@ -83,6 +83,7 @@ input[type=range]{width:100%;accent-color:var(--accent);min-width:0}
 .tok .tn{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);text-align:center}
 .tok .tsz{width:100%;min-width:0;box-sizing:border-box;padding:4px;font-family:var(--f-mono);font-size:12px;text-align:right}
 .tok .cp svg{width:18px;height:18px;flex:none}
+.tokpos{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:12px;color:var(--muted);padding:0 2px 6px}.tokpos label{display:inline-flex;align-items:center;gap:4px}.tokpos .stp input{width:60px}
 .tokhead{display:grid;grid-template-columns:16px minmax(0,1.25fr) minmax(0,1fr) 52px 30px 22px;gap:6px;font-size:11px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.04em}
 .otl{display:flex;justify-content:center}.otl input{margin:0;width:16px;height:16px}
 .tok .tok2{grid-template-columns:auto auto auto 1fr!important;margin:0 0 2px 22px}
@@ -213,9 +214,9 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 @media (max-width:1000px){.grid{grid-template-columns:minmax(0,1fr)}.col.left{order:2}}
 .tokh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
 .mini{padding:3px 10px;font-size:12px;border-radius:999px}
-.tok{grid-template-columns:34px 34px 58px 84px 54px 22px!important;gap:8px!important;align-items:center;padding:3px 4px!important;margin:0 0 2px!important;border:0!important;border-radius:10px}
+.tok{grid-template-columns:34px 34px 58px 84px 54px 72px!important;gap:8px!important;align-items:center;padding:3px 4px!important;margin:0 0 2px!important;border:0!important;border-radius:10px}
 .tok:hover{background:var(--chip)}
-.tokhead{grid-template-columns:34px 34px 58px 84px 54px 22px!important;gap:8px!important;padding:0 4px;font-size:10px;letter-spacing:.06em}
+.tokhead{grid-template-columns:34px 34px 58px 84px 54px 72px!important;gap:8px!important;padding:0 4px;font-size:10px;letter-spacing:.06em}
 .tok .cp{width:34px;height:34px;padding:0;border-radius:9px;background:var(--stage);justify-content:center}
 .tok .cp i{width:22px;height:22px;border-radius:6px}.tok .cp svg{width:22px;height:22px}
 .tok .tsz{padding:5px 4px;border-radius:8px;border:1px solid transparent;background:var(--stage);text-align:center}
@@ -245,7 +246,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
 .tkc b{position:absolute;top:-5px;right:-5px;width:13px;height:13px;border-radius:50%;background:var(--ink,#222);color:var(--bg,#fff);font-size:10px;line-height:13px;text-align:center;cursor:pointer;display:none;font-weight:600}
 .tkc:hover b,.tkc:focus-within b{display:block}
 .rowact{display:flex;gap:2px}
-.rowact button{width:20px;height:28px;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer;border-radius:6px;font-size:13px}
+.rowact button{width:22px;height:28px;padding:0;border:0;background:transparent;color:var(--muted);cursor:pointer;border-radius:6px;font-size:13px}
 .rowact button:hover{background:var(--chip);color:var(--accent)}
 .tokhead span:nth-child(2){padding-left:4px}
 .tok,.tokhead{grid-template-columns:34px minmax(0,1fr) 54px 54px 72px 54px 42px!important}
@@ -868,7 +869,7 @@ function edgeLogos(i){
     const dA=mul(e.d,sg),nA=mul(e.n,sg);
     const cx=e.mid[0]+dA[0]*dj.shift+nA[0]*st.nudge,cy=e.mid[1]+dA[1]*dj.shift+nA[1]*st.nudge;
     const tk=st.tokens[t],rot=(Math.atan2(nA[1],nA[0])*180/Math.PI+90+dj.ang+(tk.rot||0))*Math.PI/180,c=Math.cos(rot),s=Math.sin(rot),size=st.S*st.logo*dj.sc*(tk.size||1);
-    const sh=shapeOf(tk.shape),xf=ps=>ps.map(p=>p.map(r=>r.map(([x,y])=>[cx+(x*c-y*s)*size,cy+(x*s+y*c)*size])));
+    const sh=shapeOf(tk.shape),ox=(tk.dx||0)/size,oy=(tk.dy||0)/size,xf=ps=>ps.map(p=>p.map(r=>r.map(([x0,y0])=>{const x=x0+ox,y=y0+oy;return [cx+(x*c-y*s)*size,cy+(x*s+y*c)*size];})));
     if(sh.ml&&tk.style!=='outline'){const lc=ensureLc(tk);sh.ml.forEach(l=>out.push({t,j,k:l.k,color:lc[l.k],outline:false,line:tk.line||1.2,parts:xf(l.parts)}));}
     else out.push({t,j,k:0,color:tk.color,outline:tk.style==='outline',line:tk.line||1.2,parts:xf(sh.parts)});
   }
@@ -1133,12 +1134,13 @@ function tokGroups(){ensureG();const o=[],ix={};st.tokens.forEach((t,i)=>{if(ix[
 function removeTokens(del){const del2=new Set(del),map={};let n=0;st.tokens.forEach((_,i)=>{if(!del2.has(i))map[i]=n++;});st.tokens=st.tokens.filter((_,i)=>!del2.has(i));const J=D();Object.keys(J).forEach(k=>{const t=J[k].t;J[k].t=map[t]!=null?map[t]:0;});}
 function mlChips(G,many,r){return G.ids.map(i=>{const t2=st.tokens[i],cs=tokColors(t2),sh=shapeOf(t2.shape);return '<span class="tkc mlc">'+cs.map((cid,li)=>{const c=colorOf(cid),k=sh.ml[li].k;return '<button type="button" class="cp" data-role="tokl" data-i="'+i+'" data-l="'+k+'" aria-haspopup="listbox" aria-expanded="false" title="Layer '+(li+1)+': '+esc(c.name)+' (click to change)" aria-label="Row '+(r+1)+' layer '+(li+1)+' color: '+esc(c.name)+'"><i style="background:'+esc(c.hex)+'"></i></button>';}).join('')+(many?'<b data-rmt="'+i+'" role="button" title="Remove this variant" aria-label="Remove variant">×</b>':'')+'</span>';}).join('');}
 function redesignTokens(){st.designs[st.layout]=null;st.sel=null;build();R=Math.random;autoDesign();refresh({lists:true,solve:true});}
+const posOpen=new Set();
 function renderLists(){
   try{renderPaint();}catch(e){}
   $('#bodySel').innerHTML=cpHTML('body',0,st.body);$('#traySel2').innerHTML=cpHTML('tray',0,st.trayColor);
   $('#tokList').innerHTML=tokGroups().map((G,r)=>{const i0=G.ids[0],tk=st.tokens[i0],g=G.g,many=G.ids.length>1;
     const chips=G.ids.map(i=>{const c=colorOf(st.tokens[i].color);return `<span class="tkc"><button type="button" class="cp" data-role="tok" data-i="${i}" aria-haspopup="listbox" aria-expanded="false" title="${esc(c.name)} (click to change)" aria-label="Row ${r+1} color: ${esc(c.name)}"><i style="background:${esc(c.hex)}"></i></button>${many?`<b data-rmt="${i}" role="button" title="Remove ${esc(c.name)} from this row" aria-label="Remove ${esc(c.name)}">×</b>`:''}</span>`;}).join('');
-    return `<div class="tok" data-g="${g}" data-i="${i0}">${spHTML(i0,tk.shape)}<div class="tkcs">${isML(tk.shape)?mlChips(G,many,r):chips}<button type="button" class="cp add" ${isML(tk.shape)?`data-var="${g}"`:`data-role="tokadd" data-i="${g}"`} aria-haspopup="listbox" aria-expanded="false" title="Add a color to this row" aria-label="Add color to row ${r+1}">+</button></div>${stp('size',(tk.size||1).toFixed(2),.2,2.2,.05,'Row '+(r+1)+' size multiplier')}${stp('rot',Math.round(tk.rot||0),-180,180,15,'Row '+(r+1)+' angle offset in degrees')}<span class="seg tfl" role="group" aria-label="Row ${r+1} style"><button type="button" data-v="fill" aria-pressed="${tk.style!=='outline'}">Fill</button><button type="button" data-v="outline" aria-pressed="${tk.style==='outline'}">Line</button></span>${stp('line',(tk.line||1.2).toFixed(1),.6,3,.1,'Row '+(r+1)+' line width in mm',tk.style!=='outline')}<span class="rowact"><button type="button" data-parts="${g}" title="Split this logo into separately colored parts" aria-label="Edit colors of parts, row ${r+1}">◐</button><button type="button" data-f="dup" title="Duplicate this row as a size variant" aria-label="Duplicate row ${r+1}">⧉</button><button type="button" data-f="del" title="Remove this row" aria-label="Remove row ${r+1}">×</button></span></div>`;}).join('');
+    return `<div class="tok" data-g="${g}" data-i="${i0}">${spHTML(i0,tk.shape)}<div class="tkcs">${isML(tk.shape)?mlChips(G,many,r):chips}<button type="button" class="cp add" ${isML(tk.shape)?`data-var="${g}"`:`data-role="tokadd" data-i="${g}"`} aria-haspopup="listbox" aria-expanded="false" title="Add a color to this row" aria-label="Add color to row ${r+1}">+</button></div>${stp('size',(tk.size||1).toFixed(2),.2,2.2,.05,'Row '+(r+1)+' size multiplier')}${stp('rot',Math.round(tk.rot||0),-180,180,15,'Row '+(r+1)+' angle offset in degrees')}<span class="seg tfl" role="group" aria-label="Row ${r+1} style"><button type="button" data-v="fill" aria-pressed="${tk.style!=='outline'}">Fill</button><button type="button" data-v="outline" aria-pressed="${tk.style==='outline'}">Line</button></span>${stp('line',(tk.line||1.2).toFixed(1),.6,3,.1,'Row '+(r+1)+' line width in mm',tk.style!=='outline')}<span class="rowact"><button type="button" data-f="pos" aria-pressed="${posOpen.has(g)||!!(tk.dx||tk.dy)}" title="Shift this logo up, down, left or right" aria-label="Shift row ${r+1}">✥</button><button type="button" data-parts="${g}" title="Split this logo into separately colored parts" aria-label="Edit colors of parts, row ${r+1}">◐</button><button type="button" data-f="dup" title="Duplicate this row as a size variant" aria-label="Duplicate row ${r+1}">⧉</button><button type="button" data-f="del" title="Remove this row" aria-label="Remove row ${r+1}">×</button></span>${posOpen.has(g)||tk.dx||tk.dy?`<div class="tokpos"><span>Move</span><label>right ${stp('dx',(tk.dx||0).toFixed(2).replace(/0$/,''),-10,10,.25,'Row '+(r+1)+' move right in mm')}</label><label>down ${stp('dy',(tk.dy||0).toFixed(2).replace(/0$/,''),-10,10,.25,'Row '+(r+1)+' move down in mm')}</label><span>mm (negative = left / up)</span><button type="button" class="mini" data-f="posreset">Reset</button></div>`:''}</div>`;}).join('');
   renderGen();
   $('#palEdit').innerHTML=st.palette.map((c,i)=>`<div class="palrow" data-i="${i}"><input type="color" value="${esc(c.hex)}" data-f="hex" aria-label="Color of ${esc(c.name)}"><input type="text" value="${esc(c.name)}" data-f="name" aria-label="Name"><button data-f="del" aria-label="Delete ${esc(c.name)}">×</button></div>`).join('');
 }
@@ -1390,18 +1392,20 @@ $('#tokList').addEventListener('change',e=>{
 });
 $('#tokList').addEventListener('input',e=>{
   const row=e.target.closest('.tok');if(!row)return;const g=+row.dataset.g,f=e.target.dataset.f;
-  if(f!=='size'&&f!=='line'&&f!=='rot')return;
-  const v=parseFloat(e.target.value);if(isNaN(v))return;if(f!=='rot'&&!(v>0))return;
-  const val=f==='rot'?Math.max(-180,Math.min(180,v)):v;
+  if(f!=='size'&&f!=='line'&&f!=='rot'&&f!=='dx'&&f!=='dy')return;
+  const v=parseFloat(e.target.value);if(isNaN(v))return;if(f!=='rot'&&f!=='dx'&&f!=='dy'&&!(v>0))return;
+  const val=f==='rot'?Math.max(-180,Math.min(180,v)):(f==='dx'||f==='dy')?Math.max(-10,Math.min(10,v)):v;
   st.tokens.forEach(t=>{if(t.g===g)t[f]=val;});
   refresh({insp:false});
 });
 $('#tokList').addEventListener('click',e=>{
   const sb=e.target.closest('button[data-st]');
-  if(sb){const inp=sb.closest('.stp').querySelector('input');if(inp.disabled)return;const sp=parseFloat(inp.step)||1,mn=parseFloat(inp.min),mx=parseFloat(inp.max),dec=sp<.1?2:sp<1?1:0;let v=(parseFloat(inp.value)||0)+(+sb.dataset.st)*sp;v=Math.max(mn,Math.min(mx,v));inp.value=v.toFixed(dec);inp.dispatchEvent(new Event('input',{bubbles:true}));return;}
+  if(sb){const inp=sb.closest('.stp').querySelector('input');if(inp.disabled)return;const sp=parseFloat(inp.step)||1,mn=parseFloat(inp.min),mx=parseFloat(inp.max),dec=sp<.1?2:sp<1?(Math.abs(sp*10-Math.round(sp*10))<1e-9?1:2):0;let v=(parseFloat(inp.value)||0)+(+sb.dataset.st)*sp;v=Math.max(mn,Math.min(mx,v));inp.value=v.toFixed(dec);inp.dispatchEvent(new Event('input',{bubbles:true}));return;}
   const rm=e.target.closest('[data-rmt]');
   if(rm){const i=+rm.dataset.rmt,g=st.tokens[i].g;if(st.tokens.filter(t=>t.g===g).length>1&&st.tokens.length>2){removeTokens([i]);refresh({lists:true,solve:true});}return;}
   const fl=e.target.closest('.tfl button');if(fl){const g=+fl.closest('.tok').dataset.g;st.tokens.forEach(t=>{if(t.g===g)t.style=fl.dataset.v;});refresh({lists:true});return;}
+  const pt=e.target.closest('button[data-f="pos"]');if(pt){const g=+pt.closest('.tok').dataset.g,on=posOpen.has(g)||st.tokens.some(t=>t.g===g&&(t.dx||t.dy));if(on){posOpen.delete(g);st.tokens.forEach(t=>{if(t.g===g){delete t.dx;delete t.dy;}});refresh({lists:true});}else{posOpen.add(g);renderLists();}return;}
+  const pr=e.target.closest('button[data-f="posreset"]');if(pr){const g=+pr.closest('.tok').dataset.g;st.tokens.forEach(t=>{if(t.g===g){delete t.dx;delete t.dy;}});refresh({lists:true});return;}
   const dp=e.target.closest('button[data-f="dup"]');
   if(dp){const g=+dp.closest('.tok').dataset.g,src=st.tokens.filter(t=>t.g===g),ng=Math.max(...st.tokens.map(t=>t.g))+1;let sz=(src[0].size||1)*1.35;if(sz>2.2)sz=(src[0].size||1)/1.35;sz=+sz.toFixed(2);src.forEach(t=>st.tokens.push({...t,size:sz,g:ng}));redesignTokens();return;}
   const b=e.target.closest('button[data-f="del"]');if(!b)return;
