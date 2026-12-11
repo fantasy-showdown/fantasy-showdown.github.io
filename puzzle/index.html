@@ -433,6 +433,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
       <span class="barlbl">Heights</span>
       <label class="check hs" title="Total thickness of each tile. The tray wall is the same height so the tops sit flush.">Tile height <input type="range" id="TH" min="2" max="6" step=".2"><output id="TH_o"></output></label>
       <label class="check hs" title="How far the logo colors go down from the top. Shallow means color changes in only the top layers, so it prints faster. Set it to the tile height or more for full-depth logos.">Logo depth <input type="range" id="logoDepth" min="0.4" max="6" step=".2"><output id="logoDepth_o"></output></label>
+      <label class="check hs" title="Raises the logos slightly above the tile surface (the rest of the top is lowered by this much). The logos stay anchored at the full logo depth, so they are just as strong. Use multiples of your layer height, for example 0.2 mm.">Logo relief <input type="range" id="relief" min="0" max="0.6" step=".2"><output id="relief_o"></output></label>
       <span class="barlbl" style="margin-left:6px">Texture</span><span class="seg" id="texSeg" role="group" aria-label="Surface texture"><button type="button" data-v="off" aria-pressed="true">Off</button><button type="button" data-v="dots" aria-pressed="false">Dots</button><button type="button" data-v="lines" aria-pressed="false">Lines</button><button type="button" data-v="hex" aria-pressed="false">Hex</button></span>
       <span class="barlbl" style="margin-left:6px">Pegs</span><span class="seg" id="pegSeg" role="group" aria-label="Tray pegs"><button type="button" data-v="off" aria-pressed="false">Off</button><button type="button" data-v="3" aria-pressed="true">3</button><button type="button" data-v="6" aria-pressed="false">6</button></span>
       <label class="check hs" title="Extra clearance between each peg and its socket. Raise it if pieces are tight, lower it if they feel loose. A test print will tell you.">Peg fit <input type="range" id="pegFit" min="0" max="0.5" step=".05"><output id="pegFit_o"></output></label>
@@ -636,7 +637,7 @@ const DEFSZ=0.8;
 function defaults(){
   const tokens=[['circle','orange'],['star','orange'],['bolt','orange'],['heart','white'],['diamond','white'],['plus','white'],['ring','gold'],['hex','gold']]
     .map(([shape,color])=>({shape,color,size:DEFSZ,style:'fill',line:1.2}));
-  return {tex:'off',peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,
+  return {tex:'off',peg:'3',pegFit:.2,minFeat:3,face:'up',layout:'hex',S:55,CR:3,clr:.4,logo:.5,nudge:0,gap:2,view:'solved',inlay:true,pgap:3,bed:256,TH:4,logoDepth:1,relief:0,
     plaque:{on:false,text:'Christmas 2026',text2:'',by:'',color:null,nums:false,key:'off'},trayMatch:true,ids:false,showTray:true,lift:8,trayColor:'black',trayW:15,trayFloor:2,trayR:12,body:'burg',diff:'medium',seed:7,
     palette:PALETTE.map(c=>({...c})),bg:{type:'none',art:'waves',density:55,size:1,color:'mix',seed:3},tokens,designs:{hex:null,tri:null},custom:[],sel:null};
 }
@@ -1122,7 +1123,7 @@ function syncBg(){
   if(st.bg.type==='art'){['bgShapeRow'].forEach(id=>$('#'+id).hidden=true);$('#bgPick').closest('.row').hidden=true;['bgDensity','bgVar'].forEach(id=>$('#'+id).closest('.row').hidden=true);$('#bgRot').closest('label').hidden=true;}
 }
 function syncControls(){syncFace();syncPeg();syncTex();syncBg();
-  [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['trayW','mm'],['trayFloor','mm'],['pegFit','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
+  [['S','mm'],['CR','mm'],['clr','mm'],['logo',''],['nudge','mm'],['pgap','mm'],['TH','mm'],['logoDepth','mm'],['relief','mm'],['trayW','mm'],['trayFloor','mm'],['pegFit','mm'],['trayR','mm']].forEach(([id,u])=>{$('#'+id).value=st[id];$('#'+id+'_o').textContent=(+st[id]).toString()+u;});
   $('#gap').value=st.gap;$('#gap_o').textContent=st.gap+' mm';
   if(window.__plqSync)window.__plqSync();
   $('#showTray').checked=st.showTray;$('#showTray2').checked=st.showTray;$('#lift').value=st.lift;$('#lift_o').textContent=st.lift+' mm';$('#trayMatch').checked=st.trayMatch;$('#ids').checked=st.ids;$('#inlay').checked=st.inlay;$('#diff').value=st.diff;$('#bed').value=String(st.bed);
@@ -1152,7 +1153,7 @@ function bindRange(id,key,solveToo){
   $('#'+id).addEventListener('input',e=>{st[key]=parseFloat(e.target.value);$('#'+id+'_o').textContent=st[key]+(['logo'].includes(key)?'':' mm');
     if(key==='S'){build();} refresh({insp:key==='S',solve:solveToo});});
 }
-bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindRange('clr','clr');bindRange('logo','logo');bindRange('nudge','nudge');bindRange('pgap','pgap');bindRange('TH','TH');bindRange('logoDepth','logoDepth');bindRange('trayW','trayW');bindRange('trayR','trayR');bindRange('trayFloor','trayFloor');
+bindRange('pegFit','pegFit');bindRange('S','S',false);bindRange('CR','CR');bindRange('clr','clr');bindRange('logo','logo');bindRange('nudge','nudge');bindRange('pgap','pgap');bindRange('TH','TH');bindRange('relief','relief');bindRange('logoDepth','logoDepth');bindRange('trayW','trayW');bindRange('trayR','trayR');bindRange('trayFloor','trayFloor');
 (function(){
   const P=()=>st.plaque||(st.plaque={on:false,text:'Christmas 2026',text2:'',by:'',color:null});
   const fill=()=>{const sel=$('#plqCol');if(!sel)return;sel.innerHTML=st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');sel.value=plaqueColor();const k=$('#keyCol');if(k){k.innerHTML='<option value="">Same as name</option>'+st.palette.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');k.value=(st.plaque&&st.plaque.kcolor)||'';}};
@@ -1610,7 +1611,8 @@ function trayLayers0(opts){
     }
    }catch(e){if(JIT<.01)throw e;layers.length=Math.min(layers.length,1);try{msg('The tray underside text could not be built for this size, so it was left off. Try a slightly different piece size.','warn');}catch(_){}}
   }
-  if(D)layers.push({role:'base',name:tc.name,hex:tc.hex,mp:fin(ring),z:F,h:TH-D},{role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F+TH-D,h:D});
+  const RT=raw?0:reliefR(D);
+  if(D)layers.push({role:'base',name:tc.name,hex:tc.hex,mp:fin(ring),z:F,h:TH-D},{role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F+TH-D,h:D-RT});
   else layers.push({role:'wall',name:tc.name,hex:tc.hex,mp:fin(wall),z:F,h:TH});
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?F+TH-D:F,h:D||TH}));
   if(st.tex&&st.tex!=='off'){const pk=pegsOn()?slots.flatMap(pegPts).map(p=>[p[0]+ox,p[1]+oy,PEG_R[0]+2.2]):[];
@@ -1675,6 +1677,7 @@ const pegsOn=()=>(st.peg||'3')!=='off'&&logoD()>0&&(st.TH-logoD())>=1.2;
 const pegPts=sl=>{const n=st.peg==='6'?6:3,r=.14*st.S;return Array.from({length:n},(_,k)=>{const a=(-90+k*360/n)*Math.PI/180;return [sl.c[0]+r*Math.cos(a),sl.c[1]+r*Math.sin(a)];});};
 const sockPts=sl=>{const r=.14*st.S;return Array.from({length:6},(_,k)=>{const a=(-90+k*60)*Math.PI/180;return [sl.c[0]+r*Math.cos(a),sl.c[1]+r*Math.sin(a)];});};
 function layersFor(mode,opts){return retry(()=>layersFor0(mode,opts));}
+const reliefR=D=>{const r=Math.max(0,+st.relief||0);return D&&r>0?Math.min(r,.6,Math.max(0,D-.2)):0;};
 const logoD=()=>(st.inlay&&st.logoDepth>0&&st.logoDepth<st.TH-.05)?st.logoDepth:0;
 function layersFor0(mode,opts){
   const raw=!!(opts&&opts.raw);
@@ -1724,6 +1727,7 @@ function layersFor0(mode,opts){
   const layers=D?[...(PO?[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solidLo),z:0,h:sd},{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:sd,h:TH-D-sd}]:[{role:'base',name:bc.name,hex:bc.hex,mp:fin(solid),z:0,h:TH-D}]),{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:TH-D,h:D}]:[{role:'body',name:bc.name,hex:bc.hex,mp:fin(body),z:0,h:TH}];
   Object.keys(logos).forEach(cid=>layers.push({role:'logo',name:colorOf(cid).name,hex:colorOf(cid).hex,mp:fin(logos[cid]),z:D?TH-D:0,h:D||TH}));
   if(st.tex&&st.tex!=='off'){for(let k=layers.length-1;k>=0;k--){const L=layers[k];if(L.role==='body'&&L.mp.length){layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));}}}
+  if(!raw){const RR=reliefR(D);if(RR>0)layers.forEach(L=>{if(L.role==='body'&&Math.abs(L.z+L.h-TH)<.01&&L.h>RR+.01)L.h-=RR;});}
   if(uNums()&&!raw&&!(opts&&opts.noNums)){
    const snap=layers.slice();try{
     const nums=[],LBL=undLabels();
