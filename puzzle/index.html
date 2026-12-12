@@ -2370,7 +2370,7 @@ function pedSave(){
 })();
 document.addEventListener('click',e=>{const pb=e.target.closest('[data-parts]');if(!pb)return;const g=+pb.dataset.parts;if(e.shiftKey){openParts(g);return;}const tk=st.tokens.find(t=>t.g===g);if(!tk)return;$('#pic').hidden=false;picLoadShape(tk.shape,g);});
 /* ---------- Picture to logo: color-quantize, trace, then pick parts ---------- */
-const pic={img:null,url:null,svgText:null,K:3,rm:true,res:420,speck:6,smooth:.8,bgPick:null,pickMode:false,crop:null,cropMode:false,disp:null,regions:[],clusters:[],slot:[],slotSet:false,brush:0,name:'Picture logo',busy:false,err:'',work:null,shape:null,fromG:null,tool:'pick',zoom:1,moveMode:'part',tsz:.025,gf:0,mw:0,mm:0,showThin:false,undo:[],tile:{},_fk:null,_fv:[],_tv:[]};
+const pic={fgw:2,img:null,url:null,svgText:null,K:3,rm:true,res:420,speck:6,smooth:.8,bgPick:null,pickMode:false,crop:null,cropMode:false,disp:null,regions:[],clusters:[],slot:[],slotSet:false,brush:0,name:'Picture logo',busy:false,err:'',work:null,shape:null,fromG:null,tool:'pick',zoom:1,moveMode:'part',tsz:.025,gf:0,mw:0,mm:0,showThin:false,undo:[],tile:{},_fk:null,_fv:[],_tv:[]};
 function picKmeans(px,K){
   const n=px.length/3;if(!n)return {cent:[],lab:new Int16Array(0)};
   const cent=[];let mr=0,mg=0,mb=0;for(let i=0;i<n;i++){mr+=px[i*3];mg+=px[i*3+1];mb+=px[i*3+2];}cent.push([mr/n,mg/n,mb/n]);
@@ -2436,7 +2436,7 @@ function picSlotsInit(){
   pic.clusters.forEach((cl,k)=>{const q=rgb(cl.hex);let best=null,bd=1e18;pal.forEach(c=>{if(used.has(c.id)&&used.size<pal.length)return;const p=rgb(c.hex),d=(q[0]-p[0])**2+(q[1]-p[1])**2+(q[2]-p[2])**2;if(d<bd){bd=d;best=c;}});if(best){used.add(best.id);pic.slot[k]=best.id;}});
   for(let k=0;k<3;k++)if(!pic.slot[k]){const c=pal.find(c=>!used.has(c.id))||pal[k%pal.length];used.add(c.id);pic.slot[k]=c.id;}
 }
-const picCol=k=>k<0?'transparent':colorOf(pic.slot[k]||st.palette[0].id).hex;
+const picCol=k=>k===-2?colorOf(st.body).hex:k<0?'transparent':colorOf(pic.slot[k]||st.palette[0].id).hex;
 function picRun(){
   pic.undo=[];pic.tile={};pic._fk=null;
   if(pic.svgText)return picRunSVG();
@@ -2601,6 +2601,29 @@ function picFills(){
   pic._fk=key;pic._fv=out;pic._tv=thin;return out;
 }
 const picAll=()=>pic.regions.concat(picFills().filter(f=>f.k>=0));
+function picFillGap(p){
+  const pc=PC();if(!pc)return;
+  const act=pic.regions.filter(r=>r.k>=0);if(!act.length)return;
+  const mm=+pic.mm||picMmDef(),maxW=(+pic.fgw||2)/mm;
+  const srw=(mp,w)=>{const ss=[];mp.forEach(po=>po.forEach(r=>{if(r.length>4)ss.push(strokeMPpts(pc,r.slice(0,-1),w,true));}));return ss.length?pc.union(...ss):[];};
+  let U;try{U=pc.union(...act.map(r=>r.poly));}catch(e){msg('Could not work out the gap there.','warn');return;}
+  if(act.some(r=>pipoly(p,r.poly))){msg('That spot is on a colored part. Click inside the gap instead.','warn');return;}
+  if(pic.regions.some(r=>r.k===-2&&pipoly(p,r.poly))){msg('That gap is already filled.');return;}
+  const steps=[];for(let w=.4/mm;w<maxW*1.001;w*=1.25)steps.push(w);if(!steps.length||steps[steps.length-1]<maxW*.999)steps.push(maxW);
+  let found=null;
+  for(const W of steps){
+    try{
+      const cl=[];U.forEach(po=>{try{const dil=pc.union([po],srw([po],W));pc.difference(dil,srw(dil,W)).forEach(x=>cl.push(x));}catch(e){}});
+      if(!cl.length)continue;
+      const gaps=pc.difference(cl.length>1?pc.union(...cl):[cl[0]],U);
+      const g=gaps.find(q=>pipoly(p,q));
+      if(g&&Math.abs(polyArea(g))>2e-6){found=g;break;}
+    }catch(e){}
+  }
+  if(!found){msg('No closed gap found there up to '+(+pic.fgw).toFixed(1)+' mm wide. Raise "Largest gap to fill", or use Draw with Raised tile color to paint it.','warn');return;}
+  pic.undo.push(pic.regions.map(r=>({...r})));if(pic.undo.length>30)pic.undo.shift();
+  pic.regions.push({poly:found,k:-2,hole:false,hex:colorOf(st.body).hex,drawn:true});pic._fk=null;renderPic();
+}
 function picStroke(pts){
   const pc=PC();if(!pc||!pts.length)return;const w=pic.tsz;let S;
   try{
@@ -2609,7 +2632,7 @@ function picStroke(pts){
   }catch(e){msg('That stroke could not be drawn. Try again.','warn');return;}
   if(!S||!S.length)return;
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;S.forEach(po=>po[0].forEach(q=>{x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1]);}));
-  const draw=pic.tool==='draw'&&pic.brush>=0;
+  const draw=pic.tool==='draw'&&(pic.brush>=0||pic.brush===-2);
   pic.undo.push(pic.regions.map(r=>({...r})));if(pic.undo.length>30)pic.undo.shift();
   const next=[];
   pic.regions.forEach(r=>{
@@ -2621,6 +2644,19 @@ function picStroke(pts){
   });
   if(draw)S.forEach(po=>next.push({poly:po,k:pic.brush,hole:false,hex:(pic.clusters[pic.brush]||{}).hex,drawn:true}));
   pic.regions=next;pic._fk=null;
+}
+function picLasso(pts){
+  const pc=PC();if(!pc||pts.length<3){msg('Drag a loop around the gap to fill.','warn');return;}
+  const ring=pts.map(q=>[q[0],q[1]]);ring.push([pts[0][0],pts[0][1]]);
+  const cov=pic.regions.filter(r=>r.k>=0||r.k===-2).map(r=>r.poly);
+  let res;
+  try{res=cov.length?pc.difference([[ring]],pc.union(...cov)):pc.union([[ring]]);}
+  catch(e){msg('That loop could not be filled. Try a simpler loop.','warn');return;}
+  const add=res.filter(po=>Math.abs(polyArea(po))>2e-6);
+  if(!add.length){msg('Nothing empty inside that loop.');return;}
+  pic.undo.push(pic.regions.map(r=>({...r})));if(pic.undo.length>30)pic.undo.shift();
+  add.forEach(po=>pic.regions.push({poly:po,k:-2,hole:false,hex:colorOf(st.body).hex,drawn:true}));
+  pic._fk=null;
 }
 function picLoadShape(id,g){
   const pc=PC(),sh=SHAPES[id];if(!pc||!sh)return;
@@ -2647,9 +2683,9 @@ function renderPic(onlyPrev){
   const drop='<label class="dz" id="picDrop" tabindex="0">'+(hasImg&&pic.url?'<img src="'+pic.url+'" alt="Your picture" class="pthumb">':'')+'<span>'+(hasImg&&pic.url?'Choose a different picture':pic.shape?'Or drop a picture or SVG here':'Drop a picture here, or tap to choose one')+'<br><small>PNG, JPG, GIF, WebP, or a colored SVG. Logos and simple artwork on a plain background trace best.</small></span><input type="file" id="picFile" accept="image/*,.svg" hidden></label><div class="bact" style="margin:-2px 0 8px"><button type="button" class="mini" id="picSnip">Snip screen</button><span class="note snipnote" style="margin:0">Or snip with Win+Shift+S (Mac: Cmd+Shift+4), then press Ctrl+V (Cmd+V) here.</span></div>';
   let ctl='';
   if(hasImg){
-    const brush=pic.clusters.map((_,k)=>k).map(k=>'<button type="button" class="mini bb" data-pbrush="'+k+'" aria-pressed="'+(pic.brush===k)+'"><i style="background:'+picCol(k)+'"></i>'+esc(colorOf(pic.slot[k]||pal[0].id).name)+'</button>').join('')+'<button type="button" class="mini bb" data-pbrush="-1" aria-pressed="'+(pic.brush===-1)+'">Empty</button>';
+    const brush=pic.clusters.map((_,k)=>k).map(k=>'<button type="button" class="mini bb" data-pbrush="'+k+'" aria-pressed="'+(pic.brush===k)+'"><i style="background:'+picCol(k)+'"></i>'+esc(colorOf(pic.slot[k]||pal[0].id).name)+'</button>').join('')+'<button type="button" class="mini bb" data-pbrush="-1" aria-pressed="'+(pic.brush===-1)+'">Empty</button><button type="button" class="mini bb" data-pbrush="-2" aria-pressed="'+(pic.brush===-2)+'" title="Printed in the tile color but raised to the same height as the logo, so it fills a gap instead of leaving a dip"><i style="background:'+esc(colorOf(st.body).hex)+';outline:2px dashed #f59e0b"></i>Raised tile color</button>';
     const slots=pic.clusters.map((cl,k)=>{return '<div class="pslot"><span class="pdet" style="background:'+cl.hex+'" title="Color found in the picture"></span><span class="parr">use</span><span class="psw"><button type="button" class="pcs" data-sk="'+k+'" data-sc="__tile" aria-pressed="'+(!!pic.tile[k])+'" aria-label="Color '+(k+1)+': tile color" title="Tile color (same as the tray): not printed in a separate color" style="background:'+esc(colorOf(st.body).hex)+';border:1px dashed #9ca3af"></button>'+pal.map(c=>'<button type="button" class="pcs" data-sk="'+k+'" data-sc="'+esc(c.id)+'" aria-pressed="'+(pic.slot[k]===c.id&&!pic.tile[k])+'" aria-label="Color '+(k+1)+': '+esc(c.name)+'" title="'+esc(c.name)+'" style="background:'+esc(c.hex)+'"></button>').join('')+'</span></div>';}).join('');
-    const tools='<div class="bact" role="group" aria-label="Edit tool" style="margin-top:8px"><b style="font-size:12px">Edit</b>'+[['pick','Pick parts'],['move','Move'],['draw','Draw'],['erase','Erase']].map(([v,l])=>'<button type="button" class="mini bb" data-ptool="'+v+'" aria-pressed="'+(pic.tool===v)+'">'+l+'</button>').join('')+'<button type="button" class="mini" id="picUndo"'+(pic.undo.length?'':' disabled')+'>Undo</button></div>'+(pic.tool==='move'?'<div class="bsl"><label class="bl">Drag moves<select id="picMoveMode"><option value="part"'+(pic.moveMode==='part'?' selected':'')+'>Just the part I grab</option><option value="color"'+(pic.moveMode==='color'?' selected':'')+'>All parts of its color</option><option value="all"'+(pic.moveMode==='all'?' selected':'')+'>The whole image</option></select></label><button type="button" class="mini" id="picCenter">Center the image</button></div><p class="note" style="margin:0 0 6px">Drag on the preview to move. Undo puts it back.</p>':'')+(pic.tool==='draw'||pic.tool==='erase'?'<div class="bsl"><label class="bl">Pen size<input type="range" id="picTsz" min=".006" max=".08" step=".002" value="'+pic.tsz+'"></label></div><p class="note" style="margin:0 0 6px">'+(pic.tool==='draw'?'Drag on the preview to draw a line in the selected color. With Empty selected, drawing erases.':'Drag on the preview to erase.')+' Changing Colors, Detail or Smoothness re-traces and clears your edits.</p>':'')+'<div class="bsl"><label class="bl">Fill small gaps<input type="range" id="picGf" min="0" max=".05" step=".0025" value="'+pic.gf+'"></label></div><p class="note" style="margin:0 0 6px">Fill small gaps closes thin spaces and small holes between the colored parts, using the color of the part they touch.</p><div class="bsl"><label class="bl">Printed logo width, mm<input type="number" id="picMm" min="5" max="80" step="1" value="'+(pic.mm||picMmDef())+'" style="width:70px"></label><label class="bl">Minimum line width, mm<input type="range" id="picMw" min="0" max="1.2" step=".05" value="'+pic.mw+'"></label></div><label class="check" style="margin:2px 0"><input type="checkbox" id="picThin"'+(pic.showThin?' checked':'')+'> Highlight parts thinner than the minimum (red)</label><p class="note" style="margin:0 0 6px">Lines thinner than the minimum are widened so they print cleanly. 0.5 mm or more prints reliably with a 0.4 mm nozzle. The red highlight shows how wide your strokes are: raise the minimum until the thin parts turn red, and that is their width.</p>';
+    const tools='<div class="bact" role="group" aria-label="Edit tool" style="margin-top:8px"><b style="font-size:12px">Edit</b>'+[['pick','Pick parts'],['fillgap','Fill a gap'],['lasso','Fill area'],['move','Move'],['draw','Draw'],['erase','Erase']].map(([v,l])=>'<button type="button" class="mini bb" data-ptool="'+v+'" aria-pressed="'+(pic.tool===v)+'">'+l+'</button>').join('')+'<button type="button" class="mini" id="picUndo"'+(pic.undo.length?'':' disabled')+'>Undo</button></div>'+(pic.tool==='fillgap'?'<div class="bsl"><label class="bl">Largest gap to fill, mm<input type="range" id="picFgW" min=".4" max="5" step=".1" value="'+pic.fgw+'"><output>'+(+pic.fgw).toFixed(1)+'</output></label></div><p class="note" style="margin:0 0 6px">Click inside a gap or channel between the colored parts. It finds the smallest closed area around the spot (up to the size above) and fills it with <b>Raised tile color</b>, so the gap prints as a flat tile-colored plateau level with the logo. Click again to add more. Undo removes the last one, and Erase or Pick with Empty removes any.</p>':'')+(pic.tool==='lasso'?'<p class="note" style="margin:0 0 6px"><b>Fill area:</b> drag a loop around the gaps you want filled (it closes itself when you let go). Every empty space inside the loop, open channels included, becomes <b>Raised tile color</b> level with the logo. Colored parts are never covered. Loop only the spots you want. Undo removes the last fill, and Erase or Pick with Empty removes any.</p>':'')+(pic.tool==='move'?'<div class="bsl"><label class="bl">Drag moves<select id="picMoveMode"><option value="part"'+(pic.moveMode==='part'?' selected':'')+'>Just the part I grab</option><option value="color"'+(pic.moveMode==='color'?' selected':'')+'>All parts of its color</option><option value="all"'+(pic.moveMode==='all'?' selected':'')+'>The whole image</option></select></label><button type="button" class="mini" id="picCenter">Center the image</button></div><p class="note" style="margin:0 0 6px">Drag on the preview to move. Undo puts it back.</p>':'')+(pic.tool==='draw'||pic.tool==='erase'?'<div class="bsl"><label class="bl">Pen size<input type="range" id="picTsz" min=".006" max=".08" step=".002" value="'+pic.tsz+'"></label></div><p class="note" style="margin:0 0 6px">'+(pic.tool==='draw'?'Drag on the preview to draw a line in the selected color. With Empty selected, drawing erases.':'Drag on the preview to erase.')+' Changing Colors, Detail or Smoothness re-traces and clears your edits.</p>':'')+'<div class="bsl"><label class="bl">Fill small gaps<input type="range" id="picGf" min="0" max=".05" step=".0025" value="'+pic.gf+'"></label></div><p class="note" style="margin:0 0 6px">Fill small gaps closes thin spaces and small holes between the colored parts, using the color of the part they touch.</p><div class="bsl"><label class="bl">Printed logo width, mm<input type="number" id="picMm" min="5" max="80" step="1" value="'+(pic.mm||picMmDef())+'" style="width:70px"></label><label class="bl">Minimum line width, mm<input type="range" id="picMw" min="0" max="1.2" step=".05" value="'+pic.mw+'"></label></div><label class="check" style="margin:2px 0"><input type="checkbox" id="picThin"'+(pic.showThin?' checked':'')+'> Highlight parts thinner than the minimum (red)</label><p class="note" style="margin:0 0 6px">Lines thinner than the minimum are widened so they print cleanly. 0.5 mm or more prints reliably with a 0.4 mm nozzle. The red highlight shows how wide your strokes are: raise the minimum until the thin parts turn red, and that is their width.</p>';
     const cropBtns=pic.svgText?'':'<button type="button" class="mini" id="picCrop" aria-pressed="'+pic.cropMode+'" title="Drag a box on the picture to keep only that part">'+(pic.cropMode?'Drag on the picture…':'Crop')+'</button>'+(pic.crop?'<button type="button" class="mini" id="picUncrop">Reset crop</button>':'');
     const bgBtn=pic.svgText?'':'<button type="button" class="mini" id="picPick" aria-pressed="'+pic.pickMode+'" title="Tap the picture below to choose the background color">'+(pic.pickMode?'Tap the background…':'Pick background')+'</button>'+(pic.bgPick?'<button type="button" class="mini" id="picAuto">Auto</button>':'');
     ctl='<div class="blr"'+(pic.shape?' hidden':'')+'><div class="bhd"><b>Colors</b><span class="seg" role="group" aria-label="Number of colors">'+[1,2,3].map(n=>'<button type="button" data-pk="'+n+'" aria-pressed="'+(pic.K===n)+'">'+n+'</button>').join('')+'</span><label class="check" style="margin:0"><input type="checkbox" id="picRm"'+(pic.rm?' checked':'')+'> Remove background</label>'+(pic.rm?bgBtn:'')+'</div>'
@@ -2659,7 +2695,7 @@ function renderPic(onlyPrev){
      +(pic.err?'<p class="note" style="color:var(--bad)">'+esc(pic.err)+'</p>':'');
   }
   const fills=picFills().filter(f=>f.k>=0);
-  const svg='<svg class="bprev" viewBox="-.55 -.55 1.1 1.1" aria-label="Traced preview"'+(pic.tool!=='pick'?' style="touch-action:none;cursor:crosshair"':'')+'><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+regs.map((r,i)=>'<path class="preg" tabindex="0" role="button" data-pri="'+i+'" aria-label="Part '+(i+1)+', '+(r.k<0?'empty':esc((colorOf(pic.slot[r.k])||{name:'color'}).name))+'" d="'+pd(r.poly)+'" fill="'+picCol(r.k)+'" fill-rule="evenodd" stroke="'+(r.k<0?'#9ca3af':picCol(r.k))+'" stroke-width="'+(r.k<0?'.004':'.002')+'"'+(r.k<0?' stroke-dasharray=".03 .02"':'')+'/>').join('')+fills.map(f=>'<path class="pfil" d="'+pd(f.poly)+'" fill="'+picCol(f.k)+'" fill-rule="evenodd" stroke="'+picCol(f.k)+'" stroke-width=".002" pointer-events="none"/>').join('')+(pic.showThin&&pic.mw>0?(pic._tv||[]).map(t=>'<path class="pthin" d="'+pd(t.poly)+'" fill="#ff2d2d" fill-opacity=".85" fill-rule="evenodd" pointer-events="none"/>').join(''):'')+'</svg>';
+  const svg='<svg class="bprev" viewBox="-.55 -.55 1.1 1.1" aria-label="Traced preview"'+(pic.tool!=='pick'?' style="touch-action:none;cursor:crosshair"':'')+'><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+regs.map((r,i)=>'<path class="preg" tabindex="0" role="button" data-pri="'+i+'" aria-label="Part '+(i+1)+', '+(r.k===-2?'raised tile color':r.k<0?'empty':esc((colorOf(pic.slot[r.k])||{name:'color'}).name))+'" d="'+pd(r.poly)+'" fill="'+(r.k===-2?'#f59e0b" fill-opacity=".4':picCol(r.k))+'" fill-rule="evenodd" stroke="'+(r.k===-2?'#f59e0b':r.k<0?'#9ca3af':picCol(r.k))+'" stroke-width="'+(r.k<0?'.004':'.002')+'"'+(r.k<0?' stroke-dasharray=".03 .02"':'')+'/>').join('')+fills.map(f=>'<path class="pfil" d="'+pd(f.poly)+'" fill="'+picCol(f.k)+'" fill-rule="evenodd" stroke="'+picCol(f.k)+'" stroke-width=".002" pointer-events="none"/>').join('')+(pic.showThin&&pic.mw>0?(pic._tv||[]).map(t=>'<path class="pthin" d="'+pd(t.poly)+'" fill="#ff2d2d" fill-opacity=".85" fill-rule="evenodd" pointer-events="none"/>').join(''):'')+'</svg>';
   if(onlyPrev===true&&B.querySelector('.pprev')){B.querySelector('.pprev').innerHTML=svg;return;}
   const mine=Object.values(SHAPES).filter(s=>!s.builtin),built=Object.values(SHAPES).filter(s=>s.builtin),op=s=>'<option value="'+esc(s.id)+'"'+(pic.shape===s.id?' selected':'')+'>'+esc(s.name)+'</option>';
   const fromSel='<label class="bl" style="display:block;margin:0 0 8px;font-size:13px">Or start from a logo already in the tool<select id="picFrom" style="width:100%;margin-top:3px"><option value="">Choose a logo…</option>'+(mine.length?'<optgroup label="Your logos">'+mine.map(op).join('')+'</optgroup>':'')+'<optgroup label="Built-in shapes">'+built.map(op).join('')+'</optgroup></select></label>';
@@ -2668,10 +2704,10 @@ function renderPic(onlyPrev){
 }
 function picSave(){
   const AL=picAll(),used=[...new Set(AL.filter(r=>r.k>=0).map(r=>r.k))].sort();if(!used.length){msg('Give at least one part a color first.','warn');return;}
-  const idx=new Map(used.map((k,i)=>[k,i])),layers=used.map(k=>({k:idx.get(k),parts:AL.filter(r=>r.k===k).map(r=>r.poly.map(ring=>ring.slice(0,-1)))}));
+  const idx=new Map(used.map((k,i)=>[k,i])),layers=used.map(k=>({k:idx.get(k),parts:AL.filter(r=>r.k===k).map(r=>r.poly.map(ring=>ring.slice(0,-1)))}));const RT=pic.regions.filter(r=>r.k===-2);if(RT.length&&layers.length<4)layers.push({k:layers.length,parts:RT.map(r=>r.poly.map(ring=>ring.slice(0,-1)))});
   const name=((document.querySelector('#picName').value||'Picture logo').trim()).slice(0,28),id='ml'+Date.now().toString(36);
   const sh={id,name,parts:layers.flatMap(l=>l.parts),ml:layers,builtin:false};SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});addToLogoSet(id);
-  const lc=used.map(k=>pic.slot[k]);
+  const lc=used.map(k=>pic.slot[k]);if(layers.length>used.length)lc.push(st.body);
   const lastG=(pic.fromG!=null&&st.tokens.some(t=>t.g===pic.fromG))?pic.fromG:st.tokens[st.tokens.length-1].g;st.tokens.forEach(t=>{if(t.g===lastG){t.shape=id;if(pic.fromG==null)t.size=DEFSZ;t.lc=lc.slice();t.color=lc[0];ensureLc(t);}});
   $('#pic').hidden=true;msg('Saved "'+name+'" with '+layers.length+' color'+(layers.length>1?'s':'')+' and put it on '+(pic.fromG!=null?'the row you opened it from':'the last token row')+'. It is also in your Logo set, so Generate keeps using it.','ok');
   refresh({lists:true,solve:true});
@@ -2728,18 +2764,19 @@ function picFile(f){if(!f||!(/^image\//.test(f.type)||/\.svg$/i.test(f.name))){m
     if(e.target.id==='picDl'){deliver((pic.name||'logo').replace(/[^a-z0-9_-]+/gi,'_')+'.svg',picSVG());}
   });
   d.addEventListener('change',e=>{if(e.target.id==='picFrom'){if(e.target.value)picLoadShape(e.target.value);return;}if(e.target.id==='picThin'){pic.showThin=e.target.checked;renderPic(true);}if(e.target.id==='picMoveMode'){pic.moveMode=e.target.value;}if(e.target.id==='picFile'){picFile(e.target.files[0]);}if(e.target.id==='picRm'){pic.rm=e.target.checked;picRun();}});
-  d.addEventListener('input',e=>{if(e.target.id==='picRes'){pic.res=+e.target.value;picLater();}if(e.target.id==='picSp'){pic.speck=+e.target.value;picLater();}if(e.target.id==='picSm'){pic.smooth=+e.target.value;picLater();}if(e.target.id==='picTsz'){pic.tsz=+e.target.value;}if(e.target.id==='picGf'||e.target.id==='picMw'||e.target.id==='picMm'){const v=+e.target.value;if(e.target.id==='picGf')pic.gf=v;else if(e.target.id==='picMw')pic.mw=v;else if(v>=5)pic.mm=v;pic._fk=null;clearTimeout(pic._gt);pic._gt=setTimeout(()=>renderPic(true),150);}if(e.target.id==='picName')pic.name=e.target.value;});
+  d.addEventListener('input',e=>{if(e.target.id==='picRes'){pic.res=+e.target.value;picLater();}if(e.target.id==='picSp'){pic.speck=+e.target.value;picLater();}if(e.target.id==='picSm'){pic.smooth=+e.target.value;picLater();}if(e.target.id==='picTsz'){pic.tsz=+e.target.value;}if(e.target.id==='picFgW'){pic.fgw=+e.target.value;const o=e.target.parentNode.querySelector('output');if(o)o.textContent=pic.fgw.toFixed(1);}if(e.target.id==='picGf'||e.target.id==='picMw'||e.target.id==='picMm'){const v=+e.target.value;if(e.target.id==='picGf')pic.gf=v;else if(e.target.id==='picMw')pic.mw=v;else if(v>=5)pic.mm=v;pic._fk=null;clearTimeout(pic._gt);pic._gt=setTimeout(()=>renderPic(true),150);}if(e.target.id==='picName')pic.name=e.target.value;});
   document.addEventListener('paste',e=>{const t=e.target;if(t&&(t.tagName==='INPUT'&&t.type==='text'||t.tagName==='TEXTAREA'||t.isContentEditable))return;const it=[...(e.clipboardData&&e.clipboardData.items||[])].find(i=>i.kind==='file'&&/^image\//.test(i.type));if(!it)return;const f=it.getAsFile();if(!f)return;e.preventDefault();if(d.hidden){d.hidden=false;}picFile(f);pic.cropMode=true;});
   let ds=null;
   d.addEventListener('pointerdown',e=>{const sv=e.target.closest('svg.bprev');if(!sv||pic.tool==='pick'||!pic.regions.length)return;const p=prevPt(e,sv);if(!p)return;
+    if(pic.tool==='fillgap'){picFillGap(p);e.preventDefault();return;}
     if(pic.tool==='move'){const rg=e.target.closest('[data-pri]'),mode=pic.moveMode;if(!rg&&mode!=='all')return;const src=rg?pic.regions[+rg.dataset.pri]:null;
       let idx;if(mode==='all')idx=pic.regions.map((_,i)=>i);else if(mode==='color')idx=pic.regions.map((r,i)=>r.k===src.k?i:-1).filter(i=>i>=0);else idx=[+rg.dataset.pri];
       const els=[...sv.querySelectorAll('.preg')].filter(el=>idx.includes(+el.dataset.pri));if(mode==='all')sv.querySelectorAll('.pfil,.pthin').forEach(el=>els.push(el));
       ds={move:true,sv,p0:p,idx,els,dx:0,dy:0};try{sv.setPointerCapture(e.pointerId);}catch(_){}e.preventDefault();return;}
-    const pl=document.createElementNS(NS,'polyline'),dr=pic.tool==='draw'&&pic.brush>=0;pl.setAttribute('fill','none');pl.setAttribute('stroke-linecap','round');pl.setAttribute('stroke-linejoin','round');pl.setAttribute('stroke-width',pic.tsz);pl.setAttribute('stroke',dr?picCol(pic.brush):'#ff3b3b');pl.setAttribute('stroke-opacity',dr?1:.45);pl.setAttribute('points',p.join(','));pl.setAttribute('pointer-events','none');sv.appendChild(pl);
+    const pl=document.createElementNS(NS,'polyline'),dr=pic.tool==='draw'&&(pic.brush>=0||pic.brush===-2);pl.setAttribute('fill','none');pl.setAttribute('stroke-linecap','round');pl.setAttribute('stroke-linejoin','round');pl.setAttribute('stroke-width',pic.tool==='lasso'?.008:pic.tsz);pl.setAttribute('stroke',dr?picCol(pic.brush):(pic.tool==='lasso'?'#2563eb':'#ff3b3b'));pl.setAttribute('stroke-opacity',dr?1:(pic.tool==='lasso'?1:.45));pl.setAttribute('points',p.join(','));pl.setAttribute('pointer-events','none');sv.appendChild(pl);
     ds={sv,pts:[p],pl};try{sv.setPointerCapture(e.pointerId);}catch(_){}e.preventDefault();});
   d.addEventListener('pointermove',e=>{if(!ds)return;const p=prevPt(e,ds.sv);if(!p)return;if(ds.move){ds.dx=p[0]-ds.p0[0];ds.dy=p[1]-ds.p0[1];ds.els.forEach(el=>el.setAttribute('transform','translate('+ds.dx+' '+ds.dy+')'));return;}const l=ds.pts[ds.pts.length-1];if(Math.hypot(p[0]-l[0],p[1]-l[1])<.003)return;ds.pts.push(p);ds.pl.setAttribute('points',ds.pts.map(q=>q.join(',')).join(' '));});
-  d.addEventListener('pointerup',e=>{if(!ds)return;if(ds.move){const m=ds;ds=null;if(Math.hypot(m.dx,m.dy)>.002){pic.undo.push(pic.regions.map(r=>({...r})));if(pic.undo.length>30)pic.undo.shift();m.idx.forEach(i=>{const r=pic.regions[i];r.poly=r.poly.map(ring=>ring.map(([x,y])=>[x+m.dx,y+m.dy]));});pic._fk=null;}renderPic();return;}const pts=ds.pts;ds=null;picStroke(pts);renderPic();});
+  d.addEventListener('pointerup',e=>{if(!ds)return;if(ds.move){const m=ds;ds=null;if(Math.hypot(m.dx,m.dy)>.002){pic.undo.push(pic.regions.map(r=>({...r})));if(pic.undo.length>30)pic.undo.shift();m.idx.forEach(i=>{const r=pic.regions[i];r.poly=r.poly.map(ring=>ring.map(([x,y])=>[x+m.dx,y+m.dy]));});pic._fk=null;}renderPic();return;}const pts=ds.pts;ds=null;if(pic.tool==='lasso')picLasso(pts);else picStroke(pts);renderPic();});
   let pan=null;
   d.addEventListener('pointerdown',e=>{const w=e.target.closest('#picWrap'),sc=d.querySelector('#picScroll');if(!w||!sc||pic.zoom<=1||pic.cropMode||pic.pickMode)return;pan={x:e.clientX,y:e.clientY,l:sc.scrollLeft,t:sc.scrollTop,sc};try{w.setPointerCapture(e.pointerId);}catch(_){}e.preventDefault();});
   d.addEventListener('pointermove',e=>{if(!pan)return;pan.sc.scrollLeft=pan.l-(e.clientX-pan.x);pan.sc.scrollTop=pan.t-(e.clientY-pan.y);});
