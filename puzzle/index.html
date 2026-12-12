@@ -1004,6 +1004,19 @@ function safeOp(pc,op,a,b,fb){
 const sU=(pc,a,b)=>safeOp(pc,'union',a,b,a.concat(b));
 const sD=(pc,a,b)=>safeOp(pc,'difference',a,b,a);
 const sI=(pc,a,b)=>safeOp(pc,'intersection',a,b,a);
+/* tile body = outline minus logos. polygon-clipping can return an empty or short result without any error,
+   which silently removed a tile's whole top layer, so the area is checked and other methods are tried. */
+function bodyMinus(pc,outline,used){
+  const O=[[outline.concat([outline[0]])]];
+  const aO=Math.abs(ringArea(outline)),aU=used.reduce((t,q)=>t+polyArea(q),0),want=aO-aU,tol=aO*.02+.3;
+  const tot=r=>r.reduce((t,q)=>t+polyArea(q),0),good=r=>r&&r.length&&Math.abs(tot(r)-want)<=tol;
+  let best=null;const take=r=>{if(r&&r.length&&(!best||Math.abs(tot(r)-want)<Math.abs(tot(best)-want)))best=r;};
+  let r=sD(pc,O,used);if(good(r))return r;take(r);
+  try{let cur=O;used.forEach(u=>{const nx=pc.difference(cur,[u]);if(nx.length)cur=nx;});if(good(cur))return cur;take(cur);}catch(e){}
+  for(const q of [.005,.01,.03,.08]){try{const r2=pc.difference(snapMP(O,q),snapMP(used,q));if(good(r2))return r2;take(r2);}catch(e){}}
+  try{let cur=O;used.forEach(u=>{const nx=pc.difference(cur,snapMP([u],.01));if(nx.length)cur=nx;});take(cur);}catch(e){}
+  return best||O;
+}
 /* drop interior holes smaller than st.fillGap square mm, so thin details become part of the solid logo */
 const GAPC=new Map();
 function gapLayer(pc,logos,fin,hex,name,z,hh){
@@ -1730,7 +1743,31 @@ function texHoles(pc,region,excl){
 }
 function texSplit(pc,L,holes){
   if(!holes.length||L.h<TEX.dep+.19)return [L];
-  return [{...L,h:L.h-TEX.dep},{...L,mp:pc.difference(L.mp,holes),z:L.z+L.h-TEX.dep,h:TEX.dep}];
+  /* Cut the texture tile by tile and check each result. A failed or lossy cut keeps the tile
+     (plain or partly textured) instead of silently dropping it from the top layer. */
+  const bbp=po=>{let a=1e9,b=1e9,c=-1e9,e=-1e9;po[0].forEach(p=>{a=Math.min(a,p[0]);c=Math.max(c,p[0]);b=Math.min(b,p[1]);e=Math.max(e,p[1]);});return [a,b,c,e];};
+  const hb=holes.map(bbp),out=[];
+  L.mp.forEach(P=>{
+    const B=bbp(P),aP=polyArea(P);
+    const idx=[];hb.forEach((q,i)=>{if(q[0]<B[2]&&q[2]>B[0]&&q[1]<B[3]&&q[3]>B[1]){const p=holes[i][0][0];let c=false;const r=P[0];for(let u=0,v=r.length-1;u<r.length;v=u++){const A=r[u],C=r[v];if((A[1]>p[1])!==(C[1]>p[1])&&p[0]<(C[0]-A[0])*(p[1]-A[1])/(C[1]-A[1])+A[0])c=!c;}if(c)idx.push(i);}});
+    if(!idx.length){out.push(P);return;}
+    const aH=idx.reduce((t,i)=>t+Math.abs(polyArea(holes[i])),0);
+    const good=r=>{if(!r||!r.length)return false;const rm=aP-r.reduce((t,q)=>t+polyArea(q),0);return rm>=aH*.6&&rm<=aH*1.02+.3;};
+    let res=null;
+    try{res=pc.difference([P],idx.map(i=>holes[i]));}catch(e){res=null;}
+    if(!good(res)){
+      /* cut in small groups and keep every group that works */
+      let cur=[P];
+      for(let k=0;k<idx.length;k+=24){
+        const grp=idx.slice(k,k+24).map(i=>holes[i]),ga=grp.reduce((t,h)=>t+Math.abs(polyArea(h)),0),before=cur.reduce((t,q)=>t+polyArea(q),0);
+        try{const nx=pc.difference(cur,grp);const na=nx.reduce((t,q)=>t+polyArea(q),0);const rm=before-na;if(nx.length&&rm>=ga*.5&&rm<=ga*1.02+.1)cur=nx;}catch(e){}
+      }
+      res=cur;
+      if(!good(res)&&JIT<.049)throw new Error('texture cut');
+    }
+    res.forEach(q=>out.push(q));
+  });
+  return [{...L,h:L.h-TEX.dep},{...L,mp:out,z:L.z+L.h-TEX.dep,h:TEX.dep}];
 }
 const pegsOn=()=>(st.peg||'3')!=='off'&&logoD()>0&&(st.TH-logoD())>=1.2;
 const pegPts=sl=>{const n=st.peg==='6'?6:3,r=.14*st.S;return Array.from({length:n},(_,k)=>{const a=(-90+k*360/n)*Math.PI/180;return [sl.c[0]+r*Math.cos(a),sl.c[1]+r*Math.sin(a)];});};
@@ -1758,7 +1795,7 @@ function layersFor0(mode,opts){
       used=null;
       parts.forEach(pt=>{pt.mp=pt.mp.filter(po=>polyArea(po)>=MF);if(pt.mp.length)used=used?sU(pc,used,pt.mp):pt.mp;});
     }
-    let bmp=(st.inlay&&used)?sD(pc,[outline],used):[[outline.concat([outline[0]])]];
+    let bmp=(st.inlay&&used)?bodyMinus(pc,outline,used):[[outline.concat([outline[0]])]];
     if(MF&&used&&parts.length){
       const keep=[];
       bmp.forEach(po=>{
