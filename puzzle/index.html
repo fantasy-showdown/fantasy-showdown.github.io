@@ -1549,14 +1549,15 @@ function underLayout(){
   return out;
 }
 const textCache=new Map();
-function textMP(text,cx,cy,pw,ph,PX){
-  PX=PX||1500;const key=[text,cx.toFixed(2),cy.toFixed(2),pw.toFixed(2),ph.toFixed(2),PX].join('|');
+function textMP(text,cx,cy,pw,ph,PX,emb){
+  PX=PX||1500;emb=emb||0;const key=[text,cx.toFixed(2),cy.toFixed(2),pw.toFixed(2),ph.toFixed(2),PX,emb].join('|');
   if(textCache.has(key))return textCache.get(key);
   const PY=Math.max(40,Math.round(PX*ph/pw)),cv=document.createElement('canvas');cv.width=PX;cv.height=PY;
   const g=cv.getContext('2d');g.fillStyle='#000';g.textAlign='center';g.textBaseline='middle';
-  let fs=PY*.62;const font=f=>'bold '+f+'px Georgia, "Times New Roman", serif';g.font=font(fs);
+  let fs=PY*.62;const font=f=>emb?'bold '+f+'px Arial, Helvetica, sans-serif':'bold '+f+'px Georgia, "Times New Roman", serif';g.font=font(fs);
   const tw=g.measureText(text).width;if(tw>PX*.9){fs=fs*PX*.9/tw;g.font=font(fs);}
   g.fillText(text,PX/2,PY/2+fs*.04);
+  if(emb){g.strokeStyle='#000';g.lineJoin='round';g.lineWidth=fs*emb;g.strokeText(text,PX/2,PY/2+fs*.04);}
   const d=g.getImageData(0,0,PX,PY).data,W2=PX+2,H2=PY+2,G=new Float32Array(W2*H2).fill(-.5);
   for(let y=0;y<PY;y++)for(let x=0;x<PX;x++)G[(y+1)*W2+x+1]=d[(y*PX+x)*4+3]/255-.5;
   const sc=pw/PX,eps=1.3*PX/1500+.2,minA=PX>=1000?14:3;
@@ -1568,7 +1569,7 @@ function textMP(text,cx,cy,pw,ph,PX){
   textCache.set(key,mp);return mp;
 }
 const plaqueTextMP=(text,r)=>textMP(text,r.cx,r.cy,r.pw,r.ph,1500);
-const numMP=(n,cx,cy,ph)=>{const t=String(n);return textMP(t,cx,cy,ph*(.62*t.length+.35),ph,260);};
+const numMP=(n,cx,cy,ph)=>{const t=String(n);return textMP(t,cx,cy,ph*(.62*t.length+.35),ph,400,.03);};
 /* everything printed on the underside of the tray floor, mirrored, as [{hex,name,mp}] in tray coordinates */
 function workshopLogoMP(pc,cx,cy,R){
   const N=12,gear=[];
