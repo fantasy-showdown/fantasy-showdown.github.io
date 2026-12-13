@@ -1694,7 +1694,35 @@ function trayLayers0(opts){
       if(L.role==='wall'&&L.mp.length)layers.splice(k,1,...texSplit(pc,L,texHoles(pc,L.mp)));
       else if(L.role==='floor'){const pocket=fin([[g.pocket.concat([g.pocket[0]])]]);layers.splice(k,1,...texSplit(pc,L,texHoles(pc,pocket,pk)));}}}
   if(pegsOn()){const pts=slots.flatMap(pegPts);let z=F;PEG_R.forEach((r,j)=>{layers.push({role:'peg',name:tc.name,hex:tc.hex,mp:fin(pc.union(...pts.map(p=>[cir(p,r)]))),z,h:PEG_H[j]});z+=PEG_H[j];});}
-  return {layers:layers.filter(l=>l.mp.length),w:bed,h:bed};
+  let npins=0;
+  if(opts&&opts.pins){
+    try{
+      const PO=g.pocket,OU=g.outer,per=[0];for(let i=0;i<PO.length;i++){const p=PO[i],q=PO[(i+1)%PO.length];per.push(per[i]+Math.hypot(q[0]-p[0],q[1]-p[1]));}
+      const P=per[per.length-1],at=d=>{d=((d%P)+P)%P;let i=0;while(i<PO.length-1&&per[i+1]<d)i++;const p=PO[i],q=PO[(i+1)%PO.length],t=(d-per[i])/((per[i+1]-per[i])||1);return {p:[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t],tg:[q[0]-p[0],q[1]-p[1]]};};
+      const inRing=c=>inPoly(c,OU)&&!inPoly(c,PO);
+      const N=+opts.pinN||6,found=[];
+      for(let k=0;k<N;k++){
+        for(const sh of [0,.03,-.03,.06,-.06,.1,-.1]){
+          const s0=at(P*(k/N+.5/N+sh)),L=Math.hypot(s0.tg[0],s0.tg[1])||1;let nx=-s0.tg[1]/L,ny=s0.tg[0]/L;
+          if(inPoly([s0.p[0]+nx*.2,s0.p[1]+ny*.2],PO)){nx=-nx;ny=-ny;}
+          let w=0;while(w<12&&inRing([s0.p[0]+nx*(w+.1),s0.p[1]+ny*(w+.1)]))w+=.1;
+          if(w<3)continue;
+          const pd=Math.max(1.6,Math.min(3,w*.5)),mid=w/2,c=[s0.p[0]+nx*mid,s0.p[1]+ny*mid];
+          let ok=true;for(let j=0;j<12&&ok;j++){const t=j/12*2*Math.PI,r=pd/2+.45;if(!inRing([c[0]+r*Math.cos(t),c[1]+r*Math.sin(t)]))ok=false;}
+          if(ok&&found.every(f=>Math.hypot(f.c[0]-c[0],f.c[1]-c[1])>8)){found.push({c,pd});break;}
+        }
+      }
+      const bl=layers.filter(l=>l.role==='base');
+      if(found.length>=3&&bl.length){
+        const pd=Math.min(...found.map(f=>f.pd)),ph=Math.max(.8,Math.min(2.4,bl[0].h-.6));
+        const holes=found.map(f=>cir([f.c[0]+ox,f.c[1]+oy],pd/2+.15,24)),pins=found.map(f=>cir([f.c[0]+ox,f.c[1]+oy],pd/2,24));
+        bl.forEach(l=>{l.mp=pc.difference(l.mp,pc.union(...holes.map(h=>[[h]])));});
+        layers.push({role:'pin',name:tc.name,hex:tc.hex,mp:pc.union(...pins.map(h=>[[h]])),z:F,h:ph});
+        npins=found.length;
+      }
+    }catch(e){if(JIT<.01)throw e;npins=0;}
+  }
+  return {layers:layers.filter(l=>l.mp.length),w:bed,h:bed,pins:npins};
 }
 
 /* ---------- export ---------- */
@@ -1995,7 +2023,7 @@ $('#bambuBtn').addEventListener('click',guard(async()=>{
       z.file('puzzle_tray.3mf',await make3MF(tray,'Puzzle tray'));
       tray.forEach((m,i)=>z.file(`stl_tray/tray_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
     }else{
-      const tr=trayLayers();
+      const tr=trayLayers({pins:true});
       const meshOf=L=>({name:`${L.role} ${L.name}`,role:L.role,hex:L.hex,pos:extrude(L.mp,L.z!==undefined?L.z:0,L.h!==undefined?L.h:st.TH,tr.h)});
       const RIM=['base','wall','logo'];
       const rim=tr.layers.filter(L=>RIM.includes(L.role)).map(meshOf).filter(m=>m.pos.length);
@@ -2005,8 +2033,8 @@ $('#bambuBtn').addEventListener('click',guard(async()=>{
       z.file('puzzle_tray_floor.3mf',await make3MF(floor,'Tray floor'));
       rim.forEach((m,i)=>z.file(`stl_tray_rim_facedown/rim_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
       floor.forEach((m,i)=>z.file(`stl_tray_floor/floor_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
-      z.file('TRAY_TWO_PARTS.txt','TRAY IN TWO PARTS\n\npuzzle_tray_rim_facedown.3mf: the rim ring, already flipped so its logo face prints against the plate (smooth plate, same settings as the pieces). It stands '+(st.TH)+' mm tall and has no floor.\npuzzle_tray_floor.3mf: the floor with the pegs and the underside name, printed the normal way up.\n\nGlue: put a thin line of CA (super) glue or plastic cement on the floor around the outer edge, lay the ring on top with the outer edges lined up, and press for a minute. The ring covers the floor edge flat, so there is a wide glue surface. Dry-fit a few pieces first to check the pocket lines up.\n');
-      notes.push('Tray exported as two parts (rim face down + floor). See TRAY_TWO_PARTS.txt.');
+      z.file('TRAY_TWO_PARTS.txt','TRAY IN TWO PARTS\n\npuzzle_tray_rim_facedown.3mf: the rim ring, already flipped so its logo face prints against the plate (smooth plate, same settings as the pieces). It stands '+(st.TH)+' mm tall and has no floor.'+(tr.pins?' The glue side has '+tr.pins+' round holes.':'')+'\npuzzle_tray_floor.3mf: the floor with the pegs and the underside name, printed the normal way up.'+(tr.pins?' It has '+tr.pins+' small round pins standing on the ring area.':'')+'\n\n'+(tr.pins?'Alignment: the pins on the floor drop into the holes in the glued face of the rim, so the rim can only sit in the right place (the holes are 0.3 mm wider than the pins; a drop of glue on the pins is enough). ':'')+'Glue: put a thin line of CA (super) glue or plastic cement on the floor around the outer edge, lay the ring on top with the outer edges lined up, and press for a minute. The ring covers the floor edge flat, so there is a wide glue surface. Dry-fit a few pieces first to check the pocket lines up.\n');
+      notes.push('Tray exported as two parts (rim face down + floor'+(tr.pins?', '+tr.pins+' alignment pins':', no pins: the rim was too narrow')+'). See TRAY_TWO_PARTS.txt.');
     }
   }catch(e){notes.push('Tray skipped: '+e.message);}
   z.file('README.txt',`Inland Puzzle Designer, Bambu Studio files\n\nUnzip, then drag puzzle_pieces.3mf (and puzzle_tray.3mf) onto Bambu Studio.\nEach color is its own part. Check the object list and assign a filament to each part if they are not already set.\n\nFallback: select every STL in stl_pieces together and import them. If Bambu Studio asks whether to load them as one object with multiple parts, say yes. All parts share one coordinate frame, so they line up.\n\n${down?FACE_DOWN_README:FACE_UP_README}\n\nPieces: ${st.TH} mm tall. Tray floor ${st.trayFloor} mm, wall ${st.TH} mm. Units are millimeters.\n${notes.join('\n')}\n`);
@@ -3020,9 +3048,8 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
   /* pixel-grid geometry: no polygon clipping, so it cannot hang */
   function rast(polys,x0,y0,w,h,res){
     const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d',{willReadFrequently:true});
-    g.fillStyle='#000';g.beginPath();
-    polys.forEach(po=>po.forEach(r=>{r.forEach((p,i)=>{const x=(p[0]-x0)/res,y=(p[1]-y0)/res;if(i)g.lineTo(x,y);else g.moveTo(x,y);});g.closePath();}));
-    g.fill('evenodd');
+    g.fillStyle='#000';
+    polys.forEach(po=>{g.beginPath();po.forEach(r=>{r.forEach((p,i)=>{const x=(p[0]-x0)/res,y=(p[1]-y0)/res;if(i)g.lineTo(x,y);else g.moveTo(x,y);});g.closePath();});g.fill('evenodd');});
     const d=g.getImageData(0,0,w,h).data,m=new Uint8Array(w*h);for(let i=0;i<m.length;i++)m[i]=d[i*4+3]>127?1:0;return m;
   }
   function edt(m,w,h,fg){
@@ -3086,6 +3113,33 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
       out.push({d:pathOf(c.pix,w,x0,y0,res),bb:[x0+c.x0*res,y0+c.y0*res,x0+c.x1*res,y0+c.y1*res]});});
     return out;
   }
+  /* one raster for a cluster of touching/overlapping polygons of one color: thin strokes, tiny parts and narrow gaps */
+  function clusterScan(polys,thr,minFeat){
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;polys.forEach(po=>po[0].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);}));
+    const pad=2*R0,size=Math.max(x1-x0,y1-y0)+2*pad,res=Math.max(.05,size/1500);x0-=pad;y0-=pad;
+    const w=Math.ceil((x1-x0+pad)/res),h=Math.ceil((y1-y0+pad)/res);
+    const m=rast(polys,x0,y0,w,h,res),out=[];
+    const px=res*res;
+    const bbOf=c=>[x0+c.x0*res,y0+c.y0*res,x0+c.x1*res,y0+c.y1*res];
+    const cm=comps(m,w,h);
+    cm.forEach(c=>{const a=c.pix.length*px;
+      if(minFeat>0&&a<minFeat)out.push({kind:'drop',sev:'red',d:pathOf(c.pix,w,x0,y0,res),bb:bbOf(c)});
+      else if(a<.3)out.push({kind:'speck',sev:'red',d:pathOf(c.pix,w,x0,y0,res),bb:bbOf(c)});
+      else if(a<1)out.push({kind:'speck',sev:'amber',d:pathOf(c.pix,w,x0,y0,res),bb:bbOf(c)});});
+    const t2=thinPix(m,w,h,Math.max(.5,thr/2/res-.6)),t1=thinPix(m,w,h,Math.max(.5,R0/2/res-.6));
+    comps(t2,w,h).forEach(c=>{
+      const lx=(c.x1-c.x0)*res,ly=(c.y1-c.y0)*res,a=c.pix.length*px;
+      if(Math.max(lx,ly)<2*thr||a<thr*thr*.1)return;
+      let r1=0;c.pix.forEach(i=>{if(t1[i])r1++;});
+      out.push({kind:'thin',sev:(r1>c.pix.length*.25&&Math.max(lx,ly)>=2.5*R0)?'red':'amber',d:pathOf(c.pix,w,x0,y0,res),bb:bbOf(c)});
+    });
+    const inv=new Uint8Array(m.length);for(let i=0;i<m.length;i++)inv[i]=m[i]?0:1;
+    const tg=thinPix(inv,w,h,Math.max(.5,R0/2/res-.6));
+    comps(tg,w,h).forEach(c=>{const lx=(c.x1-c.x0)*res,ly=(c.y1-c.y0)*res,a=c.pix.length*px;
+      if(Math.max(lx,ly)<1||a<.08)return;
+      out.push({kind:'gap',sev:'amber',d:pathOf(c.pix,w,x0,y0,res),bb:bbOf(c)});});
+    return out;
+  }
   async function analyze(thr,lh,prog){
     const issues=[],checks=[];
     const add=(sc,o)=>{const b=o.bb;issues.push({sc,...o,cx:(b[0]+b[2])/2,cy:(b[1]+b[3])/2});};
@@ -3106,17 +3160,16 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
         if(!isArt&&L.z<.01&&(L.role==='base'||L.role==='floorlo'||(L.role==='body'&&!layers.some(l=>l.role==='logo'&&l.z<.01)))){
           L.mp.forEach(po=>po.slice(1).forEach(r=>{const P=[r];const a=area(P);if(a>0.05&&a<250)rec.push(P);}));
         }
-        if(solids.length>1){
+        if(solids.length){
           const bbs=solids.map(bbx),par=solids.map((_,i)=>i),fd=i=>{while(par[i]!==i){par[i]=par[par[i]];i=par[i];}return i;};
           for(let i=0;i<solids.length;i++)for(let j=i+1;j<solids.length;j++){if(bbs[j][0]>bbs[i][2]+R0||bbs[j][2]<bbs[i][0]-R0||bbs[j][1]>bbs[i][3]+R0||bbs[j][3]<bbs[i][1]-R0)continue;par[fd(j)]=fd(i);}
           const groups=new Map();solids.forEach((p,i)=>{const g=fd(i);(groups.get(g)||groups.set(g,[]).get(g)).push(p);});
           for(const g of groups.values()){
-            if(g.length<2)continue;
-            await tick('Checking gaps…');
-            gapsOfCluster(g).forEach(q=>add(sc,{kind:'gap',sev:'amber',d:q.d,bb:q.bb,layer:L.name,hex:L.hex}));
+            await tick('Checking '+L.name+'…');
+            clusterScan(g,thr,face?st.minFeat:0).forEach(q=>add(sc,{...q,layer:L.name,hex:L.hex,raised:raised&&L.role==='logo'}));
           }
         }
-        const items=solids.map(p=>({P:p,rec:false})).concat(rec.map(p=>({P:p,rec:true})));
+        const items=rec.map(p=>({P:p,rec:true}));
         for(const it of items){
           await tick('Checking strokes…');
           const P=it.P,a=area(P);
