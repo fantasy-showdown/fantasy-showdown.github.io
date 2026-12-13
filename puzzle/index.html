@@ -386,6 +386,8 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
         <select id="bed"><option value="256">P2S / A1 · 256 mm</option><option value="180">A1 mini · 180 mm</option></select></div>
       <div class="row"><label for="pgap">Plate spacing</label><input id="pgap" type="range" min="1" max="8" step=".5"><output id="pgap_o"></output></div>
       <div class="row" style="grid-template-columns:104px 1fr"><label>Pieces print</label><span class="seg" id="faceSeg" role="group" aria-label="Piece print orientation"><button type="button" data-v="up" aria-pressed="true">Face up</button><button type="button" data-v="down" aria-pressed="false">Face down</button></span></div>
+      <div class="row" id="rimRow" style="grid-template-columns:104px 1fr"><label>Tray rim</label><span class="seg" id="rimSeg" role="group" aria-label="Tray rim print orientation"><button type="button" data-v="one" aria-pressed="true">One piece</button><button type="button" data-v="split" aria-pressed="false">Face down (2 parts)</button></span></div>
+      <p class="note" id="rimNote" style="margin:0 0 6px"></p>
       <p class="note" id="faceNote" style="margin:2px 0 6px"></p>
       <div class="row" id="mfRow" style="grid-template-columns:104px 1fr"><label for="minFeat">Drop specks</label><span><input id="minFeat" type="number" min="0" max="20" step=".5" style="width:64px"> mm² and smaller (face down, 0 = off)</span></div>
       <button class="primary wide" id="bambuBtn">Bambu Studio files (.zip)</button>
@@ -1797,13 +1799,22 @@ function layersFor0(mode,opts){
     }
     let bmp=(st.inlay&&used)?bodyMinus(pc,outline,used):[[outline.concat([outline[0]])]];
     if(MF&&used&&parts.length){
-      const keep=[];
+      const keep=[],bbq=q=>{let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;q[0].forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});return [x0,y0,x1,y1];};
+      parts.forEach(pt=>{pt.bbs=pt.mp.map(bbq);pt.extra=[];});
       bmp.forEach(po=>{
         if(polyArea(po)>=MF){keep.push(po);return;}
-        const grown=pc.union([po],strokeMP(pc,[po],.4));let best=null,ba=0;
-        parts.forEach(pt=>{if(!pt.mp.length)return;const a=pc.intersection(grown,pt.mp).reduce((s,q)=>s+polyArea(q),0);if(a>ba){ba=a;best=pt;}});
-        if(best&&ba>0)best.mp=pc.union(best.mp,[po]);else keep.push(po);
+        const B=bbq(po);let best=null,ba=0;
+        try{
+          const grown=pc.union([po],strokeMP(pc,[po],.4));
+          parts.forEach(pt=>{
+            const near=pt.mp.filter((q,k)=>{const c=pt.bbs[k];return c[0]<B[2]+.5&&c[2]>B[0]-.5&&c[1]<B[3]+.5&&c[3]>B[1]-.5;});
+            if(!near.length)return;
+            const a=pc.intersection(grown,near).reduce((s,q)=>s+polyArea(q),0);if(a>ba){ba=a;best=pt;}
+          });
+        }catch(e){best=null;}
+        if(best&&ba>0)best.extra.push(po);else keep.push(po);
       });
+      parts.forEach(pt=>{if(pt.extra.length){try{pt.mp=pc.union(pt.mp,...pt.extra.map(q=>[q]));}catch(e){pt.extra.forEach(q=>{try{pt.mp=pc.union(pt.mp,[q]);}catch(e2){}});}}delete pt.bbs;delete pt.extra;});
       bmp=keep;
     }
     let f;
@@ -1921,10 +1932,12 @@ function buildMeshes(kind,opts){
     return {name:`${L.role} ${L.name}`,role:L.role,hex:L.hex,pos:extrude(L.mp,z,h,flipH)};
   }).filter(m=>m.pos.length);
 }
-function flipPieces(ms){let H=0;ms.forEach(m=>{for(let i=2;i<m.pos.length;i+=3)H=Math.max(H,m.pos[i]);});const c=st.bed;ms.forEach(m=>{const a=m.pos;for(let i=0;i<a.length;i+=3){a[i]=c-a[i];a[i+2]=H-a[i+2];}});return ms;}
+function flipPieces(ms,cx){let H=0;ms.forEach(m=>{for(let i=2;i<m.pos.length;i+=3)H=Math.max(H,m.pos[i]);});const c=cx==null?st.bed:cx;ms.forEach(m=>{const a=m.pos;for(let i=0;i<a.length;i+=3){a[i]=c-a[i];a[i+2]=H-a[i+2];}});return ms;}
 const FACE_NOTES={up:'Logos on top. No ironing needed: set the top surface pattern to Monotonic line (parallel lines, same direction on every tile) for a clean finish.',down:'Turned over so the finished face prints against the plate: glossy on a smooth PEI plate, flat and line-free. Needs "Inlay logos" on. Tiny specks are cleaned up so nothing floats loose on the first layer.'};
-function syncFace(){const d=st.face==='down';document.querySelectorAll('#faceSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(d?'down':'up'))));const mf=$('#minFeat');if(mf&&document.activeElement!==mf)mf.value=st.minFeat==null?3:st.minFeat;const mr=$('#mfRow');if(mr)mr.style.opacity=d?1:.45;const n=$('#faceNote');if(n)n.textContent=FACE_NOTES[d?'down':'up']+(d&&!st.inlay?' (Inlay is off, so this export will fall back to face up.)':'');}
+function syncFace(){const d=st.face==='down';document.querySelectorAll('#faceSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(d?'down':'up'))));const mf=$('#minFeat');if(mf&&document.activeElement!==mf)mf.value=st.minFeat==null?3:st.minFeat;const mr=$('#mfRow');if(mr)mr.style.opacity=d?1:.45;const n=$('#faceNote');if(n)n.textContent=FACE_NOTES[d?'down':'up']+(d&&!st.inlay?' (Inlay is off, so this export will fall back to face up.)':'');syncRim();}
 document.addEventListener('input',e=>{if(e.target.id==='minFeat'){const v=parseFloat(e.target.value);st.minFeat=isNaN(v)?0:Math.max(0,Math.min(20,v));save();}});
+function syncRim(){const on=st.trayRim==='split',avail=st.face==='down'&&st.inlay;document.querySelectorAll('#rimSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(on?'split':'one'))));const r=$('#rimRow');if(r)r.style.opacity=avail?1:.45;const n=$('#rimNote');if(n)n.textContent=on?(avail?'The tray is exported as two parts: the rim ring, flipped so its logos print against the plate, and the floor with the pegs. Glue the ring onto the floor.':'Needs Face down and Inlay logos, so the tray will export as one piece.'):'The tray prints as one piece, rim logos facing up.';}
+document.addEventListener('click',e=>{const b=e.target.closest('#rimSeg button');if(b){st.trayRim=b.dataset.v;syncRim();save();}});
 function syncTex(){document.querySelectorAll('#texSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(st.tex||'off'))));}
 document.addEventListener('click',e=>{const tb=e.target.closest('#texSeg button');if(tb){st.tex=tb.dataset.v;syncTex();save();refresh({});}});
 function syncPeg(){document.querySelectorAll('#pegSeg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(st.peg||'3'))));}
@@ -1975,9 +1988,26 @@ $('#bambuBtn').addEventListener('click',guard(async()=>{
   z.file('puzzle_pieces.3mf',await make3MF(pieces,'Puzzle pieces'));
   pieces.forEach((m,i)=>z.file(`stl_pieces/pieces_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
   try{
-    const tray=buildMeshes('tray',{});
-    z.file('puzzle_tray.3mf',await make3MF(tray,'Puzzle tray'));
-    tray.forEach((m,i)=>z.file(`stl_tray/tray_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
+    const split=down&&st.trayRim==='split';
+    if(st.trayRim==='split'&&!split)notes.push('Tray rim face down needs Face down and Inlay logos, so the tray was exported as one piece.');
+    if(!split){
+      const tray=buildMeshes('tray',{});
+      z.file('puzzle_tray.3mf',await make3MF(tray,'Puzzle tray'));
+      tray.forEach((m,i)=>z.file(`stl_tray/tray_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
+    }else{
+      const tr=trayLayers();
+      const meshOf=L=>({name:`${L.role} ${L.name}`,role:L.role,hex:L.hex,pos:extrude(L.mp,L.z!==undefined?L.z:0,L.h!==undefined?L.h:st.TH,tr.h)});
+      const RIM=['base','wall','logo'];
+      const rim=tr.layers.filter(L=>RIM.includes(L.role)).map(meshOf).filter(m=>m.pos.length);
+      const floor=tr.layers.filter(L=>!RIM.includes(L.role)).map(meshOf).filter(m=>m.pos.length);
+      flipPieces(rim,tr.w);
+      z.file('puzzle_tray_rim_facedown.3mf',await make3MF(rim,'Tray rim, face down'));
+      z.file('puzzle_tray_floor.3mf',await make3MF(floor,'Tray floor'));
+      rim.forEach((m,i)=>z.file(`stl_tray_rim_facedown/rim_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
+      floor.forEach((m,i)=>z.file(`stl_tray_floor/floor_${String(i+1).padStart(2,'0')}_${slug(m.name)}.stl`,stlBytes(m.pos,m.name)));
+      z.file('TRAY_TWO_PARTS.txt','TRAY IN TWO PARTS\n\npuzzle_tray_rim_facedown.3mf: the rim ring, already flipped so its logo face prints against the plate (smooth plate, same settings as the pieces). It stands '+(st.TH)+' mm tall and has no floor.\npuzzle_tray_floor.3mf: the floor with the pegs and the underside name, printed the normal way up.\n\nGlue: put a thin line of CA (super) glue or plastic cement on the floor around the outer edge, lay the ring on top with the outer edges lined up, and press for a minute. The ring covers the floor edge flat, so there is a wide glue surface. Dry-fit a few pieces first to check the pocket lines up.\n');
+      notes.push('Tray exported as two parts (rim face down + floor). See TRAY_TWO_PARTS.txt.');
+    }
   }catch(e){notes.push('Tray skipped: '+e.message);}
   z.file('README.txt',`Inland Puzzle Designer, Bambu Studio files\n\nUnzip, then drag puzzle_pieces.3mf (and puzzle_tray.3mf) onto Bambu Studio.\nEach color is its own part. Check the object list and assign a filament to each part if they are not already set.\n\nFallback: select every STL in stl_pieces together and import them. If Bambu Studio asks whether to load them as one object with multiple parts, say yes. All parts share one coordinate frame, so they line up.\n\n${down?FACE_DOWN_README:FACE_UP_README}\n\nPieces: ${st.TH} mm tall. Tray floor ${st.trayFloor} mm, wall ${st.TH} mm. Units are millimeters.\n${notes.join('\n')}\n`);
   await deliver('puzzle_bambu_studio.zip',await z.generateAsync({type:'blob'}));
