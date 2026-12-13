@@ -1598,7 +1598,7 @@ function underTrayItems(pc){
   if(L.logo)add(pcol.hex,pcol.name,xfMP(L.logo.ww?wwLogoMP(pc,L.logo.cx,L.logo.cy,L.logo.hw*2):workshopLogoMP(pc,L.logo.cx,L.logo.cy,L.logo.R),mir));
   if(L.key){
     const K=L.key,tf=p=>mir([K.cx+(p[0]-K.pcx)*K.sc,K.cy+(p[1]-K.pcy)*K.sc]);
-    const outl=[];slots.forEach((sl,i)=>{const o=pieceOutline(i);outl.push(strokeMPpts(pc,jr(o),Math.max(.5,.5/K.sc*.6),true));});
+    const outl=[];slots.forEach((sl,i)=>{const o=pieceOutline(i);outl.push(strokeMPpts(pc,jr(o),Math.max(.5,.9/K.sc),true));});
     add(kcol.hex,kcol.name,xfMP(pc.union(...outl),tf));
     if(uKey()==='map'){
       const LB=undLabels(),fh=Math.max(6.5,Math.min(10,st.S*K.sc*.3));
