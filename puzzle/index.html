@@ -1831,18 +1831,21 @@ function layersFor0(mode,opts){
       parts.forEach(pt=>{pt.bbs=pt.mp.map(bbq);pt.extra=[];});
       bmp.forEach(po=>{
         if(polyArea(po)>=MF){keep.push(po);return;}
-        const B=bbq(po);let best=null,ba=0;
+        const B=bbq(po);let best=null,ba=1e9;
         try{
-          const grown=pc.union([po],strokeMP(pc,[po],.4));
+          /* nearest logo part by plain distance (no boolean ops, so it cannot hang); within 0.4 mm */
+          const sd=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);};
+          const pts=po[0].filter((_,k)=>k%Math.max(1,Math.floor(po[0].length/12))===0);
           parts.forEach(pt=>{
-            const near=pt.mp.filter((q,k)=>{const c=pt.bbs[k];return c[0]<B[2]+.5&&c[2]>B[0]-.5&&c[1]<B[3]+.5&&c[3]>B[1]-.5;});
-            if(!near.length)return;
-            const a=pc.intersection(grown,near).reduce((s,q)=>s+polyArea(q),0);if(a>ba){ba=a;best=pt;}
+            pt.mp.forEach((q,k)=>{const c=pt.bbs[k];if(!(c[0]<B[2]+.5&&c[2]>B[0]-.5&&c[1]<B[3]+.5&&c[3]>B[1]-.5))return;
+              let dm=1e9;const r=q[0];for(const p of pts)for(let m=0;m<r.length-1;m++){const d=sd(p,r[m],r[m+1]);if(d<dm)dm=d;}
+              if(dm<ba){ba=dm;best=pt;}});
           });
         }catch(e){best=null;}
-        if(best&&ba>0)best.extra.push(po);else keep.push(po);
+        if(ba>.4)best=null;
+        if(best)best.extra.push(po);else keep.push(po);
       });
-      parts.forEach(pt=>{if(pt.extra.length){try{pt.mp=pc.union(pt.mp,...pt.extra.map(q=>[q]));}catch(e){pt.extra.forEach(q=>{try{pt.mp=pc.union(pt.mp,[q]);}catch(e2){}});}}delete pt.bbs;delete pt.extra;});
+      parts.forEach(pt=>{if(pt.extra.length)pt.mp=pt.mp.concat(pt.extra);delete pt.bbs;delete pt.extra;});
       bmp=keep;
     }
     let f;
