@@ -404,10 +404,10 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     <div class="panel" id="genSec"><h2>Logo set</h2>
 <div id="genPanel">
       <div class="gblk"><div class="gl">Shapes</div><div class="gchips" id="gShapeChips"></div></div>
-      <div class="gblk"><div class="gl">Accent colors <i>tile color is the 4th filament</i></div><div class="gchips" id="gColChips" role="group" aria-label="Accent color pool"></div></div>
+      <div class="gblk"><div class="gl">Accent colors <i>tile color is the 5th filament</i></div><div class="gchips" id="gColChips" role="group" aria-label="Accent color pool"></div></div>
       <div class="gtab">
         <div class="gr"><span>Shapes used</span><div class="seg gseg" data-g="nShapes" role="group"><button type="button" data-v="1" aria-pressed="false">1</button><button type="button" data-v="2" aria-pressed="false">2</button><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="4" aria-pressed="false">4</button></div><button type="button" class="gdice" data-gt="shapeMode" aria-pressed="false" title="Pick at random from the pool each time instead of using the first ones">Shuffle</button></div>
-        <div class="gr"><span>Colors used</span><div class="seg gseg" data-g="nColors" role="group"><button type="button" data-v="1" aria-pressed="false">1</button><button type="button" data-v="2" aria-pressed="false">2</button><button type="button" data-v="3" aria-pressed="false">3</button></div><button type="button" class="gdice" data-gt="colorMode" aria-pressed="false" title="Pick at random from the pool each time instead of using the first ones">Shuffle</button></div>
+        <div class="gr"><span>Colors used</span><div class="seg gseg" data-g="nColors" role="group"><button type="button" data-v="1" aria-pressed="false">1</button><button type="button" data-v="2" aria-pressed="false">2</button><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="4" aria-pressed="false">4</button></div><button type="button" class="gdice" data-gt="colorMode" aria-pressed="false" title="Pick at random from the pool each time instead of using the first ones">Shuffle</button></div>
         <div class="gr"><span>Pairing</span><div class="seg gseg" data-g="pair" role="group"><button type="button" data-v="all" aria-pressed="false">All combos</button><button type="button" data-v="random" aria-pressed="false">Random</button></div><input type="number" id="gCnt" min="4" max="12" step="1" aria-label="Number of tokens" title="Number of tokens"></div>
         <div class="gr"><span>Sizes</span><div class="seg gseg" data-g="sizeMode" role="group"><button type="button" data-v="none" aria-pressed="false">Same</button><button type="button" data-v="s3" aria-pressed="false">3 steps</button><button type="button" data-v="s2" aria-pressed="false">2 steps</button><button type="button" data-v="rnd" aria-pressed="false">Random</button></div><select id="gVarPct" aria-label="Random size range"><option value="low">±10%</option><option value="mid">±25%</option><option value="high">±40%</option></select><input type="number" id="gBase" min=".4" max="1.6" step=".05" aria-label="Base size" title="Base size"></div>
         <div class="gr"><span>Angles</span><div class="seg gseg" data-g="rot" role="group"><button type="button" data-v="8" aria-pressed="false">8</button><button type="button" data-v="4" aria-pressed="false">4</button><button type="button" data-v="3" aria-pressed="false">3</button><button type="button" data-v="2" aria-pressed="false">2</button><button type="button" data-v="1" aria-pressed="false">1</button></div><em>fewer = harder</em></div>
@@ -416,7 +416,7 @@ textarea{width:100%;min-height:90px;font-family:var(--f-mono);font-size:11px;bac
     </div>
     </div>
     <div class="panel">
-      <div class="tokh"><h2 style="margin:0">Tokens</h2><span class="tokbtns"><button id="picBuild" class="mini" title="Trace a picture into a multi-color logo">SVG generator…</button><button id="mlBuild" class="mini" title="Combine up to 3 shapes into one multi-color logo">Layered logo…</button><button id="tokAdd" class="mini">+ Add token</button></span></div>
+      <div class="tokh"><h2 style="margin:0">Tokens</h2><span class="tokbtns"><button id="picBuild" class="mini" title="Trace a picture into a multi-color logo">SVG generator…</button><button id="mlBuild" class="mini" title="Combine up to 5 shapes into one multi-color logo">Layered logo…</button><button id="tokAdd" class="mini">+ Add token</button></span></div>
       <div class="tokhead"><span>Shape</span><span>Colors</span><span>Size</span><span>Angle</span><span>Style</span><span>Line mm</span><span></span></div>
       <div id="tokList"></div>
       <p class="note" id="svgMsg">Each row is a shape; every color in the row becomes its own token with the same size, angle and style. Use the copy button to add a size variant.</p>
@@ -779,16 +779,16 @@ function renderGen(){
   $('#gCnt').value=g.count;$('#gCnt').style.display=g.pair==='random'?'':'none';$('#gBase').value=g.base||DEFSZ;
   $('#gVarPct').style.display=sizeMode==='rnd'?'':'none';if(sizeMode==='rnd')$('#gVarPct').value=g.vary;
   $('#rotSel').value=String(rotN());
-  const avail=g.colors.filter(c=>c!==st.body).length,nC=Math.min(g.nColors,3,avail),nS=Math.min(g.nShapes,g.shapes.length);
+  const avail=g.colors.filter(c=>c!==st.body).length,nC=Math.min(g.nColors,MAXFIL-1,avail),nS=Math.min(g.nShapes,g.shapes.length);
   const stp=g.vary==='s3'?3:g.vary==='s2'?2:0,tot=(nS===1&&stp)?nC*stp:nS*nC,n=g.pair==='all'?tot:Math.min(g.count,tot);
-  $('#gInfo').textContent=n+' tokens · '+(nC+1)+' of 4 filaments'+(n<6?' · need about 6 or more':'');
+  $('#gInfo').textContent=n+' tokens · '+(nC+1)+' of '+MAXFIL+' filaments'+(n<6?' · need about 6 or more':'');
 }
 function generateSet(){
   genInit();const g=st.gen,msgEl=$('#designNote');
   const shapes=g.shapes.filter(id=>SHAPES[id]),cols=g.colors.filter(id=>id!==st.body&&st.palette.some(p=>p.id===id));
   if(!shapes.length||!cols.length){msg('Pick at least one shape and one accent color that differs from the tile color.','warn');return false;}
   const pick=(arr,n,mode)=>(mode==='random'?shuffle(arr.slice(),Math.random):arr.slice()).slice(0,n);
-  const S=pick(shapes,Math.max(1,Math.min(4,g.nShapes)),g.shapeMode),C=pick(cols,Math.max(1,Math.min(3,g.nColors)),g.colorMode);
+  const S=pick(shapes,Math.max(1,Math.min(4,g.nShapes)),g.shapeMode),C=pick(cols,Math.max(1,Math.min(MAXFIL-1,g.nColors)),g.colorMode);
   let combos=[];C.forEach(c=>S.forEach(s=>combos.push([s,c])));
   if(g.pair==='random'){combos=shuffle(combos,Math.random);
     const first=[];S.forEach(s=>{const k=combos.findIndex(x=>x[0]===s&&!first.includes(x));if(k>=0)first.push(combos[k]);});
@@ -2342,7 +2342,8 @@ function PRESET_ML(){
 }
 (function moveExp(){const dd=$('#ddExpBtn').parentNode;dd.style.margin='0';dd.style.position='relative';$('#gGo').after(dd);$('#ddExp').classList.remove('right');})();
 const bld={layers:[],name:''};
-const LCOL=['#2563eb','#d97706','#059669'];
+const MAXFIL=5;/* filaments in one design: tile color + up to 4 accents */
+const LCOL=['#2563eb','#d97706','#059669','#dc2626','#7c3aed'];
 function openBuilder(){
   if(!bld.layers.length){bld.layers=[{shape:'m_crown',x:0,y:-.36,s:.6,r:0},{shape:'g_death-skull',x:0,y:.1,s:.82,r:0}];}
   $('#bld').hidden=false;renderBuilder();
@@ -2352,7 +2353,7 @@ function renderBuilder(){
   const prev=bld.layers.slice().reverse().map((l,ri)=>{const i=bld.layers.length-1-ri,sh=SHAPES[l.shape];if(!sh)return '';return '<g transform="translate('+l.x+' '+l.y+') rotate('+l.r+') scale('+l.s+')">'+sh.parts.map(p=>'<path d="'+p.map(r=>'M'+r.map(q=>q[0].toFixed(3)+' '+q[1].toFixed(3)).join('L')+'Z').join('')+'" fill="'+LCOL[i]+'" fill-rule="evenodd"/>').join('')+'</g>';}).join('');
   const rows=bld.layers.map((l,i)=>{const sh=SHAPES[l.shape]||SHAPES.circle,sl=(f,mn,mx,sp,lab)=>'<label class="bl">'+lab+'<input type="range" data-bf="'+f+'" data-bi="'+i+'" min="'+mn+'" max="'+mx+'" step="'+sp+'" value="'+l[f]+'"></label>';
     return '<div class="blr"><div class="bhd"><i style="background:'+LCOL[i]+'"></i><b>Layer '+(i+1)+(i===0?' (on top)':'')+'</b><button type="button" class="cp sp" data-role="lshape" data-i="'+i+'" aria-haspopup="listbox" aria-expanded="false">'+thumb(sh,'currentColor')+'<span>'+esc(sh.name)+'</span></button>'+(bld.layers.length>2?'<button type="button" class="mini" data-bdel="'+i+'" aria-label="Remove layer '+(i+1)+'">Remove</button>':'')+'</div><div class="bsl">'+sl('x',-.7,.7,.01,'Left / right')+sl('y',-.7,.7,.01,'Up / down')+sl('s',.1,1.4,.01,'Size')+sl('r',-180,180,5,'Angle')+'</div></div>';}).join('');
-  B.querySelector('.bbody').innerHTML='<svg class="bprev" viewBox="-.6 -.6 1.2 1.2" aria-label="Preview"><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+prev+'</svg><div class="bctl">'+rows+'<div class="bact">'+(bld.layers.length<3?'<button type="button" class="mini" id="bAdd">+ Add layer</button>':'')+'<input type="text" id="bName" placeholder="Name your logo" value="'+esc(bld.name)+'" maxlength="28" aria-label="Logo name"><button type="button" class="primary" id="bSave">Save and use</button></div><p class="note" style="margin:6px 0 0">Layers print as separate colors. The top layer wins where layers overlap. Each layer uses one of your 3 accent colors, so a 3-layer logo can use all of them.</p></div>';
+  B.querySelector('.bbody').innerHTML='<svg class="bprev" viewBox="-.6 -.6 1.2 1.2" aria-label="Preview"><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+prev+'</svg><div class="bctl">'+rows+'<div class="bact">'+(bld.layers.length<MAXFIL?'<button type="button" class="mini" id="bAdd">+ Add layer</button>':'')+'<input type="text" id="bName" placeholder="Name your logo" value="'+esc(bld.name)+'" maxlength="28" aria-label="Logo name"><button type="button" class="primary" id="bSave">Save and use</button></div><p class="note" style="margin:6px 0 0">Layers print as separate colors. The top layer wins where layers overlap. Each layer uses one of your 3 accent colors, so a 3-layer logo can use all of them.</p></div>';
 }
 function builderSave(){
   const ok=bld.layers.every(l=>SHAPES[l.shape]);if(!ok)return;
@@ -2427,11 +2428,11 @@ function renderParts(){
   const pd=poly=>poly.map(r=>'M'+r.map(q=>q[0].toFixed(3)+' '+q[1].toFixed(3)).join('L')+'Z').join('');
   const tk=st.tokens.find(t=>t.g===ped.g),n=ped.regions.length;
   const svg=ped.regions.map((r,i)=>'<path class="preg" tabindex="0" role="button" data-ri="'+i+'" aria-label="'+(r.hole?'Hole ':'Part ')+(i+1)+', '+(r.k<0?'empty':'layer '+(r.k+1))+'" d="'+pd(r.poly)+'" fill="'+(r.k<0?'transparent':LCOL[r.k])+'" fill-rule="evenodd" stroke="'+(r.k<0?'#9ca3af':'#ffffff')+'" stroke-width=".008"'+(r.k<0?' stroke-dasharray=".03 .02"':'')+'/>').join('');
-  const brush=pic.clusters.map((_,k)=>k).map(k=>'<button type="button" class="mini bb" data-brush="'+k+'" aria-pressed="'+(ped.brush===k)+'"><i style="background:'+LCOL[k]+'"></i>Color '+('ABC'[k])+'</button>').join('')+'<button type="button" class="mini bb" data-brush="-1" aria-pressed="'+(ped.brush===-1)+'">Empty (holes only)</button>';
+  const brush=pic.clusters.map((_,k)=>k).map(k=>'<button type="button" class="mini bb" data-brush="'+k+'" aria-pressed="'+(ped.brush===k)+'"><i style="background:'+LCOL[k]+'"></i>Color '+('ABCDE'[k])+'</button>').join('')+'<button type="button" class="mini bb" data-brush="-1" aria-pressed="'+(ped.brush===-1)+'">Empty (holes only)</button>';
   B.querySelector('.bbody').innerHTML='<svg class="bprev" viewBox="-.6 -.6 1.2 1.2" aria-label="Parts preview"><rect x="-.6" y="-.6" width="1.2" height="1.2" fill="'+esc(colorOf(st.body).hex)+'"/>'+svg+'</svg><div class="bctl"><p class="note" style="margin:0 0 6px">'+esc(ped.shape.name)+': '+n+' parts. Pick a brush, then click a part to give it that color. Dashed outlines are holes (like eye sockets); fill them with a color to make them solid. To fill an empty space between parts, pick a color and click that space.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div>'
    +'<div class="blr" style="margin-top:8px"><label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" id="pedCut'+(ped.cut.on?'" checked':'"')+' style="width:auto"> <span>Also split the shape with a straight line (for two-tone logos)</span></label>'
    +(ped.cut.on?'<div class="bsl"><label class="bl">Line angle<input type="range" id="pedAng" min="-90" max="90" step="5" value="'+ped.cut.ang+'"></label><label class="bl">Line position<input type="range" id="pedPos" min="-.45" max=".45" step=".01" value="'+ped.cut.pos+'"></label></div>':'')+'</div>'
-   +'<div class="bact" style="margin-top:8px"><input type="text" id="pedName" placeholder="Name" value="'+esc(ped.shape.name.replace(/ \(parts\)$/,'')+' (parts)')+'" maxlength="28" aria-label="New logo name"><button type="button" class="primary" id="pedSave">Save and use on this row</button></div><p class="note" style="margin:6px 0 0">Saved as a new logo. After saving, change each color from the row\'s color chips or with Paint. Each color you use counts toward the 4 filaments.</p></div>';
+   +'<div class="bact" style="margin-top:8px"><input type="text" id="pedName" placeholder="Name" value="'+esc(ped.shape.name.replace(/ \(parts\)$/,'')+' (parts)')+'" maxlength="28" aria-label="New logo name"><button type="button" class="primary" id="pedSave">Save and use on this row</button></div><p class="note" style="margin:6px 0 0">Saved as a new logo. After saving, change each color from the row\'s color chips or with Paint. Each color you use counts toward the 5 filaments (the tile color is one of them).</p></div>';
 }
 function pedSave(){
   const used=[...new Set(ped.regions.filter(r=>r.k>=0).map(r=>r.k))].sort();if(!used.length){msg('Give at least one part a color first.','warn');return;}
@@ -2530,10 +2531,10 @@ const ringArea2=r=>{let s=0;for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r
 const picHex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('');
 function picSlotsInit(){
   const pal=st.palette.filter(c=>c.id!==st.body);if(!pal.length)return;
-  if(pic.slotSet&&pic.slot.length>=3&&pic.slot.every(id=>pal.some(c=>c.id===id)))return;
+  if(pic.slotSet&&pic.slot.length>=Math.max(3,pic.clusters.length)&&pic.slot.every(id=>pal.some(c=>c.id===id)))return;
   const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),used=new Set();pic.slot=[];
   pic.clusters.forEach((cl,k)=>{const q=rgb(cl.hex);let best=null,bd=1e18;pal.forEach(c=>{if(used.has(c.id)&&used.size<pal.length)return;const p=rgb(c.hex),d=(q[0]-p[0])**2+(q[1]-p[1])**2+(q[2]-p[2])**2;if(d<bd){bd=d;best=c;}});if(best){used.add(best.id);pic.slot[k]=best.id;}});
-  for(let k=0;k<3;k++)if(!pic.slot[k]){const c=pal.find(c=>!used.has(c.id))||pal[k%pal.length];used.add(c.id);pic.slot[k]=c.id;}
+  for(let k=0;k<Math.max(3,pic.clusters.length);k++)if(!pic.slot[k]){const c=pal.find(c=>!used.has(c.id))||pal[k%pal.length];used.add(c.id);pic.slot[k]=c.id;}
 }
 const picCol=k=>k===-2?colorOf(st.body).hex:k<0?'transparent':colorOf(pic.slot[k]||st.palette[0].id).hex;
 function picRun(){
@@ -2560,11 +2561,11 @@ function picRun(){
       cnt=new Array(cent.length).fill(0);for(let i=0;i<N;i++)if(L[i]>=0&&L[i]!==bg)cnt[L[i]]++;
       const tot=cnt.reduce((a,v)=>a+v,0)||1,dl=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2]);
       // a cluster that sits on the line between two others is just anti-aliased edge pixels: drop it and re-cluster
-      const blend=cent.some((c,i)=>{if(i===bg&&useBg)return false;if(cnt[i]>.08*tot&&i!==bg)return false;for(let a=0;a<cent.length;a++)for(let b2=a+1;b2<cent.length;b2++){if(a===i||b2===i)continue;const A=cent[a],B2=cent[b2],ab=dl(A,B2);if(ab<12)continue;const t=((c[0]-A[0])*(B2[0]-A[0])+(c[1]-A[1])*(B2[1]-A[1])+(c[2]-A[2])*(B2[2]-A[2]))/(ab*ab);if(t<.12||t>.88)continue;const P=[A[0]+t*(B2[0]-A[0]),A[1]+t*(B2[1]-A[1]),A[2]+t*(B2[2]-A[2])];if(dl(c,P)<10)return true;}return false;});
+      const blend=cent.some((c,i)=>{if(i===bg&&useBg)return false;if(cnt[i]>.025*tot&&i!==bg)return false;for(let a=0;a<cent.length;a++)for(let b2=a+1;b2<cent.length;b2++){if(a===i||b2===i)continue;const A=cent[a],B2=cent[b2],ab=dl(A,B2);if(ab<12)continue;const t=((c[0]-A[0])*(B2[0]-A[0])+(c[1]-A[1])*(B2[1]-A[1])+(c[2]-A[2])*(B2[2]-A[2]))/(ab*ab);if(t<.12||t>.88)continue;const P=[A[0]+t*(B2[0]-A[0]),A[1]+t*(B2[1]-A[1]),A[2]+t*(B2[2]-A[2])];if(dl(c,P)<10)return true;}return false;});
       if(blend&&K0>(useBg?2:1)){K0--;continue;}
       break;
     }
-    order=cent.map((c,i)=>i).filter(i=>i!==bg&&cnt[i]>0).sort((a,b)=>cnt[b]-cnt[a]).slice(0,3);
+    order=cent.map((c,i)=>i).filter(i=>i!==bg&&cnt[i]>0).sort((a,b)=>cnt[b]-cnt[a]).slice(0,MAXFIL);
     if(!order.length)throw new Error('No colors found.');
     const C=order.length,map=new Int16Array(cent.length).fill(C);order.forEach((ci,k)=>{map[ci]=k;});
     const cls=new Uint8Array(N).fill(C),sums=order.map(()=>[0,0,0,0]);
@@ -2631,7 +2632,7 @@ function picRunSVG(){
     const rgbs=[];polys.forEach(p=>{const n=Math.min(60,Math.max(1,Math.ceil(p.a*600)));for(let i=0;i<n;i++)rgbs.push(...p.rgb);});
     const uniq=new Set(polys.map(p=>p.rgb.join())).size,K=Math.min(pic.K,uniq),{cent,lab}=picKmeans(new Float32Array(rgbs),K);
     const counts=new Array(cent.length).fill(0);for(let i=0;i<lab.length;i++)counts[lab[i]]++;
-    const order=cent.map((c,i)=>i).filter(i=>counts[i]>0).sort((a,b)=>counts[b]-counts[a]).slice(0,3);
+    const order=cent.map((c,i)=>i).filter(i=>counts[i]>0).sort((a,b)=>counts[b]-counts[a]).slice(0,MAXFIL);
     const clusters=order.map((ci,k)=>({id:ci,k,hex:'#'+cent[ci].map(v=>Math.round(v).toString(16).padStart(2,'0')).join('')}));
     polys.forEach(p=>{let bi=0,bd=1e18;order.forEach((ci,k)=>{const d=(p.rgb[0]-cent[ci][0])**2+(p.rgb[1]-cent[ci][1])**2+(p.rgb[2]-cent[ci][2])**2;if(d<bd){bd=d;bi=k;}});p.k=bi;p.hex=clusters[bi].hex;p.hole=false;
       p.poly=p.poly.map(r=>r.map(([x,y])=>[+x.toFixed(4),+y.toFixed(4)]));});
@@ -2641,8 +2642,8 @@ function picRunSVG(){
 }
 function picSVG(){
   const pd=poly=>poly.map(r=>'M'+r.map(q=>(q[0]*1000).toFixed(1)+' '+(q[1]*1000).toFixed(1)).join('L')+'Z').join('');
-  const AL=picAll(),hexes=[...new Set(AL.filter(r=>r.k>=0).map(r=>r.hex))];
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-520 -520 1040 1040">\n'+hexes.map(hx=>'  <path fill="'+hx+'" fill-rule="evenodd" d="'+AL.filter(r=>r.k>=0&&r.hex===hx).map(r=>pd(r.poly)).join('')+'"/>').join('\n')+'\n</svg>\n';
+  const rh=r=>(r.k>=0&&pic.clusters[r.k]&&pic.clusters[r.k].added&&pic.slot[r.k])?colorOf(pic.slot[r.k]).hex:r.hex,AL=picAll(),hexes=[...new Set(AL.filter(r=>r.k>=0).map(rh))];
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-520 -520 1040 1040">\n'+hexes.map(hx=>'  <path fill="'+hx+'" fill-rule="evenodd" d="'+AL.filter(r=>r.k>=0&&rh(r)===hx).map(r=>pd(r.poly)).join('')+'"/>').join('\n')+'\n</svg>\n';
 }
 
 function pipoly(p,poly){let c=false;poly.forEach(r=>{for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])c=!c;}});return c;}
@@ -2764,7 +2765,7 @@ function picLasso(pts){
 function picLoadShape(id,g){
   const pc=PC(),sh=SHAPES[id];if(!pc||!sh)return;
   try{
-    const layers=(sh.ml?sh.ml:[{k:0,parts:sh.parts}]).slice(0,3);
+    const layers=(sh.ml?sh.ml:[{k:0,parts:sh.parts}]).slice(0,MAXFIL);
     const tk=(g!=null&&st.tokens.find(t=>t.g===g&&t.shape===id))||st.tokens.find(t=>t.shape===id),pal=st.palette.filter(c=>c.id!==st.body),lc=tk?(sh.ml?ensureLc(tk):[tk.color]):[];
     const mpOf=ps=>ps.length?pc.union(...ps.map(rings=>pc.xor(...rings.map(r=>[r])))):[];
     const clusters=[],slot=[],regions=[];
@@ -2788,13 +2789,14 @@ function renderPic(onlyPrev){
   if(hasImg){
     const brush=pic.clusters.map((_,k)=>k).map(k=>'<button type="button" class="mini bb" data-pbrush="'+k+'" aria-pressed="'+(pic.brush===k)+'"><i style="background:'+picCol(k)+'"></i>'+esc(colorOf(pic.slot[k]||pal[0].id).name)+'</button>').join('')+'<button type="button" class="mini bb" data-pbrush="-1" aria-pressed="'+(pic.brush===-1)+'">Empty</button><button type="button" class="mini bb" data-pbrush="-2" aria-pressed="'+(pic.brush===-2)+'" title="Printed in the tile color but raised to the same height as the logo, so it fills a gap instead of leaving a dip"><i style="background:'+esc(colorOf(st.body).hex)+';outline:2px dashed #f59e0b"></i>Raised tile color</button>';
     const slots=pic.clusters.map((cl,k)=>{return '<div class="pslot"><span class="pdet" style="background:'+cl.hex+'" title="Color found in the picture"></span><span class="parr">use</span><span class="psw"><button type="button" class="pcs" data-sk="'+k+'" data-sc="__tile" aria-pressed="'+(!!pic.tile[k])+'" aria-label="Color '+(k+1)+': tile color" title="Tile color (same as the tray): not printed in a separate color" style="background:'+esc(colorOf(st.body).hex)+';border:1px dashed #9ca3af"></button>'+pal.map(c=>'<button type="button" class="pcs" data-sk="'+k+'" data-sc="'+esc(c.id)+'" aria-pressed="'+(pic.slot[k]===c.id&&!pic.tile[k])+'" aria-label="Color '+(k+1)+': '+esc(c.name)+'" title="'+esc(c.name)+'" style="background:'+esc(c.hex)+'"></button>').join('')+'</span></div>';}).join('');
+    const addRow='<div class="bact" style="margin:6px 0 2px;gap:6px" role="group" aria-label="Add a color"><button type="button" class="mini" id="picAddSlot"'+(pic.clusters.length>=MAXFIL?' disabled':'')+' title="Add another color you can paint with. Click it in Brush, then click parts of the preview.">+ Add color</button><input type="color" id="picNewHex" value="'+(pic._nh||'#e4121c')+'" aria-label="New color" style="width:34px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none"><button type="button" class="mini" id="picAddPal" title="Add this color to your spool list and use it for the selected color">Add to my colors</button><span class="note" style="margin:0">'+pic.clusters.length+' of '+MAXFIL+' colors</span></div>';
     const fwSel='<div class="bsl"><label class="bl">Fill with<select id="picFillWith"><option value="-2"'+(!(pic.fwith>=0)?' selected':'')+'>Raised tile color</option>'+pic.clusters.map((_,k)=>'<option value="'+k+'"'+(pic.fwith===k?' selected':'')+'>'+esc(colorOf(pic.slot[k]||pal[0].id).name)+'</option>').join('')+'</select></label></div>';const tools='<div class="bact" role="group" aria-label="Edit tool" style="margin-top:8px"><b style="font-size:12px">Edit</b>'+[['pick','Pick parts'],['fillgap','Fill a gap'],['lasso','Fill area'],['move','Move'],['draw','Draw'],['erase','Erase']].map(([v,l])=>'<button type="button" class="mini bb" data-ptool="'+v+'" aria-pressed="'+(pic.tool===v)+'">'+l+'</button>').join('')+'<button type="button" class="mini" id="picUndo"'+(pic.undo.length?'':' disabled')+'>Undo</button></div>'+(pic.tool==='fillgap'?fwSel+'<div class="bsl"><label class="bl">Largest gap to fill, mm<input type="range" id="picFgW" min=".4" max="5" step=".1" value="'+pic.fgw+'"><output>'+(+pic.fgw).toFixed(1)+'</output></label></div><p class="note" style="margin:0 0 6px">Click inside a gap or channel between the colored parts. It finds the smallest closed area around the spot (up to the size above) and fills it with <b>Raised tile color</b>, so the gap prints as a flat tile-colored plateau level with the logo. Click again to add more. Undo removes the last one, and Erase or Pick with Empty removes any.</p>':'')+(pic.tool==='lasso'?fwSel+'<p class="note" style="margin:0 0 6px"><b>Fill area:</b> drag a loop around the gaps you want filled (it closes itself when you let go). Every empty space inside the loop, open channels included, becomes the <b>Fill with</b> color (Raised tile color by default), level with the logo. Colored parts are never covered. Loop only the spots you want. Undo removes the last fill, and Erase or Pick with Empty removes any.</p>':'')+(pic.tool==='move'?'<div class="bsl"><label class="bl">Drag moves<select id="picMoveMode"><option value="part"'+(pic.moveMode==='part'?' selected':'')+'>Just the part I grab</option><option value="color"'+(pic.moveMode==='color'?' selected':'')+'>All parts of its color</option><option value="all"'+(pic.moveMode==='all'?' selected':'')+'>The whole image</option></select></label><button type="button" class="mini" id="picCenter">Center the image</button></div><p class="note" style="margin:0 0 6px">Drag on the preview to move. Undo puts it back.</p>':'')+(pic.tool==='draw'||pic.tool==='erase'?'<div class="bsl"><label class="bl">Pen size<input type="range" id="picTsz" min=".006" max=".08" step=".002" value="'+pic.tsz+'"></label></div><p class="note" style="margin:0 0 6px">'+(pic.tool==='draw'?'Drag on the preview to draw a line in the selected color. With Empty selected, drawing erases.':'Drag on the preview to erase.')+' Changing Colors, Detail or Smoothness re-traces and clears your edits.</p>':'')+'<div class="bsl"><label class="bl">Fill small gaps<input type="range" id="picGf" min="0" max=".05" step=".0025" value="'+pic.gf+'"></label></div><p class="note" style="margin:0 0 6px">Fill small gaps closes thin spaces and small holes between the colored parts, using the color of the part they touch.</p><div class="bsl"><label class="bl">Printed logo width, mm<input type="number" id="picMm" min="5" max="80" step="1" value="'+(pic.mm||picMmDef())+'" style="width:70px"></label><label class="bl">Minimum line width, mm<input type="range" id="picMw" min="0" max="1.2" step=".05" value="'+pic.mw+'"></label></div><label class="check" style="margin:2px 0"><input type="checkbox" id="picThin"'+(pic.showThin?' checked':'')+'> Highlight parts thinner than the minimum (red)</label><p class="note" style="margin:0 0 6px">Lines thinner than the minimum are widened so they print cleanly. 0.5 mm or more prints reliably with a 0.4 mm nozzle. The red highlight shows how wide your strokes are: raise the minimum until the thin parts turn red, and that is their width.</p>';
     const cropBtns=pic.svgText?'':'<button type="button" class="mini" id="picCrop" aria-pressed="'+pic.cropMode+'" title="Drag a box on the picture to keep only that part">'+(pic.cropMode?'Drag on the picture…':'Crop')+'</button>'+(pic.crop?'<button type="button" class="mini" id="picUncrop">Reset crop</button>':'');
     const bgBtn=pic.svgText?'':'<button type="button" class="mini" id="picPick" aria-pressed="'+pic.pickMode+'" title="Tap the picture below to choose the background color">'+(pic.pickMode?'Tap the background…':'Pick background')+'</button>'+(pic.bgPick?'<button type="button" class="mini" id="picAuto">Auto</button>':'');
-    ctl='<div class="blr"'+(pic.shape?' hidden':'')+'><div class="bhd"><b>Colors</b><span class="seg" role="group" aria-label="Number of colors">'+[1,2,3].map(n=>'<button type="button" data-pk="'+n+'" aria-pressed="'+(pic.K===n)+'">'+n+'</button>').join('')+'</span><label class="check" style="margin:0"><input type="checkbox" id="picRm"'+(pic.rm?' checked':'')+'> Remove background</label>'+(pic.rm?bgBtn:'')+'</div>'
+    ctl='<div class="blr"'+(pic.shape?' hidden':'')+'><div class="bhd"><b>Colors</b><span class="seg" role="group" aria-label="Number of colors">'+[1,2,3,4,5].map(n=>'<button type="button" data-pk="'+n+'" aria-pressed="'+(pic.K===n)+'">'+n+'</button>').join('')+'</span><label class="check" style="margin:0"><input type="checkbox" id="picRm"'+(pic.rm?' checked':'')+'> Remove background</label>'+(pic.rm?bgBtn:'')+'</div>'
      +'<div class="bsl">'+(pic.svgText?'<span class="bl">Vector file: shapes and colors come from the SVG</span>':'<label class="bl">Detail<input type="range" id="picRes" min="120" max="800" step="20" value="'+pic.res+'"></label><label class="bl">Smoothness<input type="range" id="picSm" min="0" max="5" step=".2" value="'+pic.smooth+'"></label>')+'<label class="bl">Remove specks<input type="range" id="picSp" min="0" max="80" step="2" value="'+pic.speck+'"></label></div></div>'
      +(pic.disp&&!pic.svgText?'<div class="origtools">'+cropBtns+'<span class="seg" role="group" aria-label="Zoom the picture"><button type="button" id="picZo" title="Zoom out" aria-label="Zoom out">−</button><button type="button" id="picZf" title="Show the whole picture">Fit</button><button type="button" id="picZi" title="Zoom in" aria-label="Zoom in">+</button></span>'+(pic.crop?'<button type="button" class="mini" id="picZc" title="Zoom in on the crop region">Zoom to crop</button>':'')+(pic.zoom>1?'<span class="note" style="margin:0">'+pic.zoom.toFixed(1)+'x, drag or scroll to look around</span>':'')+'</div><div class="origscroll" id="picScroll"><div class="origwrap" id="picWrap"'+(pic.pickMode||pic.cropMode?' data-act="1"':'')+(pic.zoom>1?' style="display:block;width:'+pic.zoom*100+'%;max-width:none"':'')+'><canvas id="picCv" class="origcv" width="'+pic.disp.w+'" height="'+pic.disp.h+'"'+(pic.zoom>1?' style="max-height:none;width:100%"':'')+' aria-label="Original picture"></canvas><div class="cropbox" id="picBox"'+(pic.crop?' style="left:'+pic.crop.x*100+'%;top:'+pic.crop.y*100+'%;width:'+pic.crop.w*100+'%;height:'+pic.crop.h*100+'%"':' hidden')+'></div></div></div>':'')
-     +(regs.length?'<div class="blr"><div class="bhd"><b>Print colors</b><span class="note" style="margin:0">left: found in picture, right: color to use</span></div>'+slots+'</div><p class="note" style="margin:0 0 6px">'+regs.length+' parts found. To change just one part, pick a color below, then click that part in the preview. <b>Empty</b> shows the tile color. To fill an empty space inside the artwork, pick a color and click that space.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div>'+tools+'<div class="bact" style="margin-top:8px"><input type="text" id="picName" placeholder="Name" value="'+esc(pic.name)+'" maxlength="28" aria-label="Logo name"><button type="button" class="primary" id="picSave">Save and use</button><button type="button" class="mini" id="picDl">Download SVG</button></div><p class="note" style="margin:6px 0 0">Saved to your Logo set and put on '+(pic.fromG!=null?'the row you opened it from':'your last token row')+'. Each color you use counts toward the 4 filaments.</p>':'')
+     +(regs.length?'<div class="blr"><div class="bhd"><b>Print colors</b><span class="note" style="margin:0">left: found in picture, right: color to use</span></div>'+slots+addRow+'</div><p class="note" style="margin:0 0 6px">'+regs.length+' parts found. To change just one part, pick a color below, then click that part in the preview. <b>Empty</b> shows the tile color. To fill an empty space inside the artwork, pick a color and click that space.</p><div class="bact" role="group" aria-label="Brush">'+brush+'</div>'+tools+'<div class="bact" style="margin-top:8px"><input type="text" id="picName" placeholder="Name" value="'+esc(pic.name)+'" maxlength="28" aria-label="Logo name"><button type="button" class="primary" id="picSave">Save and use</button><button type="button" class="mini" id="picDl">Download SVG</button></div><p class="note" style="margin:6px 0 0">Saved to your Logo set and put on '+(pic.fromG!=null?'the row you opened it from':'your last token row')+'. Each color you use counts toward the 5 filaments (the tile color is one of them).</p>':'')
      +(pic.err?'<p class="note" style="color:var(--bad)">'+esc(pic.err)+'</p>':'');
   }
   const fills=picFills().filter(f=>f.k>=0);
@@ -2807,7 +2809,7 @@ function renderPic(onlyPrev){
 }
 function picSave(){
   const AL=picAll(),used=[...new Set(AL.filter(r=>r.k>=0).map(r=>r.k))].sort();if(!used.length){msg('Give at least one part a color first.','warn');return;}
-  const idx=new Map(used.map((k,i)=>[k,i])),layers=used.map(k=>({k:idx.get(k),parts:AL.filter(r=>r.k===k).map(r=>r.poly.map(ring=>ring.slice(0,-1)))}));const RT=pic.regions.filter(r=>r.k===-2);if(RT.length&&layers.length<4)layers.push({k:layers.length,parts:RT.map(r=>r.poly.map(ring=>ring.slice(0,-1)))});
+  const idx=new Map(used.map((k,i)=>[k,i])),layers=used.map(k=>({k:idx.get(k),parts:AL.filter(r=>r.k===k).map(r=>r.poly.map(ring=>ring.slice(0,-1)))}));const RT=pic.regions.filter(r=>r.k===-2);if(RT.length&&layers.length<MAXFIL)layers.push({k:layers.length,parts:RT.map(r=>r.poly.map(ring=>ring.slice(0,-1)))});
   const name=((document.querySelector('#picName').value||'Picture logo').trim()).slice(0,28),id='ml'+Date.now().toString(36);
   const sh={id,name,parts:layers.flatMap(l=>l.parts),ml:layers,builtin:false};SHAPES[id]=sh;st.custom.push({id,name,parts:sh.parts,ml:sh.ml});addToLogoSet(id);
   const lc=used.map(k=>pic.slot[k]);if(layers.length>used.length)lc.push(st.body);
@@ -2855,6 +2857,17 @@ function picFile(f){if(!f||!(/^image\//.test(f.type)||/\.svg$/i.test(f.name))){m
     if(e.target.id==='picAuto'){pic.bgPick=null;pic.pickMode=false;picRun();return;}
     if(e.target.id==='picCv'&&pic.pickMode&&pic.disp){const cv=e.target,r=cv.getBoundingClientRect(),W=pic.disp.w,H=pic.disp.h,x=Math.floor((e.clientX-r.left)/r.width*W),y=Math.floor((e.clientY-r.top)/r.height*H);
       if(x>=0&&y>=0&&x<W&&y<H){const i=(y*W+x)*4,dd=pic.disp.d;if(dd[i+3]>=128){pic.bgPick=[dd[i],dd[i+1],dd[i+2]];pic.rm=true;pic.pickMode=false;picRun();}}return;}
+    if(e.target.id==='picAddSlot'){
+      if(pic.clusters.length>=MAXFIL){msg('Up to '+MAXFIL+' colors in one design (tile color included).','warn');return;}
+      const hx=(d.querySelector('#picNewHex')||{}).value||'#e4121c',k=pic.clusters.length,pal=st.palette.filter(c=>c.id!==st.body),used=new Set(Object.values(pic.slot));
+      pic.clusters.push({id:k,k,hex:hx,added:true});
+      const c=pal.find(c=>!used.has(c.id))||pal[k%pal.length];pic.slot[k]=c.id;pic.slotSet=true;pic.brush=k;
+      msg('Color added. Pick its print color on the right, then click the parts of the preview you want in it.','ok');renderPic();return;}
+    if(e.target.id==='picAddPal'){
+      const hx=(d.querySelector('#picNewHex')||{}).value||'#e4121c',id='c'+Date.now().toString(36);
+      st.palette.push({id,name:'Custom '+(st.palette.length+1),hex:hx});
+      if(pic.brush>=0&&pic.clusters[pic.brush]){pic.slot[pic.brush]=id;delete pic.tile[pic.brush];pic.slotSet=true;}
+      pic._nh=hx;refresh({lists:true});renderPic();return;}
     const pb=e.target.closest('[data-pbrush]');if(pb){pic.brush=+pb.dataset.pbrush;renderPic();return;}
     const rg=e.target.closest('[data-pri]');if(rg){pic.regions[+rg.dataset.pri].k=pic.brush;renderPic();return;}
     {const sv=e.target.closest('svg.bprev');
@@ -2962,7 +2975,7 @@ async function loadLogoLib(){
 function logoThumb(c){
   const pd=ps=>ps.map(p=>p.map(r=>'M'+r.map(q=>(q[0]).toFixed(3)+' '+(q[1]).toFixed(3)).join('L')+'Z').join('')).join('');
   const ml=c.ml&&c.ml.length;
-  const body=ml?c.ml.map(l=>'<path fill="'+LCOL[l.k%3]+'" fill-rule="evenodd" d="'+pd(l.parts)+'"/>').join(''):'<path fill="#334155" fill-rule="evenodd" d="'+pd(c.parts||[])+'"/>';
+  const body=ml?c.ml.map(l=>'<path fill="'+LCOL[l.k%LCOL.length]+'" fill-rule="evenodd" d="'+pd(l.parts)+'"/>').join(''):'<path fill="#334155" fill-rule="evenodd" d="'+pd(c.parts||[])+'"/>';
   return '<svg viewBox="-.55 -.55 1.1 1.1" width="48" height="48" aria-hidden="true">'+body+'</svg>';
 }
 function renderLogoLib(){
@@ -3152,8 +3165,9 @@ window.__designer={plateLayout,trayBox,trayGeom,trayLayers,flipPieces,lineIds:()
     [['Tile height',st.TH],['Tray floor',st.trayFloor],[st.inlay?'Logo depth':'Raised height',st.inlay?st.logoDepth:st.logoH]].forEach(([n,v])=>{if(v!=null&&!gridOk(+v))checks.push({sev:'amber',t:n+' is '+(+v)+' mm, which is not a multiple of '+lh+' mm. Press Reset print settings or move the slider so it lands on whole layers.'});});
     const res=layersFor('solved');let tray=null;try{tray=trayLayers();}catch(e){}
     const hexes=new Set();res.layers.concat(tray?tray.layers:[]).forEach(l=>{if(l.mp.length)hexes.add(l.hex);});
-    if(hexes.size>4)checks.push({sev:'red',t:'This design uses '+hexes.size+' different filaments. The AMS holds 4.'});
-    else checks.push({sev:'ok',t:'Filaments used: '+hexes.size+' (limit 4).'});
+    if(hexes.size>MAXFIL)checks.push({sev:'red',t:'This design uses '+hexes.size+' different filaments. The limit here is '+MAXFIL+'.'});
+    else if(hexes.size>4)checks.push({sev:'amber',t:'Filaments used: '+hexes.size+'. One AMS holds 4, so the 5th needs a second AMS or a manual swap.'});
+    else checks.push({sev:'ok',t:'Filaments used: '+hexes.size+' (fits one AMS).'});
     const raised=!st.inlay,face=st.face==='down'&&(st.minFeat>0);
     const scan=async(sc,layers)=>{
       for(const L of layers){
