@@ -1168,7 +1168,7 @@ document.addEventListener('click', async e=>{ const b=e.target.closest('[data-ca
 const stakeText = Mx => [Mx.wager>0?money(Mx.wager):'', Mx.note||''].filter(Boolean).join(' · ');
 async function openSaved(id){
   const hop = m => { const d=m.data||{}, lg=d.lg||'nfl'; if((d.d||m.date)===DATE && lg===LG) return false;
-    location.replace(`${lg==='cfb'?'college.html':'index.html'}?date=${d.d||m.date}${d.w?'&week='+d.w:''}#id=${id}`); return true; };
+    location.replace(`${lg==='cfb'?'college.html':(d.d||m.date)==='20261225'?'christmas.html':'index.html'}?date=${d.d||m.date}${d.w?'&week='+d.w:''}#id=${id}`); return true; };
   { const c0=C.get('m-'+id); if(c0 && hop(c0)) return; }
   const cached=C.get('m-'+id), have=x=>x && toM(x).R.flat().every(pid=>PL[pid]);
   if(cached && GAMES.length && have(cached)){
