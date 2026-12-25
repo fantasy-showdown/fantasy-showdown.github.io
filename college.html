@@ -779,7 +779,13 @@ function wpSeries(R, q){
   const tEnd=Math.min(Date.now(), Math.max(...gids.map(g=>{ const a=W[g]; return G[g].state==='post'&&a ? a[a.length-1][0] : Date.now(); })));
   const saveG=GAMES.map(g=>[g,g.state,g.period,g.clock]), saveP=ids.map(id=>[id,PL[id].pts]), out=[];
   try{
-    for(let t=t0; t<=tEnd+1; t+=5*60000){
+    // only replay while a rostered game is being played (skip overnight / between-day gaps), and cap the work at ~180 points
+    const iv=gids.map(g=>{ const k=new Date(G[g].date).getTime(), a=W[g]; return [k, G[g].state==='post' ? (a?a[a.length-1][0]:k+3.3*3600000) : Date.now()]; }).filter(x=>x[0]<=tEnd).sort((x,y)=>x[0]-y[0]);
+    const U=[]; iv.forEach(([s0,e0])=>{ const l=U[U.length-1]; if(l && s0<=l[1]) l[1]=Math.max(l[1],e0); else U.push([s0,e0]); });
+    const live=U.reduce((n,[s0,e0])=>n+Math.max(0,Math.min(e0,tEnd)-s0),0), step=Math.max(5*60000, live/180), TS=[];
+    U.forEach(([s0,e0])=>{ const e1=Math.min(e0,tEnd); for(let t=s0; t<e1; t+=step) TS.push(t); TS.push(e1); });
+    if(!TS.length) TS.push(t0);
+    for(const t of TS){
       gids.forEach(gid=>{ const g=G[gid], pr=progAt(gid,t);
         if(pr==null){ g.state='pre'; } else if(pr>=1 && G[gid]){ g.state='post'; } else { g.state='in'; const el=pr*3600, per=Math.min(4,Math.floor(el/900)+1); g.period=per; g.clock=Math.max(0,per*900-el); } });
       ids.forEach(id=>{ const p=PL[id], g=G[p.gid], pr=progAt(p.gid,t), off=saveP.find(x=>x[0]===id)[1]||0;
