@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sunday Showdown</title>
-<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin><link rel="preconnect" href="https://site.api.espn.com" crossorigin><link rel="preconnect" href="https://lm-api-reads.fantasy.espn.com" crossorigin>
+<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://script.googleusercontent.com" crossorigin><link rel="preconnect" href="https://site.web.api.espn.com" crossorigin><link rel="preconnect" href="https://lm-api-reads.fantasy.espn.com" crossorigin>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏈</text></svg>">
 <style>
   :root{
@@ -248,7 +248,7 @@ const dOf = x => new Date(+x.slice(0,4),+x.slice(4,6)-1,+x.slice(6,8),12), addD=
 const HOLI = LG==='nfl' && [1,2,3].some(n=>addD(DATE,-n).slice(4)==='1225');
 const DATES = Q.get('one') ? [DATE] : HOLI ? [-3,-2,-1,0,1].map(n=>addD(DATE,n)) : (()=>{ const d=new Date(+DATE.slice(0,4),+DATE.slice(4,6)-1,+DATE.slice(6,8),12), o=new Date(d); o.setDate(o.getDate()+(LG==='cfb'?-1:1)); return LG==='cfb'?[ymd(o),DATE]:[DATE,ymd(o)]; })();
 const WEEK = +(Q.get('week') || Math.round((Date.UTC(+DATE.slice(0,4),+DATE.slice(4,6)-1,+DATE.slice(6,8)) - Date.UTC(2026,10,29))/604800000) + 12);  // ESPN Fantasy scoring period (NFL)
-const ESPN = `https://site.api.espn.com/apis/site/v2/sports/football/${LG==='cfb'?'college-football':'nfl'}`;
+const ESPN = `https://site.web.api.espn.com/apis/site/v2/sports/football/${LG==='cfb'?'college-football':'nfl'}`;
 const SEASON = 2026;
 const POS = {1:'QB',2:'RB',3:'WR',4:'TE',5:'K',16:'DST'};
 const BAD = new Set(['OUT','INJURY_RESERVE','SUSPENSION','DOUBTFUL']);   // never auto-picked

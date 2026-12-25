@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pick'em</title>
-<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://site.api.espn.com" crossorigin>
+<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://site.web.api.espn.com" crossorigin>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏈</text></svg>">
 <style>
   :root{--ink:#15171b;--mute:#6b7280;--line:#e5e1d8;--soft:#efece6;--bg:#f6f4f0;--card:#fff;--win:#15803d;--lose:#b91c1c;--acc:#1d4ed8}
@@ -143,8 +143,8 @@ const poolId=()=>(location.hash.match(/p=([A-Za-z0-9]+)/)||[])[1];
 const D=()=>{ const d=POOL ? POOL.data : SLATES[CFG.slate]; return {...d, dates:d.dates||[d.date]}; };
 
 async function loadGames(lg, dates){
-  const url = date => lg==='nfl' ? `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=${date}`
-    : `https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates=${date}&groups=80&limit=100`;
+  const url = date => lg==='nfl' ? `https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard?dates=${date}`
+    : `https://site.web.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates=${date}&groups=80&limit=100`;
   const all=await Promise.all([].concat(dates).map(d=>fetch(url(d)).then(r=>r.json()).catch(()=>({events:[]})))), seen=new Set();
   GAMES=all.flatMap(j=>j.events||[]).filter(e=>!seen.has(e.id) && seen.add(e.id)).map(e=>{ const c=e.competitions[0], t=(e.status||{}).type||{};
     const side=x=>({id:String(x.team.id), abbr:x.team.abbreviation, name:x.team.shortDisplayName||x.team.displayName, score:x.score, rank:(x.curatedRank||{}).current, win:!!x.winner, q:(x.linescores||[]).map(l=>+l.value||0), logo:x.team.logo||'', rec:((x.records||[])[0]||{}).summary||''});
@@ -170,7 +170,7 @@ const lineOf=g=>POOL && POOL.data.lines && POOL.data.lines[g.id]!=null ? POOL.da
 // who scored first: from ESPN play-by-play once a game is under way
 async function loadFirst(){ const needP=props().some(p=>p==='dst'||p==='safety'), now=Date.now();
   await Promise.all(inPool().filter(g=>g.state!=='pre' && ((!FIRST[g.id] && cols().includes('f')) || (needP && !(PLAYS[g.id]&&PLAYS[g.id].done) && !(PLAT[g.id]>now-110000)))).map(async g=>{
-  try{ PLAT[g.id]=now; const j=await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/${D().lg==='nfl'?'nfl':'college-football'}/summary?event=${g.id}`).then(r=>r.json());
+  try{ PLAT[g.id]=now; const j=await fetch(`https://site.web.api.espn.com/apis/site/v2/sports/football/${D().lg==='nfl'?'nfl':'college-football'}/summary?event=${g.id}`).then(r=>r.json());
     const sps=j.scoringPlays||[], sp=sps[0]; if(sp && sp.team) FIRST[g.id]=String(sp.team.id);
     PLAYS[g.id]={done:g.state==='post', list:sps.map(p=>({t:((p.type||{}).text||'')+' '+(p.text||''), ty:(p.type||{}).text||'', team:(p.team||{}).abbreviation||'', q:(p.period||{}).number||0}))}; }catch(e){} })); }
 const props=()=>{ if(!POOL) return PORDER.filter(k=>CFG.props[k]); const a=[...(POOL.data.props||[]), ...Object.keys(POOL.paid||{}).filter(k=>k.startsWith('@prop|')).map(k=>k.slice(6))]; return PORDER.filter(k=>a.includes(k)); };

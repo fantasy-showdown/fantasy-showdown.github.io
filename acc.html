@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ACC Pick'em</title>
-<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://site.api.espn.com" crossorigin>
+<link rel="preconnect" href="https://script.google.com" crossorigin><link rel="preconnect" href="https://site.web.api.espn.com" crossorigin>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏈</text></svg>">
 <style>
   :root{--ink:#15171b;--mute:#6b7280;--line:#e5e1d8;--bg:#f6f4f0;--card:#fff;--win:#15803d;--lose:#b91c1c;--acc:#013ca6}
@@ -62,7 +62,7 @@ let GAMES=[], POOL=null, ENTRIES={}, MINE={}, TB='', DIRTY=false, timer=null;
 const poolId=()=>(location.hash.match(/p=([A-Za-z0-9]+)/)||[])[1];
 
 async function loadGames(){
-  const j=await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates=${DATE}&groups=1&limit=100`).then(r=>r.json());
+  const j=await fetch(`https://site.web.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?dates=${DATE}&groups=1&limit=100`).then(r=>r.json());
   GAMES=(j.events||[]).map(e=>{ const c=e.competitions[0], st=e.status||{}, t=st.type||{};
     const side=x=>({id:String(x.team.id), abbr:x.team.abbreviation, name:x.team.shortDisplayName||x.team.displayName, logo:x.team.logo, score:x.score, rank:(x.curatedRank||{}).current, rec:((x.records||[])[0]||{}).summary||'', win:!!x.winner, acc:String(x.team.conferenceId)==='1'});
     const home=c.competitors.find(x=>x.homeAway==='home'), away=c.competitors.find(x=>x.homeAway==='away');
