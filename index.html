@@ -100,6 +100,7 @@
   .rslot{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);padding:7px 10px 3px;display:flex;justify-content:space-between;background:#fbfaf7;border-top:1px solid var(--soft)}
   .bh{margin:14px 2px 6px;font-size:15px} details.arch{margin-top:14px} details.arch>summary{cursor:pointer;padding:10px 12px;background:#fff;border:1px solid var(--line,#e5e2da);border-radius:12px;list-style:none;margin-bottom:8px} details.arch>summary::before{content:'▸ ';color:#999} details.arch[open]>summary::before{content:'▾ '}
   .nv{font-size:13.5px;line-height:1.45;margin-top:8px;background:#faf9f6;border:1px solid #ece9e2;border-radius:10px;padding:9px 11px}
+  .betedit{margin:0 0 10px;background:#fff;border:1px solid var(--line,#e5e2da);border-radius:12px;padding:9px 12px;font-size:14px} .betedit summary{cursor:pointer;font-weight:700} .betedit input{font-size:16px;padding:8px;border:1px solid #d6d3cc;border-radius:8px}
   .spk{display:block;width:100%;max-width:160px;height:20px;margin-top:3px} .rgrid .spk{height:16px}
   .rp{display:grid;grid-template-columns:28px 1fr auto;gap:7px;align-items:center;padding:6px 10px;border-top:1px solid #f4f2ee;cursor:pointer}
   .rp img{width:28px;height:21px;object-fit:cover;object-position:top;border-radius:3px;background:#f0ede7}
@@ -1151,6 +1152,14 @@ const playersOf = Mx => Mx.k>2 ? Object.values(Mx.seats).filter((x,i,a)=>x && a.
   : [{key:Mx.kA, name:Mx.nA}, {key:Mx.kB, name:Mx.nB}].filter(x=>x.key);
 const kicked = Mx => Mx.R.flat().some(id=>PL[id] && G[PL[id].gid] && G[PL[id].gid].state!=='pre');
 // "Call it off" strip: before kickoff any player can ask; once everyone agrees the matchup is cancelled, nothing owed.
+// the builder can add or change the bet until the matchup is final
+function betEditHtml(M){ if(!ME || !M || ME.key!==M.byKey || !['open','set'].includes(M.status)) return '';
+  return `<details class="betedit"><summary>✏️ ${M.wager>0?'Change the bet':'Add a bet'}</summary><div class="row" style="gap:6px;margin-top:8px"><input id="betamt" type="number" min="0" step="1" inputmode="numeric" value="${M.wager||''}" placeholder="Amount in $" style="flex:1"><button class="btn sm" id="betsave" data-id="${esc(M.id)}">Save</button></div><div class="muted" style="font-size:12px;margin-top:4px">${M.k>2?'Each player puts in this amount; the winner takes the pot.':'The loser pays the winner this amount.'} Everyone in the matchup sees the new amount. Set 0 for no bet.</div></details>`; }
+document.addEventListener('click', async e=>{ const b=e.target.closest && e.target.closest('#betsave'); if(!b || !ME) return;
+  const w=Math.max(0, Math.round(+($('#betamt').value||0))); b.disabled=true; b.textContent='Saving…';
+  const r=await api({action:'ssWager', id:b.dataset.id, key:ME.key, wager:w}).catch(()=>({ok:false}));
+  if(!r.ok){ toast(r.error||'Could not save the bet'); b.disabled=false; b.textContent='Save'; return; }
+  C.set('m-'+b.dataset.id, r.m); toast(w>0?`Bet set to ${money(w)}`:'Bet removed'); setTimeout(()=>location.reload(), 500); });
 function callOffHtml(Mx){
   if(!ME || Mx.status!=='set' || kicked(Mx)) return '';
   const P=playersOf(Mx); if(!P.some(p=>p.key===ME.key)) return '';
@@ -1200,7 +1209,7 @@ function renderChooseMulti(){
   const open=M.R.map((_,i)=>!M.seats[i]);
   $('#title').textContent = mineB ? 'Waiting on your group' : seated ? "You're in — waiting on the others" : 'Pick your roster';
   $('#subtitle').textContent = `${M.by}'s ${M.k}-way ${M.mn||''} matchup. Every roster has the same positions and matching projections. ${M.by} gets the last roster nobody takes.`;
-  app.innerHTML = (stake?`<div class="betstrip">💵 ${M.wager>0?`${money(M.wager)} each · pot ${money(M.wager*M.k)}`:''}${M.note?' · '+esc(M.note):''}</div>`:'') +
+  app.innerHTML = (stake?`<div class="betstrip">💵 ${M.wager>0?`${money(M.wager)} each · pot ${money(M.wager*M.k)}`:''}${M.note?' · '+esc(M.note):''}</div>`:'') + betEditHtml(M) +
     `<div class="card">${shareBox(location.href, `${Object.keys(M.seats).length} of ${M.k-1} spots taken. Share this link with the group.`)}<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="recheck">↻ Check again</button>${mineB?'<button class="btn ghost sm" id="cancelm">Cancel matchup</button>':''}${!mineB&&!seated?'<button class="btn sm" id="flip">🪙 Flip for it</button>':''}</div></div>` +
     slotChartK(M.R, {names:seatNames(M)}) +
     rosterGrid(M.R, {mode:'preview', take: open.map(o=>o && !mineB && !seated), taken:M.R.map((_,i)=>M.seats[i]?M.seats[i].name:'')});
@@ -1261,7 +1270,7 @@ function paintLiveMulti(){
     const v=ids=> gs.some(g=>g.state!=='pre') ? f(ids).reduce((x,id)=>x+(PL[id].pts||0),0) : f(ids).reduce((x,id)=>x+liveProj(PL[id]),0);
     return `<div class="slotc"><div class="t"><span>${s.n}</span>${st}</div><div class="v" style="flex-wrap:wrap;gap:6px">${R.map((r,i)=>`<span style="color:${RC[i]}">${fmt(v(r))}</span>`).join('')}</div><div>${watchLine(R,s.k)}</div></div>`; }).join('');
   $('#feed').innerHTML = feedHtml(R, names);
-  if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M);
+  if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M) + betEditHtml(M);
   if($('#hamcard') && !HAMDIRTY){ const ms=ME?Object.keys(M.seats||{}).find(x=>M.seats[x]&&M.seats[x].key===ME.key):null; $('#hamcard').innerHTML=hamCard(M, ms!=null?E.base[+ms]:[], ms!=null?ME.key:null); wireHam(M, paintLiveMulti); }
   recordWP(wp, started);
   $('#wpchart').innerHTML = wpChart(wp, started, names, preWP(R), started ? wpSeries(R) : null, rGames(R.flat()));
@@ -1277,7 +1286,7 @@ function renderChooseSaved(){
   $('#title').textContent = mine ? 'Waiting on your opponent' : 'Pick your roster';
   $('#subtitle').textContent = mine ? `${M.oppName||'Your opponent'} picks a roster — you get the other one. This page switches to the live scoreboard once they do.`
      : `${M.by} built ${M.mn?'a '+M.mn+' matchup':'this matchup'}${M.oppName?' for '+M.oppName:''}. Both rosters have the same positions and are balanced on ESPN projections. Pick one — ${M.by} gets the other.`;
-  app.innerHTML = (stake?`<div class="betstrip">💵 On the line: ${esc(stake)}</div>`:'') +
+  app.innerHTML = (stake?`<div class="betstrip">💵 On the line: ${esc(stake)}</div>`:'') + betEditHtml(M) +
     ((M.hm||[]).length ? `<div class="muted" style="margin:0 0 8px">🔨 This matchup has hammers (${M.hm.map(m=>m+'x').join(', ')}). After you pick, put them on your own players on the live page, any time before each player's kickoff.</div>` : '') +
     (!mine ? `<div class="row" style="margin-bottom:10px"><button class="btn ghost" id="flip" style="flex:1">🪙 Can't decide? Flip for it</button>${ME&&M.oppKey===ME.key?'<button class="btn ghost" id="decline">Decline</button>':''}</div>` : '') +
     (mine ? `<div class="card">${shareBox(location.href, 'Send this link to '+(M.oppName||'your opponent')+' if you haven\'t yet.')}<div class="row" style="margin-top:10px"><button class="btn ghost sm" id="recheck">↻ Check again</button><button class="btn ghost sm" id="cancelm">Cancel matchup</button></div></div>` : '') +
@@ -1423,7 +1432,7 @@ function paintLive(){
     const v=k=> gs.some(g=>g.state!=='pre') ? f(k).reduce((x,id)=>x+(PL[id].pts||0),0) : f(k).reduce((x,id)=>x+liveProj(PL[id]),0);
     return `<div class="slotc"><div class="t"><span>${s.n}</span>${st}</div><div class="v"><span class="a">${fmt(v('A'))}</span><span class="b">${fmt(v('B'))}</span></div><div>${watchLine([R.A,R.B], s.k)}</div></div>`; }).join('');
   $('#feed').innerHTML = feedHtml([R.A,R.B], [M.nA, M.nB]);
-  if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M);
+  if($('#calloff')) $('#calloff').innerHTML = callOffHtml(M) + betEditHtml(M);
   if($('#hamcard') && !HAMDIRTY){ const mine=!ME?null:ME.key===M.kA?R.baseA:ME.key===M.kB?R.baseB:null; $('#hamcard').innerHTML=hamCard(M, mine||[], mine?ME.key:null); wireHam(M, paintLive); }
   $('#views').textContent = M.views ? `👀 ${M.views} view${M.views===1?'':'s'}${M.viewers>1?` · ${M.viewers} people`:''}` : '';
   setSpark([...R.A,...R.B]); $('#rosters').innerHTML = rosterCols(R.A, R.B, {names:[M.nA, M.nB], mode:'live', swaps:R.swaps});
