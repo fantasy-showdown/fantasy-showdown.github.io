@@ -255,7 +255,7 @@ const BAD = new Set(['OUT','INJURY_RESERVE','SUSPENSION','DOUBTFUL']);   // neve
 const GONE = new Set(['OUT','INJURY_RESERVE','SUSPENSION']);             // can't be picked at all
 const dayName = x => ({'1224':'Christmas Eve','1225':'Christmas Day'})[x.slice(4)] || dOf(x).toLocaleDateString('en-US',{weekday:'long'});
 const SLOTS = LG==='cfb' ? [{k:'fri',n:'Friday night'},{k:'early',n:'Noon games'},{k:'late',n:'Afternoon'},{k:'night',n:'Prime time'}]
-  : [...(HOLI ? [['thu',-3],['xfri',-2],['sat',-1]].flatMap(([d,n])=>[['early','early'],['late','afternoon'],['night','night']].map(([b,l])=>({k:d+'_'+b, n:dayName(addD(DATE,n))+' '+l}))) : []), {k:'early',n:'Early games'},{k:'late',n:'Late afternoon'},{k:'night',n:'Sunday night'},{k:'mon',n:'Monday night'}];
+  : [...(HOLI ? [{k:'thu',n:dayName(addD(DATE,-3))},{k:'xfri',n:dayName(addD(DATE,-2))},{k:'sat',n:dayName(addD(DATE,-1))}] : []), {k:'early',n:'Early games'},{k:'late',n:'Late afternoon'},{k:'night',n:'Sunday night'},{k:'mon',n:'Monday night'}];
 const ZERO = () => Object.fromEntries(SLOTS.map(s=>[s.k,0]));
 
 // page labels for the league and slate
@@ -286,9 +286,8 @@ const kickLocal = d => new Date(d).toLocaleTimeString([], {hour:'numeric', minut
 let GAMES = [], G = {}, TEAM = {}, PL = {}, LOADED=false;
 function slotOf(dateStr){ const t=new Date(dateStr), dow=new Date(t.getTime()-5*3600000).getUTCDay(), h=t.getUTCHours();   // day of week in Eastern time
   if(LG==='cfb' && dow===5) return 'fri'; if(LG==='nfl' && dow===1) return 'mon';
-  const b = h>=23 || h<6 ? 'night' : h>=20 ? 'late' : 'early';
-  if(LG==='nfl' && HOLI && dow>=4 && dow<=6) return ['thu','xfri','sat'][dow-4]+'_'+b;   // holiday days get their own early / afternoon / night windows
-  return b; }
+  if(LG==='nfl' && HOLI && dow>=4 && dow<=6) return ['thu','xfri','sat'][dow-4];
+  return h>=23 || h<6 ? 'night' : h>=20 ? 'late' : 'early'; }
 function clockSecs(st){ const c=(st.displayClock||'').match(/(\d+):(\d+)/); if(c) return +c[1]*60 + +c[2]; const m=(st.type&&st.type.shortDetail||'').match(/(\d+):(\d+)/); return m ? +m[1]*60 + +m[2] : 0; }
 function fracLeft(g){ if(!g || g.state==='pre') return 1; if(g.state==='post') return 0; const per=g.period||1; if(per>4) return 0.02; const left=((4-per)*900 + Math.min(900,g.clock||0))/3600; return Math.max(0.01, Math.min(1, left)); }
 // Last-visit cache: pages paint instantly from this device's saved copy, then refresh from ESPN/Google.
@@ -302,11 +301,7 @@ const take = (k, f) => { const p=PRE[k]; delete PRE[k]; return p || f(); };
 const savePL = () => C.set('pl'+LG+DATE+'-'+WEEK, Object.fromEntries(Object.entries(PL).filter(([k])=>!/x\d+$/.test(k))));
 function restoreCache(){ const sb=C.get('sb'+LG+DATE); if(!sb) return false; gamesFrom(sb); const pl=C.get('pl'+LG+DATE+'-'+WEEK); if(pl) Object.assign(PL, pl); return true; }
 async function loadGames(){
-  // one request for the whole slate (ESPN takes a date range), with a time limit; per-day requests only as a fallback
-  const q=LG==='cfb'?'&groups=80&limit=200':'&limit=100', tf=(u,ms)=>{ const c=new AbortController(), t=setTimeout(()=>c.abort(), ms); return fetch(u,{signal:c.signal}).then(r=>r.json()).finally(()=>clearTimeout(t)); };
-  let all=[];
-  try{ const j=await tf(`${ESPN}/scoreboard?dates=${DATES.length>1?DATES[0]+'-'+DATES[DATES.length-1]:DATES[0]}${q}`, 15000); if(j && (j.events||[]).length) all=[j]; }catch(e){}
-  if(!all.length) all = await Promise.all(DATES.map(d=>tf(`${ESPN}/scoreboard?dates=${d}${q}`, 25000).catch(()=>({events:[]}))));
+  const all = await Promise.all(DATES.map(d=>fetch(`${ESPN}/scoreboard?dates=${d}${LG==='cfb'?'&groups=80&limit=100':''}`).then(r=>r.json()).catch(()=>({events:[]}))));
   const seen=new Set(), sb={events:all.flatMap(j=>j.events||[]).filter(e=>!seen.has(e.id) && seen.add(e.id))};
   C.set('sb'+LG+DATE, {events:(sb.events||[]).map(e=>({id:e.id, date:e.date, status:e.status, competitions:[{status:e.competitions[0].status, broadcasts:e.competitions[0].broadcasts, competitors:e.competitions[0].competitors.map(c=>({homeAway:c.homeAway, score:c.score, team:{id:c.team.id, abbreviation:c.team.abbreviation, shortDisplayName:c.team.shortDisplayName}}))}]}))});
   gamesFrom(sb);
@@ -783,13 +778,7 @@ function wpSeries(R, q){
   const tEnd=Math.min(Date.now(), Math.max(...gids.map(g=>{ const a=W[g]; return G[g].state==='post'&&a ? a[a.length-1][0] : Date.now(); })));
   const saveG=GAMES.map(g=>[g,g.state,g.period,g.clock]), saveP=ids.map(id=>[id,PL[id].pts]), out=[];
   try{
-    // only replay while a rostered game is being played (skip overnight / between-day gaps), and cap the work at ~180 points
-    const iv=gids.map(g=>{ const k=new Date(G[g].date).getTime(), a=W[g]; return [k, G[g].state==='post' ? (a?a[a.length-1][0]:k+3.3*3600000) : Date.now()]; }).filter(x=>x[0]<=tEnd).sort((x,y)=>x[0]-y[0]);
-    const U=[]; iv.forEach(([s0,e0])=>{ const l=U[U.length-1]; if(l && s0<=l[1]) l[1]=Math.max(l[1],e0); else U.push([s0,e0]); });
-    const live=U.reduce((n,[s0,e0])=>n+Math.max(0,Math.min(e0,tEnd)-s0),0), step=Math.max(5*60000, live/180), TS=[];
-    U.forEach(([s0,e0])=>{ const e1=Math.min(e0,tEnd); for(let t=s0; t<e1; t+=step) TS.push(t); TS.push(e1); });
-    if(!TS.length) TS.push(t0);
-    for(const t of TS){
+    for(let t=t0; t<=tEnd+1; t+=5*60000){
       gids.forEach(gid=>{ const g=G[gid], pr=progAt(gid,t);
         if(pr==null){ g.state='pre'; } else if(pr>=1 && G[gid]){ g.state='post'; } else { g.state='in'; const el=pr*3600, per=Math.min(4,Math.floor(el/900)+1); g.period=per; g.clock=Math.max(0,per*900-el); } });
       ids.forEach(id=>{ const p=PL[id], g=G[p.gid], pr=progAt(p.gid,t), off=saveP.find(x=>x[0]===id)[1]||0;
