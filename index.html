@@ -305,8 +305,8 @@ async function loadGames(){
   // one request for the whole slate (ESPN takes a date range), with a time limit; per-day requests only as a fallback
   const q=LG==='cfb'?'&groups=80&limit=200':'&limit=100', tf=(u,ms)=>{ const c=new AbortController(), t=setTimeout(()=>c.abort(), ms); return fetch(u,{signal:c.signal}).then(r=>r.json()).finally(()=>clearTimeout(t)); };
   let all=[];
-  try{ const j=await tf(`${ESPN}/scoreboard?dates=${DATES.length>1?DATES[0]+'-'+DATES[DATES.length-1]:DATES[0]}${q}`, 9000); if(j && (j.events||[]).length) all=[j]; }catch(e){}
-  if(!all.length) all = await Promise.all(DATES.map(d=>tf(`${ESPN}/scoreboard?dates=${d}${q}`, 12000).catch(()=>({events:[]}))));
+  try{ const j=await tf(`${ESPN}/scoreboard?dates=${DATES.length>1?DATES[0]+'-'+DATES[DATES.length-1]:DATES[0]}${q}`, 15000); if(j && (j.events||[]).length) all=[j]; }catch(e){}
+  if(!all.length) all = await Promise.all(DATES.map(d=>tf(`${ESPN}/scoreboard?dates=${d}${q}`, 25000).catch(()=>({events:[]}))));
   const seen=new Set(), sb={events:all.flatMap(j=>j.events||[]).filter(e=>!seen.has(e.id) && seen.add(e.id))};
   C.set('sb'+LG+DATE, {events:(sb.events||[]).map(e=>({id:e.id, date:e.date, status:e.status, competitions:[{status:e.competitions[0].status, broadcasts:e.competitions[0].broadcasts, competitors:e.competitions[0].competitors.map(c=>({homeAway:c.homeAway, score:c.score, team:{id:c.team.id, abbreviation:c.team.abbreviation, shortDisplayName:c.team.shortDisplayName}}))}]}))});
   gamesFrom(sb);
