@@ -255,7 +255,7 @@ const BAD = new Set(['OUT','INJURY_RESERVE','SUSPENSION','DOUBTFUL']);   // neve
 const GONE = new Set(['OUT','INJURY_RESERVE','SUSPENSION']);             // can't be picked at all
 const dayName = x => ({'1224':'Christmas Eve','1225':'Christmas Day'})[x.slice(4)] || dOf(x).toLocaleDateString('en-US',{weekday:'long'});
 const SLOTS = LG==='cfb' ? [{k:'fri',n:'Friday night'},{k:'early',n:'Noon games'},{k:'late',n:'Afternoon'},{k:'night',n:'Prime time'}]
-  : [...(HOLI ? [{k:'thu',n:dayName(addD(DATE,-3))},{k:'xfri',n:dayName(addD(DATE,-2))},{k:'sat',n:dayName(addD(DATE,-1))}] : []), {k:'early',n:'Early games'},{k:'late',n:'Late afternoon'},{k:'night',n:'Sunday night'},{k:'mon',n:'Monday night'}];
+  : [...(HOLI ? [['thu',-3],['xfri',-2],['sat',-1]].flatMap(([d,n])=>[['early','early'],['late','afternoon'],['night','night']].map(([b,l])=>({k:d+'_'+b, n:dayName(addD(DATE,n))+' '+l}))) : []), {k:'early',n:'Early games'},{k:'late',n:'Late afternoon'},{k:'night',n:'Sunday night'},{k:'mon',n:'Monday night'}];
 const ZERO = () => Object.fromEntries(SLOTS.map(s=>[s.k,0]));
 
 // page labels for the league and slate
@@ -286,8 +286,9 @@ const kickLocal = d => new Date(d).toLocaleTimeString([], {hour:'numeric', minut
 let GAMES = [], G = {}, TEAM = {}, PL = {}, LOADED=false;
 function slotOf(dateStr){ const t=new Date(dateStr), dow=new Date(t.getTime()-5*3600000).getUTCDay(), h=t.getUTCHours();   // day of week in Eastern time
   if(LG==='cfb' && dow===5) return 'fri'; if(LG==='nfl' && dow===1) return 'mon';
-  if(LG==='nfl' && HOLI && dow>=4 && dow<=6) return ['thu','xfri','sat'][dow-4];
-  return h>=23 || h<6 ? 'night' : h>=20 ? 'late' : 'early'; }
+  const b = h>=23 || h<6 ? 'night' : h>=20 ? 'late' : 'early';
+  if(LG==='nfl' && HOLI && dow>=4 && dow<=6) return ['thu','xfri','sat'][dow-4]+'_'+b;   // holiday days get their own early / afternoon / night windows
+  return b; }
 function clockSecs(st){ const c=(st.displayClock||'').match(/(\d+):(\d+)/); if(c) return +c[1]*60 + +c[2]; const m=(st.type&&st.type.shortDetail||'').match(/(\d+):(\d+)/); return m ? +m[1]*60 + +m[2] : 0; }
 function fracLeft(g){ if(!g || g.state==='pre') return 1; if(g.state==='post') return 0; const per=g.period||1; if(per>4) return 0.02; const left=((4-per)*900 + Math.min(900,g.clock||0))/3600; return Math.max(0.01, Math.min(1, left)); }
 // Last-visit cache: pages paint instantly from this device's saved copy, then refresh from ESPN/Google.
