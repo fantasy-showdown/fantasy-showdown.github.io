@@ -5,7 +5,7 @@ Live page: https://fantasy-showdown.github.io/rack-box/
 
 Two box styles: the Slim Case (138 x 82 x 222 mm) and the original Square (110 x 110 x 222 mm).
 
-The Slim Case defaults to hidden magnets with a tile bag inside. Magnets drop into pockets after printing, and glued covers seal them in. Cover styles: hexagons, rounded bars, racing stripe, or all inside (plain outside). "Inserts and caps" brings back the tile bucket, bag cradle, tile tray, end caps and band.
+The Slim Case defaults to hidden magnets with a tile bag inside. Magnets drop into pockets after printing, and glued covers seal them in. Cover styles: hexagons, rounded bars, racing stripe, full ends (colored end panels with a slim side strip), or all inside (plain outside). "Inserts and caps" brings back the tile bucket, bag cradle, tile tray, end caps and band.
 
 Optional slide-on band: holds the box shut for travel and stands up as a draw bin for the tile bag.
 
