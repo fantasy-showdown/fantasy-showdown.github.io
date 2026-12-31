@@ -1,0 +1,420 @@
+import Module from './manifold.js';
+import wasmB64 from './manifold-wasm.js';
+import { makeGeo, playM, textContours, FONT_LIST, H, L } from './geo.js';
+import { parseSVG } from './svg.js';
+import { SYMBOLS } from './symbols.js';
+
+const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const KEY = 'rack-box-designer-v1', BED = 256;
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ================= state ================= */
+const PALETTE = [['black', 'Black', '#1b1b1d'], ['white', 'White', '#f1f1ee'], ['gray', 'Gray', '#8a8d91'], ['silver', 'Silver', '#b9bcc2'], ['red', 'Red', '#d02b2b'], ['rasp', 'Raspberry Red', '#b3123f'], ['burg', 'Burgundy', '#7a1f3a'], ['orange', 'Orange', '#f2711c'], ['yellow', 'Yellow', '#f6d02c'], ['gold', 'Gold', '#d6a935'], ['lime', 'Lime Green', '#8fd13f'], ['green', 'Green', '#2e9d4e'], ['teal', 'Teal', '#1b9aa0'], ['sky', 'Sky Blue', '#5bb6e8'], ['blue', 'Blue', '#2358c7'], ['navy', 'Navy', '#1c2a5e'], ['purple', 'Purple', '#6f3fb0'], ['pink', 'Pink', '#ee7fb0'], ['brown', 'Brown', '#7a5233'], ['beige', 'Beige', '#d9c7a4']].map(([id, name, hex]) => ({ id, name, hex }));
+const slot = o => ({ kind: 'none', svg: '', name: '', text: '', font: 'college', color: 'orange', size: 40, dx: 0, dy: 0, rot: 0, flip: false, map: {}, ...o });
+const star = (a, b) => ({ kind: 'svg', svg: SYMBOLS.star.svg, name: 'Smiling star', size: 16, dy: 5, map: { '#f6d02c': a, '#1b1b1d': b } });
+const DEFAULT = {
+  v: 1, name: 'Weinberg Workshop 2027', palette: PALETTE, racks: ['burg', 'burg', 'burg', 'burg'], tile: 'white', suits: ['black', 'red', 'blue', 'orange'],
+  trim: { on: true, color: 'orange', w: 4 }, num: { font: 'bold', size: 10, pips: true }, fit: { tileT: 5, magD: 6, magH: 3, gap: 0.25 }, perPlate: 2,
+  art: {
+    top: slot({ kind: 'text', text: 'W', size: 58 }), bottom: slot({ size: 58 }), front: slot({ kind: 'text', text: 'WEINBERG WORKSHOP 2027', size: 9, dy: -26 }), back: slot({ size: 40, dy: -26 }),
+    j1: slot(star('black', 'none')), j2: slot(star('red', 'none')), tback: slot({ kind: 'text', text: 'W', size: 11, color: 'burg' }),
+  },
+};
+const SLOTS = {
+  top: { label: 'Top', max: 200, r: 100 }, bottom: { label: 'Bottom', max: 200, r: 100 }, front: { label: 'Front', max: 200, r: 100, cut: 1 }, back: { label: 'Back', max: 200, r: 100, cut: 1 },
+  j1: { label: 'Joker 1', max: 30, r: 14 }, j2: { label: 'Joker 2', max: 30, r: 14 }, tback: { label: 'Tile backs', max: 30, r: 14 },
+};
+function normalize(s) { // fill gaps, drop unknown shapes, so older or hand-edited files still open
+  const d = clone(DEFAULT); if (!s || typeof s !== 'object') return d;
+  const num = (v, a, b, f) => { v = Number(v); return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : f; }, o = d;
+  if (Array.isArray(s.palette) && s.palette.length) o.palette = s.palette.filter(p => p && /^[\w-]+$/.test(p.id) && /^#[0-9a-f]{6}$/i.test(p.hex)).map(p => ({ id: p.id, name: String(p.name || p.id).slice(0, 30), hex: p.hex.toLowerCase() }));
+  if (!o.palette.length) o.palette = clone(PALETTE);
+  const ok = (id, f) => o.palette.some(p => p.id === id) ? id : (o.palette.some(p => p.id === f) ? f : o.palette[0].id);
+  o.name = String(s.name || o.name).slice(0, 60);
+  o.racks = o.racks.map((f, i) => ok(s.racks && s.racks[i], f)); o.suits = o.suits.map((f, i) => ok(s.suits && s.suits[i], f)); o.tile = ok(s.tile, o.tile);
+  if (s.trim) o.trim = { on: !!s.trim.on, color: ok(s.trim.color, 'orange'), w: num(s.trim.w, 1.5, 12, 4) }; else o.trim.color = ok('orange');
+  if (s.num) o.num = { font: FONT_LIST.some(f => f.id === s.num.font) ? s.num.font : 'bold', size: num(s.num.size, 7, 13, 10), pips: s.num.pips !== false };
+  if (s.fit) o.fit = { tileT: num(s.fit.tileT, 4, 6, 5), magD: num(s.fit.magD, 4, 6, 6), magH: num(s.fit.magH, 1, 4, 3), gap: num(s.fit.gap, .1, .5, .25) };
+  o.perPlate = [1, 2, 4].includes(+s.perPlate) ? +s.perPlate : 2;
+  for (const k in SLOTS) {
+    const a = (s.art && s.art[k]) || o.art[k], m = SLOTS[k], q = o.art[k];
+    const map = {}; Object.entries(a.map || {}).forEach(([h, f]) => { if (/^#[0-9a-f]{6}$/i.test(h)) map[h] = f === 'none' ? 'none' : ok(f); });
+    o.art[k] = { kind: ['none', 'svg', 'text'].includes(a.kind) ? a.kind : 'none', svg: String(a.svg || ''), name: String(a.name || '').slice(0, 60), text: String(a.text || '').slice(0, 120), font: FONT_LIST.some(f => f.id === a.font) ? a.font : 'college', color: ok(a.color, q.color), size: num(a.size, 3, m.max, q.size), dx: num(a.dx, -m.r, m.r, 0), dy: num(a.dy, -m.r, m.r, 0), rot: num(a.rot, -180, 180, 0), flip: !!a.flip, map };
+  }
+  return o;
+}
+let st = normalize((() => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } })());
+const ui = { tab: 'box', side: 'top', joker: 'j1', view: 'box', plate: 0 };
+let undo = [], redo = [], last = JSON.stringify(st);
+function commit() { // call after every finished change
+  const now = JSON.stringify(st); if (now === last) return;
+  undo.push(last); if (undo.length > 80) undo.shift(); redo = []; last = now; persist(); syncUndo();
+}
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* private mode or full */ } }
+function syncUndo() { $('#undo').disabled = !undo.length; $('#redo').disabled = !redo.length; }
+function step(from, to) { if (!from.length) return; to.push(last); last = from.pop(); st = normalize(JSON.parse(last)); persist(); syncUndo(); panel(); draw(); }
+const fil = id => st.palette.find(p => p.id === id) || st.palette[0];
+const at = (path, v) => { const k = path.split('.'); let o = st; while (k.length > 1) o = o[k.shift()]; if (v !== undefined) o[k[0]] = v; return o[k[0]]; };
+let mt = 0;
+function msg(t, c = '') { const m = $('#msg'); m.textContent = t; m.className = c; clearTimeout(mt); if (c === 'ok') mt = setTimeout(() => { if (m.className === 'ok') hint(); }, 7000); }
+
+/* ================= art ================= */
+const parsed = new Map();
+function parse(svg) { if (!parsed.has(svg)) { let r; try { r = parseSVG(svg); } catch (e) { r = { layers: [], warn: [], err: e.message }; } parsed.set(svg, r); if (parsed.size > 60) parsed.delete(parsed.keys().next().value); } return parsed.get(svg); }
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function nearest(hex) { const a = rgb(hex); let b = 1e9, id = st.palette[0].id; st.palette.forEach(p => { const c = rgb(p.hex), m = (a[0] + c[0]) / 2, d = (2 + m / 256) * (a[0] - c[0]) ** 2 + 4 * (a[1] - c[1]) ** 2 + (2 + (255 - m) / 256) * (a[2] - c[2]) ** 2; if (d < b) { b = d; id = p.id; } }); return id; }
+const mapped = (s, hex) => s.map[hex] || nearest(hex);
+const slotColors = s => s.kind === 'svg' ? [...new Set(parse(s.svg).layers.map(l => l.hex))] : [];
+function slotArt(k) {
+  const s = st.art[k];
+  if (s.kind === 'text' && s.text.trim()) return G.art(s, [{ contours: textContours(s.text, s.font), rule: 'NonZero', fil: s.color }], 'cap');
+  if (s.kind === 'svg') return G.art(s, parse(s.svg).layers.map(l => ({ ...l, fil: mapped(s, l.hex) })));
+  return [];
+}
+const allArts = () => Object.fromEntries(Object.keys(SLOTS).map(k => [k, slotArt(k)]));
+
+/* ================= engine and scenes ================= */
+let G = null, T = null;
+const mesh = m => { const g = m.getMesh(); return { v: new Float32Array(g.vertProperties), t: new Uint32Array(g.triVerts) }; };
+const SUITN = ['Suit 1', 'Suit 2', 'Suit 3', 'Suit 4'];
+const suitName = i => fil(st.suits[i]).name;
+function plateList() { // what goes on each print plate
+  const out = [], by = new Map();
+  [1, 2, 3, 0].forEach(k => { const c = st.racks[k]; if (!by.has(c)) by.set(c, []); by.get(c).push(k); }); // 1+2 share the top art, 3+0 the bottom
+  by.forEach(ks => { for (let i = 0; i < ks.length; i += st.perPlate) { const g = ks.slice(i, i + st.perPlate); out.push({ type: 'rack', racks: g, name: 'Rack' + (g.length > 1 ? 's ' : ' ') + g.map(k => k + 1).join(' and '), file: 'racks_' + g.map(k => k + 1).join('-') }); } });
+  st.suits.forEach((s, i) => out.push({ type: 'tile', suit: i, name: `${suitName(i)} tiles` + (i < 2 ? ' + joker ' + (i + 1) : ''), file: `tiles_${i + 1}_${suitName(i).toLowerCase().replace(/[^a-z0-9]+/g, '-')}` }));
+  return out;
+}
+const mul = (a, b) => { const o = Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+const move = (x, y, z = 0) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+function buildPlate(p) { // -> [{name, parts:[{fil,name,g}], m}] resting on the bed
+  if (p.type === 'test') return G.testParts(st).map((ps, i) => ({ name: ps[0].name, parts: ps.map(q => ({ fil: q.fil, name: q.name, g: mesh(q.m) })), m: move(BED / 2 - 62 + i * 68, BED / 2 - 16) }));
+  const arts = allArts();
+  if (p.type === 'rack') {
+    const R = G.rackParts(st, arts), n = p.racks.length, w = 62;
+    return p.racks.map((k, i) => ({ name: 'Rack ' + (k + 1), parts: R[k].filter(q => !q.ghost).map(q => ({ fil: q.fil, name: q.name, g: mesh(q.m.transform(G.printM(k))) })), m: move(BED / 2 + (i - n / 2) * w + (w - H) / 2, (BED - L) / 2) }));
+  }
+  const mk = G.tileMaker(st, arts), list = []; for (let n = 1; n <= 13; n++) list.push(n, n); if (p.suit < 2) list.push('j' + (p.suit + 1));
+  const made = new Map();
+  return list.map((n, i) => {
+    if (!made.has(n)) made.set(n, mk(n, p.suit).map(q => ({ fil: q.fil, name: q.name, g: mesh(q.m) })));
+    return { name: typeof n === 'string' ? 'Joker' : `${suitName(p.suit)} ${n}`, parts: made.get(n), m: move(BED / 2 + (i % 9 - 4) * 23, BED / 2 + (1 - Math.floor(i / 9)) * 33) };
+  });
+}
+function scene() { // -> {items:[{parts,m}], bed}
+  const v = ui.view;
+  if (v === 'plates') { const l = plateList(); ui.plate = Math.min(ui.plate, l.length - 1); return { items: buildPlate(l[ui.plate]), bed: true }; }
+  const arts = allArts(), ex = q => q.map(p => ({ fil: p.fil, ghost: p.ghost, g: mesh(p.m) }));
+  if (v === 'box' || v === 'open') {
+    const R = G.rackParts(st, arts), d = v === 'open' ? 24 : 0, off = [[-d, 0, -d], [-d, 0, d], [d, 0, d], [d, 0, -d]];
+    return { items: R.map((ps, k) => ({ parts: ex(ps), m: mul(move(...off[k]), G.spinM(k)) })) };
+  }
+  const mk = G.tileMaker(st, arts), memo = new Map(), tile = (n, s) => { const k = n + '/' + s; if (!memo.has(k)) memo.set(k, ex(mk(n, s))); return memo.get(k); };
+  if (v === 'play') {
+    const items = [{ parts: ex(G.rackParts(st, arts)[0]), m: move(0, 0) }];
+    [[[5, 1], [5, 2], [5, 3], [5, 0], null, [10, 0], [11, 0], [12, 0], [13, 0]], [[3, 2], [4, 2], [5, 2], [6, 2], null, [1, 3], [1, 1]], [['j1', 0], [8, 3], [2, 0], [7, 1], [13, 2], ['j2', 1]]]
+      .forEach((r, a) => r.forEach((q, j) => { if (q) items.push({ parts: tile(...q), m: playM(st.fit.tileT, a, j) }); }));
+    return { items };
+  }
+  const items = [], flip = v === 'backs';
+  if (flip) for (let i = 0; i < 6; i++) items.push({ parts: tile([1, 7, 12, 4, 9, 'j1'][i], i % 4 && i !== 5 ? i % 4 : 0), m: mul(move((i % 3) * 25, -Math.floor(i / 3) * 35, 5), [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1]) });
+  else for (let s = 0; s < 4; s++) for (let n = 1; n <= 13; n++) items.push({ parts: tile(n, s), m: move((n - 1) * 23, -s * 33) });
+  if (!flip) ['j1', 'j2'].forEach((j, i) => items.push({ parts: tile(j, i), m: move(13 * 23, -i * 33) }));
+  return { items };
+}
+const guard = fn => { G.begin(); try { return fn(); } finally { G.end(); } };
+
+/* ================= 3D view ================= */
+const CAM = { box: [-2.35, .95, 420], open: [-2.35, 1.0, 560], play: [.32, 1.02, 380], tiles: [-1.5708, .12, 455], backs: [-1.5708, .15, 150], plates: [-1.5708, .75, 470] };
+const cam = { th: 0, ph: 1, d: 400, base: 400, c: null }, geoCache = new WeakMap();
+function initGL() {
+  if (!window.THREE) return; const TH3 = window.THREE;
+  try { T = { r: new TH3.WebGLRenderer({ canvas: $('#cv'), antialias: true, alpha: true }) }; } catch (e) { T = null; return; }
+  T.r.outputEncoding = TH3.sRGBEncoding; T.s = new TH3.Scene(); T.cam = new TH3.PerspectiveCamera(30, 1, 5, 4000); T.cam.up.set(0, 0, 1);
+  T.s.add(new TH3.HemisphereLight(0xffffff, 0x9a948c, .66)); T.key = new TH3.DirectionalLight(0xffffff, .48); T.s.add(T.key); T.fill = new TH3.DirectionalLight(0xffffff, .16); T.s.add(T.fill); T.g = new TH3.Group(); T.s.add(T.g);
+  new ResizeObserver(render).observe($('#cv'));
+}
+function render() {
+  if (!T || !cam.c) return; const cv = $('#cv'), w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return;
+  T.r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); T.r.setSize(w, h, false); T.cam.aspect = w / h;
+  const d = cam.d * Math.max(1, (ui.view === 'tiles' ? 1.75 : 1.35) / T.cam.aspect), s = Math.sin(cam.ph), p = [Math.cos(cam.th) * s * d, Math.sin(cam.th) * s * d, Math.cos(cam.ph) * d];
+  T.cam.position.set(cam.c.x + p[0], cam.c.y + p[1], cam.c.z + p[2]); T.cam.lookAt(cam.c); T.cam.updateProjectionMatrix();
+  const r = Math.sin(cam.th), q = Math.cos(cam.th); T.key.position.set(p[0] + r * d * .5, p[1] - q * d * .5, p[2] + d * .5); T.fill.position.set(-r * d, q * d, d * .3);
+  T.r.render(T.s, T.cam);
+}
+function aim(v) { [cam.th, cam.ph, cam.d] = CAM[v]; cam.base = cam.d; if (v === 'box' && ui.tab === 'box') { if (ui.side === 'bottom') cam.ph = Math.PI - .85; if (ui.side === 'front') { cam.th = -Math.PI + .25; cam.ph = 1.35; } if (ui.side === 'back') { cam.th = .25; cam.ph = 1.35; } if (ui.side === 'top') { cam.th = -2.85; cam.ph = .55; } } }
+function shade(hex, k) { const c = new THREE.Color(hex); c.convertSRGBToLinear(); return k ? c.multiplyScalar(k) : c; }
+function show(sc) {
+  if (!T) return; const X = THREE;
+  T.g.traverse(o => { if (o.material) o.material.dispose(); }); T.geos && T.geos.forEach(g => g.dispose()); T.geos = new Set(); T.g.clear();
+  const box = new X.Box3(), mats = new Map();
+  sc.items.forEach(it => {
+    const M = new X.Matrix4().fromArray(it.m);
+    it.parts.forEach(p => {
+      let g = geoCache.get(p.g); if (!g || !T.geos.has(g)) { const src = new X.BufferGeometry(); src.setAttribute('position', new X.BufferAttribute(p.g.v, 3)); src.setIndex(new X.BufferAttribute(p.g.t, 1)); g = src.toNonIndexed(); g.computeVertexNormals(); geoCache.set(p.g, g); T.geos.add(g); }
+      const k = p.fil + (p.ghost ? 'g' : ''); if (!mats.has(k)) mats.set(k, new X.MeshLambertMaterial({ color: shade(fil(p.fil).hex, p.ghost ? .32 : 0) }));
+      const o = new X.Mesh(g, mats.get(k)); o.matrixAutoUpdate = false; o.matrix.copy(M); T.g.add(o); g.computeBoundingBox(); box.union(g.boundingBox.clone().applyMatrix4(M));
+    });
+  });
+  if (sc.bed) {
+    const g = new X.PlaneGeometry(BED, BED); T.geos.add(g); const o = new X.Mesh(g, new X.MeshLambertMaterial({ color: 0x59606b })); o.position.set(BED / 2, BED / 2, -.3); T.g.add(o);
+    const gr = new X.GridHelper(BED, 8, 0x8a929e, 0x757d89); gr.rotation.x = Math.PI / 2; gr.position.set(BED / 2, BED / 2, -.1); T.geos.add(gr.geometry); T.g.add(gr); cam.c = new X.Vector3(BED / 2, BED / 2, 10);
+  } else cam.c = box.getCenter(new X.Vector3());
+  render();
+}
+let dt = 0;
+function draw(slow) { clearTimeout(dt); dt = setTimeout(drawNow, slow ? 90 : 0); }
+function drawNow() {
+  if (!G) return; syncViews();
+  try { show(guard(scene)); if (!/ok|warn|bad/.test($('#msg').className)) hint(); } catch (e) { console.error(e); msg('That design could not be built: ' + e.message, 'bad'); }
+}
+const HINT = { box: 'Drag to turn, scroll or pinch to zoom.', open: 'Raised keys line the racks up, magnets hold them.', play: 'One rack in use. Each holds 30 tiles.', tiles: 'All 52 number faces and both jokers. Each number prints twice.', backs: 'Every tile gets the same back.', plates: 'Exactly what downloads, in print position.' };
+function hint() {
+  if (!T) return msg('This browser cannot show 3D, but downloads still work.', 'warn');
+  msg(ui.view === 'plates' ? HINT.plates + ' Art prints face down: Turn over shows it.' : HINT[ui.view]);
+}
+
+/* ================= controls ================= */
+const TABS = [['box', 'Box art'], ['jokers', 'Jokers'], ['backs', 'Tile backs'], ['numbers', 'Numbers'], ['colors', 'Colors'], ['fit', 'Fit']];
+const VIEWS = [['box', 'Box'], ['open', 'Apart'], ['play', 'Rack'], ['tiles', 'Tiles'], ['backs', 'Backs'], ['plates', 'Plates']];
+const TABVIEW = { box: 'box', jokers: 'tiles', backs: 'backs', numbers: 'tiles', fit: 'open' };
+const seg = (attr, list, cur) => `<div class="seg" role="group">${list.map(([v, n]) => `<button data-${attr}="${v}" aria-pressed="${v === cur}">${n}</button>`).join('')}</div>`;
+const range = (p, label, a, b, s, u) => `<div class="row"><label for="${p}">${label}</label><input type="range" id="${p}" data-p="${p}" min="${a}" max="${b}" step="${s}" value="${at(p)}"><input type="number" aria-label="${label}${u ? ' in ' + u : ''}" data-p="${p}" min="${a}" max="${b}" step="${s}" value="${at(p)}"></div>`;
+const check = (p, label) => `<label class="check"><input type="checkbox" id="${p}" data-p="${p}" ${at(p) ? 'checked' : ''}>${label}</label>`;
+const sel = (p, label, list) => `<div class="row"><label for="${p}">${label}</label><select class="w" id="${p}" data-p="${p}">${list.map(([v, n]) => `<option value="${v}" ${String(at(p)) === String(v) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`;
+const filBtn = (attr, id, none) => `<button class="fil" ${attr} ${none ? 'data-none="1"' : ''} aria-haspopup="listbox"><i class="sw ${id === 'none' ? 'none' : ''}" ${id === 'none' ? '' : `style="background:${fil(id).hex}"`}></i><span>${id === 'none' ? 'Show what is under it' : esc(fil(id).name)}</span></button>`;
+const img = svg => `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">`;
+const curSlot = () => ui.tab === 'box' ? ui.side : ui.tab === 'jokers' ? ui.joker : ui.tab === 'backs' ? 'tback' : null;
+
+function slotEditor(k) {
+  const s = st.art[k], m = SLOTS[k], p = 'art.' + k + '.', r = s.kind === 'svg' ? parse(s.svg) : null;
+  let h = `<div class="acts"><button data-a="up" class="${s.kind === 'svg' ? '' : 'primary'}">Upload SVG</button><button data-a="paste">Paste SVG code</button><button data-a="text" aria-pressed="${s.kind === 'text'}">Text</button><button data-a="none" ${s.kind === 'none' ? 'disabled' : ''}>Clear</button></div><div id="pasteBox" hidden><textarea id="pasteTx" aria-label="SVG code" placeholder="&lt;svg …&gt;"></textarea><button data-a="usePaste">Use this SVG</button></div>`;
+  if (lib.logos.length) h += `<h3>My SVGs</h3><div class="syms">${lib.logos.map(l => `<button data-lib="${esc(l.id)}" title="${esc(l.name)}" aria-label="${esc(l.name)}" aria-pressed="${s.kind === 'svg' && s.svg === l.svg}">${img(l.svg)}</button>`).join('')}</div>`;
+  h += `<h3>Symbols</h3><div class="syms">${Object.entries(SYMBOLS).map(([id, y]) => `<button data-sym="${id}" title="${y.name}" aria-label="${y.name}" aria-pressed="${s.kind === 'svg' && s.svg === y.svg}">${img(y.svg)}</button>`).join('')}</div>`;
+  if (s.kind === 'none') return h;
+  h += `<h3>${s.kind === 'text' ? 'Text' : esc(s.name || 'SVG')}</h3>`;
+  if (r && r.err) return h + `<p class="note" style="color:var(--bad)">${esc(r.err)}</p>`;
+  if (s.kind === 'text') { h += `<textarea id="${p}text" data-p="${p}text" aria-label="Text" maxlength="120">${esc(s.text)}</textarea>` + sel(p + 'font', 'Font', FONT_LIST.map(f => [f.id, f.name])); if (!m.cut) h += `<div class="row"><span>Color</span><div class="w">${filBtn(`data-c="${p}color"`, s.color)}</div></div>`; }
+  h += range(p + 'size', s.kind === 'text' ? 'Letter height' : 'Size', 3, s.kind === 'text' ? (m.max > 100 ? 100 : 24) : m.max, .5, 'mm') + range(p + 'dx', 'Left / right', -m.r, m.r, .5, 'mm') + range(p + 'dy', 'Down / up', -m.r, m.r, .5, 'mm') + range(p + 'rot', 'Turn', -180, 180, 1, 'degrees') + `<div class="acts">${check(p + 'flip', 'Mirror')}<button data-a="center">Center it</button></div>`;
+  if (r) {
+    const cs = slotColors(s);
+    if (!m.cut) h += `<h3>SVG colors to filament</h3>` + cs.slice(0, 14).map(c => `<div class="map"><i class="sw" style="background:${c}" title="${c}"></i><span aria-hidden="true">→</span>${filBtn(`data-m="${c}" data-k="${k}"`, mapped(s, c), true)}</div>`).join('') + (cs.length > 14 ? `<p class="note">${cs.length - 14} more colors were matched to the closest filament.</p>` : '');
+    if (r.warn.length) h += `<p class="note" style="color:var(--warn)">${r.warn.map(esc).join(' ')}</p>`;
+  }
+  return h;
+}
+function panel() {
+  $('#tabs').innerHTML = TABS.map(([v, n]) => `<button role="tab" data-tab="${v}" aria-selected="${ui.tab === v}">${n}</button>`).join('');
+  let h = ''; const t = ui.tab;
+  if (t === 'box') {
+    h = seg('side', ['top', 'bottom', 'front', 'back'].map(k => [k, SLOTS[k].label]), ui.side) + `<p class="note">${SLOTS[ui.side].cut ? 'Front and back art is engraved, so it needs no color changes. Keep it off the middle seam if it is small.' : 'Printed flush in color, split across two racks. It prints flat on the plate, so color changes only happen in the first few layers.'}</p>` + slotEditor(ui.side);
+    if (!SLOTS[ui.side].cut) h += `<h3>Border stripe, top and bottom</h3>` + check('trim.on', 'Show the stripe') + (st.trim.on ? range('trim.w', 'Width', 1.5, 12, .5, 'mm') + `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div>` : '');
+  }
+  if (t === 'jokers') h = seg('joker', [['j1', 'Joker 1'], ['j2', 'Joker 2']], ui.joker) + ` <button data-a="copyJ">Copy to ${ui.joker === 'j1' ? 'joker 2' : 'joker 1'}</button><p class="note">Keep it near the top of the tile so it still shows from the back rows of a rack.</p>` + slotEditor(ui.joker);
+  if (t === 'backs') h = '<p class="note">The same art goes on the back of all 106 tiles.</p>' + slotEditor('tback');
+  if (t === 'numbers') h = '<h2>Numbers</h2>' + sel('num.font', 'Font', FONT_LIST.map(f => [f.id, f.name])) + range('num.size', 'Height', 7, 13, .5, 'mm') + check('num.pips', 'Shape under each number') + '<p class="note">The shapes (circle, diamond, triangle, square) let color-blind players tell the four suits apart.</p>' + colorsSuits();
+  if (t === 'colors') h = `<h2>Box</h2><div class="row"><span>All racks</span><div class="w">${filBtn('data-c="racks.*"', st.racks[0])}</div></div><div class="cols">${st.racks.map((c, i) => `<div><small>Rack ${i + 1}, ${['front bottom', 'front top', 'back top', 'back bottom'][i]}</small>${filBtn(`data-c="racks.${i}"`, c)}</div>`).join('')}</div><div class="row"><span>Border stripe</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div>` + colorsSuits() + `<h3>My filament</h3><p class="note">Match these to your spools. Colors are screen approximations of Inland PLA.</p>${st.palette.map((p, i) => `<div class="pal"><input type="color" id="ph${i}" data-ph="${i}" value="${p.hex}" aria-label="${esc(p.name)} color"><input type="text" id="pn${i}" data-pn="${i}" value="${esc(p.name)}" maxlength="30" aria-label="Filament name"><button data-px="${i}" aria-label="Remove ${esc(p.name)}" ${st.palette.length < 3 ? 'disabled' : ''}>×</button></div>`).join('')}<button data-a="addFil">Add a filament</button>`;
+  if (t === 'fit') h = '<h2>Magnets</h2>' + sel('fit.magD', 'Diameter', [[4, '4 mm'], [5, '5 mm'], [6, '6 mm']]) + sel('fit.magH', 'Thickness', [[1, '1 mm'], [1.5, '1.5 mm'], [2, '2 mm'], [3, '3 mm'], [4, '4 mm']]) + '<p class="note">64 magnets per box. Raised-key faces get north out, slot faces get south out. Glue in every one: swallowed magnets are dangerous.</p><h3>Fit</h3>' + range('fit.gap', 'Key gap', .1, .5, .05, 'mm') + range('fit.tileT', 'Tile thickness', 4, 6, .2, 'mm') + '<p class="note">Print the test fit before a full set. If the keys bind, raise the gap by 0.05.</p><button data-a="test">Download test fit (3MF)</button><h3>Printing</h3>' + sel('perPlate', 'Racks per plate', [[1, 'One (safest)'], [2, 'Two'], [4, 'Four (fills the plate)']]) + '<p class="note">Racks in different colors always go on separate plates.</p>';
+  const f = document.activeElement && document.activeElement.id; $('#panel').innerHTML = h; if (f && $('#panel').querySelector('#' + CSS.escape(f))) $('#panel').querySelector('#' + CSS.escape(f)).focus();
+}
+const colorsSuits = () => `<h3>Tiles</h3><div class="row"><span>Tile body</span><div class="w">${filBtn('data-c="tile"', st.tile)}</div></div><div class="cols">${st.suits.map((c, i) => `<div><small>${SUITN[i]}</small>${filBtn(`data-c="suits.${i}"`, c)}</div>`).join('')}</div>`;
+function syncViews() {
+  $('#views').innerHTML = VIEWS.map(([v, n]) => `<button data-view="${v}" aria-pressed="${ui.view === v}">${n}</button>`).join('');
+  const s = $('#plateSel'); s.hidden = ui.view !== 'plates'; if (!s.hidden) s.innerHTML = plateList().map((p, i) => `<option value="${i}" ${i === ui.plate ? 'selected' : ''}>${i + 1}. ${esc(p.name)}</option>`).join('');
+}
+function setView(v, re) { if (ui.view !== v || re) { ui.view = v; aim(v); } draw(); }
+function setSlot(k, o) { Object.assign(st.art[k], o); commit(); panel(); draw(); }
+function useSVG(text, name, save) {
+  const k = curSlot() || 'top', r = parse(text); if (r.err) return msg(r.err, 'bad');
+  const s = st.art[k], was = s.kind, d = DEFAULT.art[k];
+  setSlot(k, { kind: 'svg', svg: text, name, map: {}, ...(was === 'text' || was === 'none' ? { size: SLOTS[k].max > 100 ? 70 : 16, dx: 0, dy: k === 'tback' || !SLOTS[k].cut && SLOTS[k].max > 100 ? 0 : k[0] === 'j' ? 5 : d.dy } : {}) });
+  if (save) saveLogo(name, text); const n = slotColors(s).length;
+  msg(`${name} is on ${SLOTS[k].label.toLowerCase()}. ` + (SLOTS[k].cut ? 'It is engraved here.' : `${n} color${n === 1 ? '' : 's'} matched to filament.`) + (r.warn.length ? ' ' + r.warn.join(' ') : ''), r.warn.length ? 'warn' : 'ok');
+}
+async function readSvg(f) {
+  if (!f) return; if (!/\.svg$/i.test(f.name) && f.type !== 'image/svg+xml') return msg('Please choose an SVG file. Photos need to be traced to vectors first.', 'warn');
+  if (f.size > 1500000) return msg('That SVG is over 1.5 MB. Simplify it first.', 'warn');
+  useSVG(await f.text(), f.name.replace(/\.svg$/i, '').slice(0, 40), true);
+}
+
+/* color popover */
+let popFor = null;
+function openPop(b) {
+  popFor = b; const p = $('#pop'), cur = b.dataset.c ? at(b.dataset.c.replace('*', '0')) : mapped(st.art[b.dataset.k], b.dataset.m);
+  p.innerHTML = (b.dataset.none ? `<button class="fil wide" data-f="none" role="option" aria-selected="${cur === 'none'}"><i class="sw none"></i><span>Show what is under it</span></button>` : '') + st.palette.map(q => `<button class="fil" data-f="${q.id}" role="option" aria-selected="${cur === q.id}"><i class="sw" style="background:${q.hex}"></i><span>${esc(q.name)}</span></button>`).join('');
+  p.hidden = false; const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight; p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px'; p.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
+  (p.querySelector('[aria-selected=true]') || p.firstChild).focus();
+}
+$('#pop').addEventListener('click', e => {
+  const b = e.target.closest('[data-f]'); if (!b || !popFor) return; const v = b.dataset.f, d = popFor.dataset;
+  if (d.c === 'racks.*') st.racks = st.racks.map(() => v); else if (d.c) at(d.c, v); else st.art[d.k].map[d.m] = v;
+  $('#pop').hidden = true; commit(); panel(); draw();
+});
+
+/* events */
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; ui.tab = b.dataset.tab; panel(); if (TABVIEW[ui.tab]) setView(TABVIEW[ui.tab], ui.tab === 'box'); });
+$('#views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { msg(''); setView(b.dataset.view); } });
+$('#plateSel').addEventListener('change', e => { ui.plate = +e.target.value; draw(); });
+$('#flipv').addEventListener('click', () => { if (/tiles|backs/.test(ui.view)) return setView(ui.view === 'tiles' ? 'backs' : 'tiles'); if (ui.view === 'plates' || ui.view === 'box' || ui.view === 'open') cam.ph = Math.PI - cam.ph; else cam.th += Math.PI; render(); });
+$('#undo').addEventListener('click', () => step(undo, redo)); $('#redo').addEventListener('click', () => step(redo, undo));
+const P = $('#panel');
+P.addEventListener('input', e => {
+  const p = e.target.dataset.p; if (e.target.dataset.ph) { st.palette[+e.target.dataset.ph].hex = e.target.value; return draw(1); }
+  if (!p || e.target.type === 'checkbox' || e.target.tagName === 'SELECT') return;
+  if (e.target.tagName === 'TEXTAREA') { at(p, e.target.value); return draw(1); }
+  const v = parseFloat(e.target.value); if (!Number.isFinite(v)) return; const c = Math.min(+e.target.max, Math.max(+e.target.min, v)); at(p, c);
+  P.querySelectorAll(`[data-p="${p}"]`).forEach(x => { if (x !== e.target) x.value = c; }); draw(1);
+});
+P.addEventListener('change', e => {
+  const d = e.target.dataset, p = d.p; if (d.pn) { st.palette[+d.pn].name = e.target.value.trim() || 'Filament'; commit(); return panel(); }
+  if (d.ph) { commit(); return panel(); } if (!p) return;
+  if (e.target.type === 'checkbox') { at(p, e.target.checked); commit(); panel(); return draw(); }
+  if (e.target.tagName === 'SELECT') { at(p, /font$/.test(p) ? e.target.value : +e.target.value); commit(); return draw(); }
+  if (e.target.type === 'number') e.target.value = at(p); commit();
+});
+P.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset, k = curSlot();
+  if (d.side) { ui.side = d.side; panel(); return setView('box', true); } if (d.joker) { ui.joker = d.joker; return panel(); }
+  if (d.c || d.m) return openPop(b);
+  if (d.sym) return useSVG(SYMBOLS[d.sym].svg, SYMBOLS[d.sym].name); if (d.lib) { const l = lib.logos.find(x => x.id === d.lib); return l && useSVG(l.svg, l.name); }
+  if (d.px) { const id = st.palette[+d.px].id; st.palette.splice(+d.px, 1); st = normalize(st); commit(); panel(); return draw(); }
+  switch (d.a) {
+    case 'up': return $('#fSvg').click();
+    case 'paste': $('#pasteBox').hidden = !$('#pasteBox').hidden; if (!$('#pasteBox').hidden) $('#pasteTx').focus(); return;
+    case 'usePaste': return useSVG($('#pasteTx').value.trim(), 'Pasted SVG', true);
+    case 'text': { const s = st.art[k]; if (s.kind === 'text') return; const def = DEFAULT.art[k]; return setSlot(k, { kind: 'text', text: s.text || 'W', size: SLOTS[k].cut ? 9 : SLOTS[k].max > 100 ? 58 : 11, dx: 0, dy: SLOTS[k].cut ? def.dy : k[0] === 'j' ? 5 : 0, rot: 0 }); }
+    case 'none': return setSlot(k, { kind: 'none' });
+    case 'center': return setSlot(k, { dx: 0, dy: 0 });
+    case 'copyJ': { const o = ui.joker === 'j1' ? 'j2' : 'j1'; st.art[o] = clone(st.art[ui.joker]); commit(); draw(); return msg('Copied.', 'ok'); }
+    case 'addFil': st.palette.push({ id: 'c' + Date.now().toString(36), name: 'New filament', hex: '#808080' }); commit(); panel(); return $('#pn' + (st.palette.length - 1)).focus();
+    case 'test': return download({ type: 'test', name: 'Test fit', file: 'test_fit' });
+  }
+});
+$('#fSvg').addEventListener('change', e => { readSvg(e.target.files[0]); e.target.value = ''; });
+const stage = $('#stage');
+addEventListener('dragover', e => { e.preventDefault(); stage.classList.add('drop'); }); addEventListener('dragleave', e => { if (!e.relatedTarget) stage.classList.remove('drop'); });
+addEventListener('drop', e => { e.preventDefault(); stage.classList.remove('drop'); readSvg(e.dataTransfer.files[0]); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { $('#pop').hidden = true; $('#modal').hidden = true; }
+  if ((e.ctrlKey || e.metaKey) && !/INPUT|TEXTAREA/.test(e.target.tagName) && /^[zy]$/i.test(e.key)) { e.preventDefault(); e.shiftKey || /y/i.test(e.key) ? step(redo, undo) : step(undo, redo); }
+});
+document.addEventListener('pointerdown', e => { if (!$('#pop').hidden && !e.target.closest('#pop')) $('#pop').hidden = true; });
+{ // turn and zoom
+  const cv = $('#cv'), ps = new Map(); let pinch = 0;
+  cv.addEventListener('pointerdown', e => { ps.set(e.pointerId, [e.clientX, e.clientY]); cv.setPointerCapture(e.pointerId); pinch = 0; });
+  cv.addEventListener('pointermove', e => {
+    const a = ps.get(e.pointerId); if (!a) return;
+    if (ps.size === 1) { cam.th -= (e.clientX - a[0]) * .008; cam.ph = Math.min(3.1, Math.max(.04, cam.ph - (e.clientY - a[1]) * .008)); }
+    ps.set(e.pointerId, [e.clientX, e.clientY]);
+    if (ps.size === 2) { const [p, q] = [...ps.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (pinch) zoom(pinch / d); pinch = d; } render();
+  });
+  const up = e => { ps.delete(e.pointerId); pinch = 0; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  const zoom = k => { cam.d = Math.min(cam.base * 2.5, Math.max(cam.base * .2, cam.d * k)); };
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * .001)); render(); }, { passive: false });
+}
+
+/* ================= 3MF ================= */
+const plateColors = items => { const s = []; items.forEach(i => i.parts.forEach(p => { if (!s.includes(p.fil)) s.push(p.fil); })); return s; };
+const f4 = n => { const s = n.toFixed(4); return s.indexOf('.') < 0 ? s : s.replace(/\.?0+$/, ''); };
+async function make3MF(items, title) {
+  const cols = plateColors(items); let id = 2; const objs = [], build = [], cfg = [];
+  items.forEach(it => {
+    const comps = [], parts = [];
+    it.parts.forEach(p => {
+      const v = [], t = []; for (let i = 0; i < p.g.v.length; i += 3) v.push(`<vertex x="${f4(p.g.v[i])}" y="${f4(p.g.v[i + 1])}" z="${f4(p.g.v[i + 2])}"/>`); for (let i = 0; i < p.g.t.length; i += 3) t.push(`<triangle v1="${p.g.t[i]}" v2="${p.g.t[i + 1]}" v3="${p.g.t[i + 2]}"/>`);
+      const c = cols.indexOf(p.fil), nm = esc(`${p.name} - ${fil(p.fil).name}`);
+      objs.push(`<object id="${id}" type="model" pid="1" pindex="${c}" name="${nm}"><mesh><vertices>${v.join('')}</vertices><triangles>${t.join('')}</triangles></mesh></object>`); comps.push(`<component objectid="${id}"/>`);
+      parts.push(`<part id="${id}" subtype="normal_part"><metadata key="name" value="${nm}"/><metadata key="extruder" value="${c + 1}"/></part>`); id++;
+    });
+    objs.push(`<object id="${id}" type="model" name="${esc(it.name)}"><components>${comps.join('')}</components></object>`);
+    const m = it.m; build.push(`<item objectid="${id}" transform="${[0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14].map(i => f4(m[i])).join(' ')}"/>`);
+    cfg.push(`<object id="${id}"><metadata key="name" value="${esc(it.name)}"/><metadata key="extruder" value="1"/>${parts.join('')}</object>`); id++;
+  });
+  const z = new JSZip(), X = '<?xml version="1.0" encoding="UTF-8"?>\n';
+  z.file('[Content_Types].xml', X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="text/xml"/></Types>');
+  z.file('_rels/.rels', X + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>');
+  z.file('3D/3dmodel.model', X + `<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Application">Rack Box Designer</metadata><metadata name="Title">${esc(title)}</metadata><resources><basematerials id="1">${cols.map(c => `<base name="${esc(fil(c).name)}" displaycolor="${fil(c).hex.toUpperCase()}"/>`).join('')}</basematerials>${objs.join('')}</resources><build>${build.join('')}</build></model>`);
+  z.file('Metadata/model_settings.config', X + `<config>${cfg.join('')}</config>`);
+  return z.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: 'model/3mf' });
+}
+const slug = s => s.replace(/[^\w-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'rack_box';
+async function deliver(filename, data) {
+  const dl = await cap('downloads');
+  if (dl) { try { await dl.save({ filename, data }); return msg(filename + ' is downloading.', 'ok'); } catch (e) { return e && e.code === 'declined' ? msg('Download canceled.') : msg('The download did not go through: ' + ((e && e.message) || e), 'bad'); } }
+  if (window.claude) return msg('Downloads are not available in this view. Open the page on claude.ai in a browser.', 'bad');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9e3); msg(filename + ' is downloading.', 'ok');
+}
+const cap = n => window.claude && window.claude.use ? Promise.race([window.claude.use(n), new Promise(r => setTimeout(() => r(null), 12000))]).catch(() => null) : Promise.resolve(null);
+let busy = false;
+async function download(p) {
+  if (!G || busy) return; if (!window.JSZip) return msg('The zip library did not load. Reload the page.', 'bad'); busy = true;
+  try {
+    msg('Building ' + (p === 'all' ? 'every plate' : p.name.toLowerCase()) + '…'); await new Promise(r => setTimeout(r, 30)); const base = slug(st.name);
+    if (p !== 'all') await deliver(`${base}_${p.file}.3mf`, await make3MF(guard(() => buildPlate(p)), `${st.name}, ${p.name}`));
+    else {
+      const z = new JSZip(), l = [{ type: 'test', name: 'Test fit', file: 'test_fit' }, ...plateList()], notes = [];
+      for (let i = 0; i < l.length; i++) { const it = guard(() => buildPlate(l[i])), fn = `${i}_${l[i].file}.3mf`; z.file(fn, await make3MF(it, l[i].name)); notes.push(`${fn}\n   ${l[i].name}. Filament: ` + plateColors(it).map((c, j) => `${j + 1} ${fil(c).name}`).join(', ')); await new Promise(r => setTimeout(r)); }
+      z.file('README.txt', `${st.name}\n\nPLATES (print each once, start with 0)\n${notes.join('\n')}\n\nSETTINGS\nPLA, 0.2 mm layers, no supports. Racks: 3 walls, 12% infill. Tiles: 30% infill.\nPieces are already in print position: box art and tile backs face the plate. Keep them that way up.\nEach color is its own part. Check that the filament numbers above match your AMS.\n\nMAGNETS\n64 discs, ${st.fit.magD} x ${st.fit.magH} mm. Raised-key faces: north out. Slot faces: south out.\nGlue and pull-test every one. Swallowed magnets are a medical emergency; keep loose ones away from children.\n`);
+      z.file(base + '.json', JSON.stringify(st)); await deliver(base + '_all_plates.zip', await z.generateAsync({ type: 'blob' }));
+    }
+  } catch (e) { console.error(e); msg('Could not build the file: ' + e.message, 'bad'); } finally { busy = false; }
+}
+function openModal(t, h) { $('#mttl').textContent = t; $('#mbody').innerHTML = h; $('#modal').hidden = false; $('#mx').focus(); }
+$('#mx').addEventListener('click', () => { $('#modal').hidden = true; }); $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.hidden = true; });
+let shown = [];
+$('#dl').addEventListener('click', () => {
+  if (!G) return; shown = [{ type: 'test', name: 'Test fit (print first)', file: 'test_fit' }, ...plateList()];
+  const rows = shown.map((p, i) => { const c = guard(() => plateColors(buildPlate(p))); return `<div class="plate"><b>${esc(p.name)}</b><button data-dl="${i}">3MF</button><span class="cs">${c.map((q, j) => `<i class="sw" style="background:${fil(q).hex}"></i>${j + 1} ${esc(fil(q).name)}`).join(' ')}${c.length > 4 ? `<b style="color:var(--warn)">${c.length} colors: more than one 4-slot AMS holds</b>` : ''}</span></div>`; }).join('');
+  openModal('Download for Bambu Studio', `<p class="note">One 3MF per print plate, already in position for a 256 mm bed. Each color is its own part.</p><button class="primary" data-dl="all" style="width:100%;margin:6px 0 12px">All plates (.zip)</button>${rows}<h3>In Bambu Studio</h3><ol class="steps"><li>Open the 3MF. If it asks about a file from another program, choose to load it.</li><li>Check that each part's filament number matches the list above.</li><li>Racks: 3 walls, 12% infill. Tiles: 30% infill. No supports.</li><li>Do not use auto-orient. The art side belongs on the plate.</li></ol>`);
+});
+$('#mbody').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.dl) { $('#modal').hidden = true; return download(d.dl === 'all' ? 'all' : shown[+d.dl]); }
+  if (d.load) { const x = lib.designs.find(q => q.id === d.load); if (x) loadDesign(x.json, x.name); }
+  if (d.del) { if (b.dataset.sure) removeItem(d.kind, d.del); else { b.dataset.sure = 1; b.textContent = 'Delete?'; } }
+  if (d.a === 'save') { st.name = $('#dname').value.trim().slice(0, 60) || 'My design'; commit(); saveDesign(); }
+  if (d.a === 'exp') deliver(slug(st.name) + '.json', JSON.stringify(st)); if (d.a === 'imp') $('#fJson').click();
+  if (d.a === 'reset') { $('#modal').hidden = true; loadDesign(DEFAULT, 'The starter design'); }
+});
+function loadDesign(j, name) { try { st = normalize(typeof j === 'string' ? JSON.parse(j) : clone(j)); commit(); $('#modal').hidden = true; panel(); draw(); msg(name + ' is open.', 'ok'); } catch (e) { msg('That design could not be read.', 'bad'); } }
+$('#fJson').addEventListener('change', async e => { const f = e.target.files[0]; e.target.value = ''; if (f) loadDesign(await f.text(), f.name); });
+
+/* ================= saved designs and SVGs ================= */
+const lib = { designs: [], logos: [], db: null, ready: false }, LK = KEY + '-lib';
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function localLib() { try { const l = JSON.parse(localStorage.getItem(LK)) || {}; lib.designs = l.designs || []; lib.logos = l.logos || []; } catch (e) { /* none */ } }
+function saveLocal() { try { localStorage.setItem(LK, JSON.stringify({ designs: lib.designs, logos: lib.logos })); return true; } catch (e) { return false; } }
+async function put(kind, item) {
+  const { id, ...data } = item, list = lib[kind], i = list.findIndex(x => x.id === id); if (i < 0) list.unshift(item); else list[i] = item;
+  if (lib.db) await lib.db.doc(`${kind}/${id}`).set(data); else if (!saveLocal()) throw new Error('This browser is not letting the page save.');
+}
+async function saveDesign() {
+  const same = lib.designs.find(x => x.name === st.name);
+  try { await put('designs', { id: same ? same.id : newId(), name: st.name, json: JSON.stringify(st), at: Date.now() }); if (!$('#modal').hidden) designsUI(); msg(`Saved "${st.name}".`, 'ok'); } catch (e) { msg('Could not save: ' + e.message, 'bad'); }
+}
+async function saveLogo(name, svg) { if (lib.logos.some(l => l.svg === svg)) return; try { await put('logos', { id: newId(), name, svg, at: Date.now() }); panel(); } catch (e) { msg('The SVG is in use, but it could not be saved to My SVGs: ' + e.message, 'warn'); } }
+async function removeItem(kind, id) { lib[kind] = lib[kind].filter(x => x.id !== id); try { if (lib.db) await lib.db.doc(`${kind}/${id}`).delete(); else saveLocal(); } catch (e) { msg('Could not delete it: ' + e.message, 'bad'); } designsUI(); panel(); }
+function designsUI() {
+  const row = (x, k) => `<div class="plate"><b style="overflow-wrap:anywhere">${esc(x.name)}</b><span style="display:flex;gap:6px">${k === 'designs' ? `<button data-load="${esc(x.id)}">Open</button>` : ''}<button data-del="${esc(x.id)}" data-kind="${k}">Delete</button></span></div>`;
+  openModal('Designs', `<div class="acts"><input type="text" id="dname" value="${esc(st.name)}" maxlength="60" aria-label="Design name" style="flex:1"><button class="primary" data-a="save">Save</button></div><p class="note">${lib.db ? 'Saved designs and SVGs stay with this page on every device you sign in on.' : 'Saved in this browser only.'}</p>${lib.designs.length ? lib.designs.map(x => row(x, 'designs')).join('') : '<p class="note">No saved designs yet.</p>'}${lib.logos.length ? '<h3>My SVGs</h3>' + lib.logos.map(x => row(x, 'logos')).join('') : ''}<h3>File</h3><div class="acts"><button data-a="exp">Export this design (.json)</button><button data-a="imp">Import (.json)</button><button data-a="reset">Open the starter design</button></div>`);
+}
+$('#designs').addEventListener('click', designsUI);
+async function connect() {
+  const db = await cap('db'); if (!db) return; lib.db = db; const mine = { designs: lib.designs, logos: lib.logos }; let first = { designs: true, logos: true };
+  for (const k of ['designs', 'logos']) db.collection(k).onSnapshot(s => {
+    const docs = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => typeof x.name === 'string' && typeof (k === 'logos' ? x.svg : x.json) === 'string').sort((a, b) => (b.at || 0) - (a.at || 0));
+    if (first[k] && !s.metadata?.fromCache) { first[k] = false; mine[k].filter(x => !docs.some(d => d.id === x.id)).forEach(x => { const { id, ...data } = x; db.doc(`${k}/${id}`).set(data).catch(() => {}); docs.push(x); }); }
+    lib[k] = docs; if (k === 'logos' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) panel();
+  }, () => { lib.db = null; });
+}
+
+/* ================= start ================= */
+localLib(); syncUndo(); panel(); initGL(); aim('box'); syncViews();
+window.claude?.hot?.snapshot?.(() => ({ st, ui }));
+window.claude?.hot?.ready?.(d => { if (d && d.st) { st = normalize(d.st); Object.assign(ui, d.ui || {}); last = JSON.stringify(st); panel(); aim(ui.view); draw(); } });
+connect();
+try {
+  const bin = atob(wasmB64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const w = await Module({ wasmBinary: u }); w.setup(); G = makeGeo(w); drawNow();
+} catch (e) { console.error(e); msg('The 3D engine could not start in this browser: ' + e.message, 'bad'); }
+window.__rb = { get st() { return st; }, set st(v) { st = normalize(v); panel(); drawNow(); }, plateList, make3MF, guard, buildPlate, useSVG, ui, setView, plateColors, allArts, parse };

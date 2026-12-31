@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rack Box Designer</title>
+<meta name="claude:search" content="A designer for a 3D printed tile rummy game whose four tile racks close into a magnetic box. Pick filament colors, put SVG logos or text on the box, the jokers and the tile backs, see it in 3D, and download 3MF print plates for a 256 mm printer. Two-column workbench with controls beside a 3D view.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Same workbench look as the Inland Puzzle Designer: controls left, 3D stage right. */
+:root{color-scheme:light dark;--bg:light-dark(#eceef1,#0f1218);--panel:light-dark(#fff,#171b23);--ink:light-dark(#15181d,#e8ebf0);--muted:light-dark(#59616d,#9aa3b0);--line:light-dark(#d5d9df,#2a303b);--accent:light-dark(#1d4fd7,#7ba3ff);--on:light-dark(#fff,#0b1020);--ok:light-dark(#137a3f,#4fd18b);--warn:light-dark(#8f4e00,#f0b24a);--bad:light-dark(#b42318,#ff7b72);--stage:light-dark(#f6f7f9,#0c0f14);--chip:light-dark(#e7eaf0,#232934)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}h1{font-size:20px}h2{font-size:15px;margin-bottom:8px}h3{font-size:13.5px;margin:14px 0 6px}
+button,select,input,textarea{font:inherit;color:inherit}
+button,select,input[type=text],input[type=number],textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.45;cursor:default}
+button.primary{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--accent)}input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);margin:0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+.top{position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:9px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+.top .btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:400px minmax(0,1fr);gap:12px;padding:12px 16px 24px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;padding:7px 11px}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--on)}
+.stagebox{position:sticky;top:64px;padding:10px}
+.stage{position:relative;background:var(--stage);border-radius:9px;overflow:hidden}
+#cv{display:block;width:100%;height:calc(100vh - 190px);min-height:340px;touch-action:none;cursor:grab}
+.stage.drop::after{content:"Drop the SVG to use it here";position:absolute;inset:8px;border:3px dashed var(--accent);border-radius:9px;display:grid;place-items:center;font-weight:600;background:color-mix(in srgb,var(--stage) 80%,transparent)}
+#msg{min-height:21px;margin:8px 2px 0;font-size:13px;color:var(--muted)}#msg.ok{color:var(--ok)}#msg.warn{color:var(--warn)}#msg.bad{color:var(--bad)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+@media(max-width:900px){
+ .grid{grid-template-columns:minmax(0,1fr);padding:8px}.stagebox{order:-1;top:0;z-index:20;padding:6px}#cv{height:38vh;min-height:230px}
+ .top{position:static;padding:8px 10px}.bar{flex-wrap:nowrap;overflow-x:auto;margin-bottom:6px}.bar .seg{flex:none;flex-wrap:nowrap}#msg{margin:4px 2px 0}
+ button,select{min-height:40px}input,select,textarea{font-size:16px!important}
+}
+</style>
+<header class="top"><h1>Rack Box Designer</h1><div class="btns">
+<button id="undo" title="Undo">Undo</button><button id="redo" title="Redo">Redo</button>
+<button id="designs">Designs</button><button id="dl" class="primary">Download 3MF</button></div></header>
+<div class="grid">
+<style>
+.tabs{display:flex;gap:2px;overflow-x:auto;padding:8px 8px 0;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:transparent;border-radius:8px 8px 0 0;padding:8px 11px;color:var(--muted);white-space:nowrap;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+#panel{padding:14px}
+.row{display:grid;grid-template-columns:104px minmax(0,1fr) 62px;gap:10px;align-items:center;margin:7px 0}
+.row>label,.row>span{color:var(--muted)}.row input[type=number]{padding:4px 6px;text-align:right;width:62px}.row .w{grid-column:2/4}
+.check{display:flex;gap:9px;align-items:center;margin:9px 0;cursor:pointer}
+.note{color:var(--muted);font-size:13px;margin:6px 0}
+.syms{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px}
+.syms button{padding:5px;aspect-ratio:1;display:grid;place-items:center;background:#fbfaf6;position:relative}.syms img{width:100%;height:100%;object-fit:contain}
+.syms button[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:0}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.fil{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:5px 9px}.fil span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sw{flex:none;width:20px;height:20px;border-radius:6px;border:1px solid rgba(128,128,128,.55)}
+.sw.none{background:repeating-linear-gradient(45deg,#cfd4dc 0 4px,#fff 4px 8px)}
+.map{display:grid;grid-template-columns:auto 18px minmax(0,1fr);gap:8px;align-items:center;margin:6px 0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}.cols>div>small{color:var(--muted);display:block;margin-bottom:2px;font-size:13px}
+.pal{display:grid;grid-template-columns:42px minmax(0,1fr) 40px;gap:6px;margin:5px 0}.pal input[type=color]{width:42px;height:36px;padding:2px;border-radius:8px;border:1px solid var(--line);background:none}.pal button{padding:0}
+textarea{width:100%;min-height:74px;resize:vertical}
+#pop{position:fixed;z-index:60;width:290px;max-height:330px;overflow:auto;padding:7px;display:grid;grid-template-columns:1fr 1fr;gap:3px;box-shadow:0 12px 34px rgba(0,0,0,.3)}
+#pop button{border-color:transparent}#pop button[aria-selected=true]{border-color:var(--accent)}#pop .wide{grid-column:1/-1}
+</style>
+<section class="card" aria-label="Design controls"><div class="tabs" role="tablist" id="tabs"></div><div id="panel"></div></section>
+<section class="card stagebox" aria-label="3D preview">
+<div class="bar"><div class="seg" id="views" role="group" aria-label="View"></div><button id="flipv" title="Turn the view to the other side">Turn over</button><select id="plateSel" aria-label="Print plate" hidden></select></div>
+<div class="stage" id="stage"><canvas id="cv" aria-label="3D view of the game. Drag to turn, scroll or pinch to zoom."></canvas></div>
+<p id="msg" role="status">Loading the 3D engine…</p></section>
+</div>
+<div id="pop" class="card" hidden role="listbox" aria-label="Filament"></div>
+<style>
+.modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:12px}
+.mbox{width:min(620px,100%);max-height:90vh;overflow:auto;padding:16px}
+.mhd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.plate{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.plate .cs{display:flex;gap:5px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:13px}.plate .cs .sw{width:16px;height:16px;border-radius:5px}
+.steps{padding-left:20px;margin:6px 0}.steps li{margin:4px 0}
+</style>
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mttl"><div class="card mbox"><div class="mhd"><h2 id="mttl" style="font-size:18px;margin:0"></h2><button id="mx" aria-label="Close">Close</button></div><div id="mbody"></div></div></div>
+<input type="file" id="fSvg" accept=".svg,image/svg+xml" hidden><input type="file" id="fJson" accept=".json,application/json" hidden>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module" src="app.js"></script>
+</body></html>
