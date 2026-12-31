@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=12';
+import FONTS from './fonts.js?v=13';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -162,7 +162,13 @@ export function makeGeo(wasm) {
     out.shelf = box(W - 11.6, CAP + 1, Q0() - SIDET, 11.1, L - 2 * CAP - 2, SIDET);
     if (fit.hide === 'inside') { out.back = Manifold.cube([11.4, L - 2 * CAP - 1, BACKT]).translate([0, CAP + 0.5, 0]).transform(backShift()); return out; }
     out.side = Manifold.union([alongX(sideFace(fit).intersect(rectc(0, L, 0, h - g)), 0, SIDET), ...sidePegs(1.4, 1.7)]).subtract(scoop());
+    const sp = fit.hide === 'stripe' && st.sidePat && st.sidePat.type !== 'none' && st.sidePat.color !== col ? st.sidePat : null; out.sideInk = null;
+    if (sp) { const c = stripePat(sp, L - 1.2).subtract(notch()).offset(-0.35, 'Miter').offset(0.35, 'Miter').extrude(INK + 1).translate([0, 0, -INK]).transform(frame([0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, L / 2, h])); const ink = out.side.intersect(c); if (!ink.isEmpty()) { out.sideInk = ink; out.side = out.side.subtract(c); } }
     const f = endFace(fit), one = Manifold.union([alongY(f.intersect(rectc(0, W - g, 0, h - g)), 0, ENDT), ...endPegs(fit, 1.5, 1.8)]);
+    if (sp) { // the logo keeps a plain panel around it
+      let c = stripePat(sp, 2 * W - 1.2); if (art.length) { const b = sum(art).bounds(); c = c.subtract(CrossSection.square([b.max[0] - b.min[0] + 7, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); }
+      c = c.offset(-0.35, 'Miter').offset(0.35, 'Miter'); if (!c.isEmpty()) art = [...art, { fil: sp.color, c }];
+    }
     const fr = frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, 0, h]), pr = art.filter(a => a.fil !== col).map(a => ({ fil: a.fil, p: a.c.extrude(INK + 1).translate([0, 0, -INK]).transform(fr) }));
     const Z = m => m.transform(frame([1, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, 2 * h])), X = m => m.transform(frame([-1, 0, 0], [0, 1, 0], [0, 0, 1], [2 * W, 0, 0]));
     out.ends = [one, Z(one), X(Z(one)), X(one)].map(q => { const ps = mergeFil(pr.map(a => ({ fil: a.fil, name: 'end art', m: q.intersect(a.p) })).filter(a => !a.m.isEmpty())); return [{ fil: col, name: 'end cover', m: pr.length ? q.subtract(Manifold.union(pr.map(a => a.p))) : q }, ...ps]; });
@@ -350,6 +356,16 @@ export function makeGeo(wasm) {
     return CrossSection.union(out).intersect(box);
   }
 
+  // one 19 mm racing stripe, centered on the seam. Turning it half a turn gives the same stripe, so every side piece is identical.
+  function stripePat(pat, w) {
+    const h = 19, out = [];
+    if (pat.type === 'checker') { const cy = h / 2, nx = 2 * Math.round(w / cy / 2), cx = w / nx; for (let i = 0; i < nx; i++) out.push(CrossSection.square([cx - .1, cy], true).translate([-w / 2 + cx * (i + .5), (i % 2 ? .5 : -.5) * cy])); }
+    else if (pat.type === 'diag') { const t = 9, n = Math.ceil((w + h) / t / 2) + 1; for (let i = -n; i <= n; i++) { const x = i * t * 2 - t / 2; out.push(new CrossSection([[[x - h / 2, -h / 2], [x - h / 2 + t, -h / 2], [x + h / 2 + t, h / 2], [x + h / 2, h / 2]]], 'NonZero')); } }
+    else { const R = 6.5, n = 2 * Math.floor((w - 4) / 17 / 2) + 1, d = (w - 4) / n; for (let i = 0; i < n; i++) out.push(CrossSection.circle(R, 6).translate([(i - (n - 1) / 2) * d, 0])); }
+    return CrossSection.union(out).intersect(CrossSection.square([w, h], true));
+  }
+  const notch = () => CrossSection.circle(1, 64).scale([28, 10]); // keeps patterns off the finger notch
+
   /* ---- decorated racks: parts in rack frame ---- */
   function rackParts(st, arts) {
     const fit = fitOf(st), slim = fit.style === 'slim', { W } = dims(fit), SIDES = sidesOf(dims(fit)), base = racks(fit), res = [];
@@ -368,6 +384,10 @@ export function makeGeo(wasm) {
       }
       layers[side] = a;
     }
+    const engr = {}; if (fit.hide === 'inside' && st.sidePat && st.sidePat.type !== 'none') for (const side of ['front', 'back']) { // engraved, so no color changes
+      let t = empty(); if (arts[side].length) { const b = sum(arts[side]).bounds(), mid = (b.min[1] + b.max[1]) / 2, lo = mid < -6 ? -60 : b.min[1] - 4, hi = mid > 6 ? 60 : b.max[1] + 4; t = CrossSection.square([L, hi - lo], true).translate([0, (lo + hi) / 2]); } // lettering gets the full width to itself
+      engr[side] = pattern(st.sidePat, L - 34, 2 * SLIM.H - 34).subtract(notch()).subtract(t).offset(-0.35, 'Miter').offset(0.35, 'Miter');
+    }
     for (let k = 0; k < 4; k++) {
       const inv = invM(placeM(st, k)), b = base(k), parts = [], cuts = [], ghosts = [];
       for (const [side, d] of Object.entries(SIDES)) {
@@ -377,8 +397,8 @@ export function makeGeo(wasm) {
           const p = place(a.c); cuts.push(p);
           if (a.fil !== st.racks[k]) { const q = b.intersect(p); if (!q.isEmpty()) parts.push({ fil: a.fil, m: q, name: side + ' art' }); } else cuts.pop();
         });
-        else if (arts[side].length && !(fit.hide && fit.hide !== 'inside')) {
-          const c = sum(arts[side]); cuts.push(place(c));
+        else if ((arts[side].length || engr[side]) && !(fit.hide && fit.hide !== 'inside')) {
+          const c = engr[side] ? sum(arts[side]).add(engr[side]) : sum(arts[side]); cuts.push(place(c));
           const g = b.intersect(c.extrude(0.05).translate([0, 0, -INK - 0.04]).transform(d.f).transform(inv));
           if (!g.isEmpty()) ghosts.push({ fil: st.racks[k], m: g, ghost: true });
         }

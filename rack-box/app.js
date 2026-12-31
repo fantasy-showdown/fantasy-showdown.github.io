@@ -1,9 +1,9 @@
-import Module from './manifold.js?v=12';
-import wasmB64 from './manifold-wasm.js?v=12';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=12';
-import { parseSVG } from './svg.js?v=12';
-import { SYMBOLS } from './symbols.js?v=12';
-import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=12';
+import Module from './manifold.js?v=13';
+import wasmB64 from './manifold-wasm.js?v=13';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=13';
+import { parseSVG } from './svg.js?v=13';
+import { SYMBOLS } from './symbols.js?v=13';
+import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=13';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -24,7 +24,7 @@ const slot = o => ({ kind: 'none', svg: '', name: '', text: '', font: 'college',
 const star = (a, b) => ({ kind: 'svg', svg: SYMBOLS.star.svg, name: 'Smiling star', size: 16, dy: 5, map: { '#f6d02c': a, '#1b1b1d': b } });
 const DEFAULT = {
   v: 4, name: 'Weinberg Workshop 2027', style: 'slim', hidden: { on: true, style: 'hex', color: 'orange', flutes: false }, insert: { type: 'bucket', color: 'orange' }, caps: { on: true, color: 'orange', joint: false }, band: { on: false, color: 'orange', w: 65, gap: 0.35 }, palette: PALETTE, racks: ['burg', 'burg', 'burg', 'burg'], tile: 'white', suits: ['black', 'red', 'blue', 'orange'],
-  trim: { on: true, color: 'orange', w: 4, mid: false, midW: 14 }, pat: { type: 'none', color: 'white', size: 14 }, num: { font: 'bold', size: 10, pips: true }, fit: { tileT: 5, magD: 6, magH: 3, gap: 0.25 }, perPlate: 2,
+  trim: { on: true, color: 'orange', w: 4, mid: false, midW: 14 }, pat: { type: 'none', color: 'white', size: 14 }, sidePat: { type: 'none', color: 'black', size: 12 }, num: { font: 'bold', size: 10, pips: true }, fit: { tileT: 5, magD: 6, magH: 3, gap: 0.25 }, perPlate: 2,
   art: {
     top: slot({ kind: 'text', text: 'W', size: 58 }), bottom: slot({ size: 58 }), front: slot({ kind: 'text', text: 'WEINBERG WORKSHOP 2027', size: 9, dy: -14 }), back: slot({ size: 40, dy: 0 }), band: slot({ kind: 'text', text: 'WEINBERG', size: 14 }), cap: slot({ kind: 'text', text: 'W', size: 38, color: 'white' }),
     j1: slot(star('black', 'none')), j2: slot(star('red', 'none')), tback: slot({ kind: 'text', text: 'W', size: 11, color: 'burg' }),
@@ -56,6 +56,7 @@ function normalize(s) { // fill gaps, drop unknown shapes, so older or hand-edit
   if (s.band) o.band = { on: !!s.band.on, color: ok(s.band.color, 'orange'), w: num(s.band.w, 40, 80, 65), gap: num(s.band.gap, .15, .8, .35) }; else o.band.color = ok('orange');
   if (s.trim) o.trim = { on: !!s.trim.on, color: ok(s.trim.color, 'orange'), w: num(s.trim.w, 1.5, 12, 4), mid: !!s.trim.mid, midW: num(s.trim.midW, 4, 40, 14) }; else o.trim.color = ok('orange');
   if (s.pat) o.pat = { type: PATS[s.pat.type] ? s.pat.type : 'none', color: ok(s.pat.color, 'white'), size: num(s.pat.size, 6, 40, 14) }; else o.pat.color = ok('white');
+  if (s.sidePat) o.sidePat = { type: PATS[s.sidePat.type] ? s.sidePat.type : 'none', color: ok(s.sidePat.color, 'black'), size: num(s.sidePat.size, 6, 30, 12) }; else o.sidePat.color = ok('black');
   if (s.num) o.num = { font: FONT_LIST.some(f => f.id === s.num.font) ? s.num.font : 'bold', size: num(s.num.size, 7, 13, 10), pips: s.num.pips !== false };
   if (s.fit) o.fit = { tileT: num(s.fit.tileT, 4, 6, 5), magD: num(s.fit.magD, 4, 6, 6), magH: num(s.fit.magH, 1, 4, 3), gap: num(s.fit.gap, .1, .5, .25) };
   o.perPlate = Math.min(3, Math.max(1, Math.round(+s.perPlate) || 2));
@@ -136,7 +137,7 @@ function buildPlate(p) { // -> [{name, parts:[{fil,name,g}], m}] resting on the 
     if (p.type === 'covers') {
       for (let i = 0; i < 8; i++) list.push(['End piece ' + (i + 1), C.ends[i % 4].map(a => ({ ...a, m: a.m.transform(S) }))]);
       if (st.hidden.style !== 'stripe') { const two = C.side.transform(up).transform(turn).decompose(); for (let n = 0; n < 8; n++) one('Side piece ' + (n + 1), two[n % 2]); }
-    } else for (let k = 0; k < 4; k++) { one('Shelf strip ' + (k + 1), C.shelf); if (C.back) one('Back strip ' + (k + 1), C.back.transform(G.backInv())); if (st.hidden.style === 'stripe') one('Side stripe ' + (k + 1), C.side.transform(up)); }
+    } else for (let k = 0; k < 4; k++) { one('Shelf strip ' + (k + 1), C.shelf); if (C.back) one('Back strip ' + (k + 1), C.back.transform(G.backInv())); if (st.hidden.style === 'stripe') list.push(['Side stripe ' + (k + 1), [{ fil: col, name: 'Side stripe', m: C.side.transform(up) }, ...(C.sideInk ? [{ fil: st.sidePat.color, name: 'Pattern', m: C.sideInk.transform(up) }] : [])]]); }
     let x = 62, y = 10, row = 0; // rows from the front, clear of the purge tower on the left
     return list.map(([name, parts]) => {
       const bs = parts.map(a => a.m.boundingBox()), lo = [0, 1, 2].map(i => Math.min(...bs.map(b => b.min[i]))), hi = [0, 1].map(i => Math.max(...bs.map(b => b.max[i]))), w = hi[0] - lo[0], d = hi[1] - lo[1];
@@ -169,7 +170,7 @@ function scene() { // -> {items:[{parts,m}], bed}
   if (v === 'plates') { const l = plateList(); ui.plate = Math.min(ui.plate, l.length - 1); return { items: buildPlate(l[ui.plate]), bed: true }; }
   const arts = allArts(), ex = q => q.map(p => ({ fil: p.fil, ghost: p.ghost, g: mesh(p.m) }));
   const coverItems = (A, place, only) => { // covers sitting on each rack
-    const C = G.hideCovers(st, A.cap), own = [C.side, C.shelf, C.back].filter(Boolean).map(m => ({ fil: st.hidden.color, g: mesh(m) })), E = C.ends.map(ex), res = [];
+    const C = G.hideCovers(st, A.cap), own = [C.side, C.shelf, C.back].filter(Boolean).map(m => ({ fil: st.hidden.color, g: mesh(m) })).concat(C.sideInk ? [{ fil: st.sidePat.color, g: mesh(C.sideInk) }] : []), E = C.ends.map(ex), res = [];
     for (let k = 0; k < (only ? 1 : 4); k++) { const P = G.placeM(st, k), q = [{ parts: own, m: place(k, P) }]; if (E.length) q.push({ parts: E[k], m: place(k, G.capM(st, 0)) }, { parts: E[G.FAR[k]], m: place(k, G.capM(st, 1)) }); res.push(q); }
     return res;
   };
@@ -331,12 +332,14 @@ const LOOKS = [
   { name: 'Black-Red, white border', rack: 'd-matte-black-red', cover: 'white', trim: 'white', ink: 'black', mid: false },
   { name: 'Black-Red chevrons, plain sides', rack: 'd-matte-black-red', cover: 'black', trim: 'white', ink: 'white', mid: false, pat: 'chevron', size: 16, hs: 'inside' },
   { name: 'Black-Red checkers, plain sides', rack: 'd-matte-black-red', cover: 'black', trim: 'white', ink: 'white', mid: false, pat: 'checker', size: 18, hs: 'inside' },
+  { name: 'Black-Red checkers all around', rack: 'd-matte-black-red', cover: 'white', trim: 'white', ink: 'black', mid: false, pat: 'checker', size: 18, side: 'checker' },
+  { name: 'Black-Red chevrons, pressed sides', rack: 'd-matte-black-red', cover: 'black', trim: 'white', ink: 'white', mid: false, pat: 'chevron', size: 16, side: 'chevron', hs: 'inside' },
   { name: 'Blues, white stripes', rack: 'd-matte-blue-light-blue', cover: 'white', trim: 'white', ink: 'blue', mid: true },
   { name: 'Burgundy, orange stripes', rack: 'burg', cover: 'orange', trim: 'orange', ink: 'white', mid: true },
 ];
 function useLook(l) {
   const has = id => st.palette.some(q => q.id === id); [l.rack, l.cover, l.trim, l.ink].forEach(id => { if (!has(id)) { const q = PALETTE.find(x => (x.id || x[0]) === id); if (q) st.palette.push(Array.isArray(q) ? { id: q[0], name: q[1], hex: q[2] } : { ...q }); } });
-  st.style = 'slim'; st.racks = st.racks.map(() => l.rack); st.hidden = { ...st.hidden, on: true, style: l.hs || 'stripe', color: l.cover, flutes: false }; st.trim = { ...st.trim, on: true, color: l.trim, w: 4, mid: l.mid }; st.pat = { type: l.pat || 'none', color: l.trim, size: l.size || 14 }; st.art.top.kind = st.art.bottom.kind = 'none'; st.art.cap.color = l.ink; st = normalize(st);
+  st.style = 'slim'; st.racks = st.racks.map(() => l.rack); st.hidden = { ...st.hidden, on: true, style: l.hs || 'stripe', color: l.cover, flutes: false }; st.trim = { ...st.trim, on: true, color: l.trim, w: 4, mid: l.mid }; st.pat = { type: l.pat || 'none', color: l.trim, size: l.size || 14 }; st.sidePat = { type: l.side || 'none', color: l.ink === 'white' ? 'white' : l.ink, size: 14 }; st.art.top.kind = st.art.bottom.kind = 'none'; if (l.side && l.hs === 'inside') st.art.front.kind = st.art.back.kind = 'none'; st.art.cap.color = l.ink; st = normalize(st);
   commit(); panel(); ui.view = 'box'; aim('box'); draw(); msg(l.name + ' is on. Turn the box to see the colors shift.', 'ok');
 }
 function panel() {
@@ -346,6 +349,7 @@ function panel() {
     h = seg('style', [['slim', 'Slim Case'], ['classic', 'Square']], st.style) + `<p class="note">${slim() ? 'Low, rounded box. Tiles lean back so they are easier to read.' : 'The original square box. Tiles go in bags.'}</p>` + (slim() ? seg('setup', [['hidden', 'Hidden magnets + bag'], ['open', 'Inserts and caps']], isHid() ? 'hidden' : 'open') + (isHid() ? `<p class="note">Solid ends, no loose parts, and room for your tile bag. Magnets drop in after printing, and glued covers seal them in. More under Closing.</p>${hstyle()}<div class="row"><span>Cover color</span><div class="w">${filBtn('data-c="hidden.color"', st.hidden.color)}</div></div>` + check('hidden.flutes', 'Grooves down the long sides') : `<div class="row"><span>Insert</span><div class="w">${seg('ins', [['bucket', 'Tile bucket'], ['bag', 'Bag cradle'], ['tray', 'Tile tray']], st.insert.type)}</div></div><div class="row"><span>Insert color</span><div class="w">${filBtn('data-c="insert.color"', st.insert.color)}</div></div><p class="note">${st.insert.type === 'bucket' ? 'Holds all the tiles loose. Pull off a cap, slide it out, and stand it in the cap to draw from. It makes the box 20 mm wider and needs the end caps.' : st.insert.type === 'bag' ? 'Open in the middle: drop your bag of tiles in, two small bags fit best.' : 'Holds all 106 tiles on edge in rows. An empty bag folds over the rack steps.'}</p>${st.insert.type === 'bucket' && st.caps.on ? '' : '<div class="acts"><button class="primary" data-a="newset">Use tile bucket and end caps</button></div>'}`) : '') + '<h3>Art and engraving</h3>' +
       seg('side', ['top', 'bottom', 'front', 'back'].map(k => [k, SLOTS[k].label]), ui.side) + `<p class="note">${SLOTS[ui.side].cut && isHid() && st.hidden.style !== 'inside' ? 'The covers sit on the front and back, so engraving there is off. Choose All inside to use it.' : SLOTS[ui.side].cut ? 'Front and back art is engraved, so it needs no color changes. Keep it off the middle seam if it is small.' : 'Printed flush in color, split across two racks. It prints flat on the plate, so color changes only happen in the first few layers.'}</p>` + slotEditor(ui.side);
     if (!SLOTS[ui.side].cut) h += `<h3>Pattern, top and bottom</h3>` + seg('pat', Object.entries(PATS), st.pat.type) + (st.pat.type !== 'none' ? range('pat.size', 'Pattern size', 6, 40, 1, 'mm') + `<div class="row"><span>Pattern color</span><div class="w">${filBtn('data-c="pat.color"', st.pat.color)}</div></div><p class="note">Use the same color as the border and it adds no color changes.</p>` : '');
+    if (isHid()) h += `<h3>Pattern, sides</h3>` + (/stripe|inside/.test(st.hidden.style) ? seg('spat', Object.entries(PATS).filter(([v]) => v !== 'chevron' || st.hidden.style === 'inside'), st.sidePat.type) + (st.sidePat.type === 'none' ? '' : st.hidden.style === 'stripe' ? `<div class="row"><span>Pattern color</span><div class="w">${filBtn('data-c="sidePat.color"', st.sidePat.color)}</div></div><p class="note">Goes on the racing stripe covers. They print flat, so color changes only happen in the first 3 layers.${st.sidePat.color === st.hidden.color ? ' Pick a different color from the stripe or it will not show.' : ''}</p>` : range('sidePat.size', 'Pattern size', 6, 30, 1, 'mm') + '<p class="note">Pressed 0.6 mm into the front and back in the rack color, so it adds no color changes.</p>') : '<p class="note">Choose the Racing stripe covers for a color pattern, or All inside for an engraved one.</p>');
     if (!SLOTS[ui.side].cut) h += `<h3>Stripes, top and bottom</h3>` + check('trim.on', 'Border') + (st.trim.on ? range('trim.w', 'Border width', 1.5, 12, .5, 'mm') : '') + check('trim.mid', 'Center stripe (covers the split between racks)') + (st.trim.mid ? range('trim.midW', 'Center width', 4, 40, 1, 'mm') : '') + (st.trim.on || st.trim.mid ? `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div>` : '');
   }
   if (t === 'band' && isHid()) h = '<h2>Magnet covers</h2>' + hstyle() + `<p class="note">${{ hex: 'Hexagons on the ends and long sides. The logo comes together when the box closes.', bars: 'Rounded bars on the ends and long sides.', stripe: 'One band of color around the whole box.', inside: 'The outside stays plain. Two strips inside each rack hide every magnet, which is the fewest pieces to glue.' }[st.hidden.style]}</p><div class="row"><span>Color</span><div class="w">${filBtn('data-c="hidden.color"', st.hidden.color)}</div></div>` + check('hidden.flutes', 'Grooves down the long sides') + '<h3>Putting it together</h3><ol class="steps"><li>Drop 32 magnets into the pockets. ' + capRule0() + ' <button data-a="mag">Show me</button></li><li>Close the box without glue and check that every joint pulls shut.</li><li>Glue the covers on with a little glue, away from the seams.</li><li>Close the box with wax paper in the seams while it dries.</li></ol><p class="note">Swallowed magnets are dangerous. Make sure every cover is fully glued.</p><button data-a="test">Download test corner (3MF)</button>' + (st.hidden.style === 'inside' ? '' : '<h3>Art on both ends, in color</h3>' + slotEditor('cap'));
@@ -428,6 +432,7 @@ P.addEventListener('change', e => {
 P.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, k = curSlot();
   if (d.pat) { st.pat.type = d.pat; commit(); panel(); return draw(); }
+  if (d.spat) { st.sidePat.type = d.spat; if (d.spat !== 'none') { st.hidden.flutes = false; if (st.sidePat.color === st.hidden.color) st.sidePat.color = (st.palette.find(q => q.id === (st.hidden.color === 'black' ? 'white' : 'black')) || solids()[0]).id; } commit(); panel(); return ui.view === 'box' ? draw() : setView('box', true); }
   if (d.look) return useLook(LOOKS[+d.look]);
   if (d.style) { if (d.style === st.style) return; st.style = d.style; ['front', 'back'].forEach(q => { const a = st.art[q]; if (slim() && a.dy < -14) a.dy = -14; else if (!slim() && a.dy === -14) a.dy = -26; }); commit(); panel(); return setView(ui.view === 'plates' ? 'plates' : 'box', true); }
   if (d.setup) { st.hidden.on = d.setup === 'hidden'; commit(); panel(); return setView('box', true); }
