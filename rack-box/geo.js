@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=22';
+import FONTS from './fonts.js?v=23';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -9,7 +9,9 @@ const MAG_Y = [26, 82, 140, 196], KEY_Y = [54, 168], KEY_L = 16, MAG_X = [20, 48
 /* ---- the two box styles. fit = {...st.fit, style} ---- */
 export const EDGES = { crisp: 3, soft: 7, round: 15 };
 export const RR = fit => EDGES[fit.round] || 15; // radius of the long outside edges
-export const fitOf = st => { const slim = st.style === 'slim'; if (slim && st.hidden && st.hidden.on) return { ...st.fit, magH: Math.min(3, st.fit.magH), style: 'slim', wide: false, caps: false, joint: false, hide: st.hidden.style, tall: st.hidden.style === 'panel' && !!st.sidePat && /^(edge|both|rim|loop)$/.test(st.sidePat.type), low: !!st.sidePat && /^(edge|both|loop)$/.test(st.sidePat.type), flutes: !!st.hidden.flutes }; const caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
+// All inside has no covers, so its side and end designs are pressed into the rack walls
+export const wallOn = st => (!!st.sidePat && st.sidePat.type !== 'none') || (!!st.endPat && st.endPat.type !== 'same');
+export const fitOf = st => { const slim = st.style === 'slim'; if (slim && st.hidden && st.hidden.on) return { ...st.fit, magH: Math.min(3, st.fit.magH), style: 'slim', wide: false, caps: false, joint: false, hide: st.hidden.style, tall: st.hidden.style === 'panel' && !!st.sidePat && /^(edge|both|rim|loop)$/.test(st.sidePat.type), low: !!st.sidePat && /^(edge|both|loop)$/.test(st.sidePat.type), flutes: !!st.hidden.flutes, lines: st.hidden.style === 'inside' && wallOn(st) }; const caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
 export const CAP_D = 30; // how far an end cap reaches over the racks
 const SLIM = { H: 41, WALL: 8.6, ZB: [27, 18.5, 10.2], LEAN: 35, LIP: 2.6, LIPW: 1.3, R: 15, SWEEP: 28.5, MAG_Y: [18, 32, 76], MAG_YF: [18, 32, 76, 100], KEY: 54, INS: 33.8, WIDE: 53.8, CAPMAG: [20, 27] };
 export function slimTiers(tileT) {
@@ -113,7 +115,7 @@ export function makeGeo(wasm) {
     const solid = Manifold.union([pr(prof, L), pr(end, CAP), pr(end, CAP).translate([0, L - CAP, 0]), ...zKey.map(top), ...zKey.map(front)]);
     const cut = [...(fit.joint ? [...zMag.map(top), ...xMag.map(front)] : []), ...(fit.caps ? [0, 1].map(e => endMag(fit, Q.CAPMAG[0], Q.CAPMAG[1], e ? L - mz : -1)) : []), ...zSlot.map(m => top(flipZ(m))), ...zSlot.map(m => front(flipZ(m))),
       edge(0.7, 'y', [W, L / 2, 0]), edge(0.7, 'y', [0, L / 2, h]), Manifold.sphere(1, 64).scale([3.2, 24, 6]).translate([0, L / 2, h])];
-    [0, L].forEach(y => cut.push(edge(2, 'z', [0, y, 0]), edge(2, 'x', [0, y, 0])));
+    [0, L].forEach(y => cut.push(edge(fit.lines ? 0.5 : 2, 'z', [0, y, 0]), edge(2, 'x', [0, y, 0])));
     if (fit.hide) cut.push(...hideCuts(fit));
     if (fit.flutes) { // grooves stop short of the covers, so every cover keeps a clean border
       const dp = fit.hide === 'inside' ? 0.6 : 0.9, n = Math.floor((L - 22) / 5.75), gr = Manifold.union(Array.from({ length: n + 1 }, (_, i) => Manifold.cylinder(h + 5, 2.6, 2.6, 24).translate([dp - 2.6, 11 + i * (L - 22) / n, QR - 2])));
@@ -195,10 +197,11 @@ export function makeGeo(wasm) {
     const et = panel && st.endPat ? st.endPat.type : 'same', ep = et === 'same' ? sp : et === 'none' ? null : { ...st.sidePat, type: et }; // the ends can have their own line work
     if (ep && ep.color !== col) { // the logo keeps a plain panel around it
       const O = outline(fit).translate([-W, -h]); const box8 = O.offset(-EDGE - 9, 'Round', 2, 64).offset(8, 'Round', 2, 64);
-      let c = carry && /^(edge|both)$/.test(ep.type) ? (a => a.add(a.mirror([0, 1])))(rimOf(rectc(-300, 300, -100, 0).subtract(box8.offset(-IN - PW, 'Round', 2, 64))).line) /* the side lines come around the corner and open up into the frame */
+      const full = et !== 'same' && !/^(edge|both|rim|loop|pin)$/.test(ep.type); // an all-over pattern chosen just for the ends
+      let c = full ? pattern({ type: ep.type, size: st.sidePat.size }, 2 * W - 24, 2 * h - 24).subtract(art.length ? sum(art).hull().offset(3, 'Round', 2, 48) : empty()) : carry && /^(edge|both)$/.test(ep.type) ? (a => a.add(a.mirror([0, 1])))(rimOf(rectc(-300, 300, -100, 0).subtract(box8.offset(-IN - PW, 'Round', 2, 64))).line) /* the side lines come around the corner and open up into the frame */
         : carry && ep.type === 'pin' ? CrossSection.union([1, -1].map(q => CrossSection.square([2 * W + 2, PW], true).translate([0, q * (IN + PW / 2)])))
         : /^(rim|loop)$/.test(ep.type) ? (() => { const hole = art.length ? sum(art).hull() : empty(), P = (ep.type === 'rim' ? rectc(-300, 300, -100, 0) : O.intersect(rectc(-300, 300, -100, 0))).subtract(hole), a = rimOf(P).line; return a.add(a.mirror([0, 1])); })() : /^(edge|both)$/.test(ep.type) ? (q => q.subtract(q.offset(-edgeW, 'Round', 2, 64)))(box8) : stripePat(ep, panel ? 2 * W + 2 : 2 * W - 1.2); const framed = panel && /flow|deep/.test(st.hidden.ring) && st.art.cap.kind === 'mono' && (st.art.cap.mono.frame !== 'none' || st.art.cap.mono.style === 'seal'); if (ep.type === 'both' && !carry) { let q = stripePat(PIN, 2 * W - 2 * (EDGE + 1 + edgeW) - 8); if (art.length) { const b = sum(art).bounds(); q = q.subtract(CrossSection.square([b.max[0] - b.min[0] + 8, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); } c = c.add(q); }
-      if (/^(rim|loop)$/.test(ep.type)) { /* already kept clear of the monogram */ } else if (/^(edge|both)$/.test(ep.type)) { if (art.length) c = c.subtract(sum(art).offset(2, 'Round', 2, 24)); } else if (art.length && framed) c = c.subtract(sum(art).hull()); else if (art.length) { const b = sum(art).bounds(); c = c.subtract(CrossSection.square([b.max[0] - b.min[0] + 7, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); }
+      if (full || /^(rim|loop)$/.test(ep.type)) { /* already kept clear of the monogram */ } else if (/^(edge|both)$/.test(ep.type)) { if (art.length) c = c.subtract(sum(art).offset(2, 'Round', 2, 24)); } else if (art.length && framed) c = c.subtract(sum(art).hull()); else if (art.length) { const b = sum(art).bounds(); c = c.subtract(CrossSection.square([b.max[0] - b.min[0] + 7, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); }
       c = c.offset(-0.35, 'Miter').offset(0.35, 'Miter'); if (!c.isEmpty()) art = [...art, { fil: ep.color, c }];
     }
     const fr = frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, 0, h]), pr = art.filter(a => a.fil !== col).map(a => ({ fil: a.fil, p: a.c.extrude(INK + 1).translate([0, 0, -INK]).transform(fr) }));
@@ -423,6 +426,28 @@ export function makeGeo(wasm) {
   }
   const notch = () => CrossSection.circle(1, 64).scale([28, 10]); // keeps patterns off the finger notch
 
+  // side and end designs for All inside: one flat drawing per wall, u along it and v up from the seam
+  function wallArt(st, fit, where, art) {
+    const { W } = dims(fit), h = SLIM.H, side = where === 'side', sT = st.sidePat ? st.sidePat.type : 'none', eT = st.endPat ? st.endPat.type : 'same', type = side ? sT : eT === 'same' ? sT : eT;
+    if (type === 'none') return empty();
+    const pin = sT === 'pin' || (type === 'pin' && sT !== 'rim'), IN = pin ? 1.4 : 4, PW = pin ? 1.8 : 2, carry = !side && /^(pin|rim)$/.test(sT), eW = Math.min(3, Math.max(1.5, st.trim ? st.trim.w : 2.5)), sq = (w, t) => CrossSection.square([w, t], true), low = rectc(-300, 300, -100, 0), dbl = c => c.add(c.mirror([0, 1]));
+    const rim = P => { const I = P.offset(-IN - 6, 'Round', 2, 96).offset(6, 'Round', 2, 96); return dbl(I.subtract(I.offset(-PW, 'Round', 2, 96))); };
+    const pins = w => sq(w, PW).translate([0, IN + PW / 2]).add(sq(w, PW).translate([0, -IN - PW / 2])), el = d => CrossSection.circle(1, 96).scale([24 + d * 1.5, 6 + d]);
+    if (side) {
+      const top = Math.max(10.2, RR(fit)), half = L / 2 - 6, tall = 2 * (h - top), fr = d => sq(2 * half - 2 * d - 8, tall - 2 * d - 13).offset(4, 'Round', 2, 48);
+      if (type === 'rim' || type === 'pin') return rim(low.subtract(el(0)));
+      if (type === 'loop') return rim(rectc(-L / 2 + 2, L / 2 - 2, top - h, 0).subtract(el(0)));
+      if (type === 'edge' || type === 'both') { const f = fr(0).subtract(fr(eW)); return type === 'edge' ? f : f.add(pins(2 * half - 2 * eW - 8).subtract(el(4))); }
+      return pattern(st.sidePat, L - 34, 2 * h - 34).subtract(notch());
+    }
+    const O = outline(fit).translate([-W, -h]), box8 = O.offset(-14, 'Round', 2, 64).offset(8, 'Round', 2, 64), hole = art.isEmpty() ? empty() : art.hull(), clear = (c, g) => { if (art.isEmpty()) return c; const b = art.bounds(); return c.subtract(sq(b.max[0] - b.min[0] + g, 60).translate([(b.min[0] + b.max[0]) / 2, 0])); };
+    if (type === 'rim') return rim(low.subtract(hole));
+    if (type === 'loop') return rim(O.intersect(low).subtract(hole));
+    if (type === 'pin') return clear(pins(2 * W + 4), 7);
+    if (type === 'edge' || type === 'both') { if (carry) return rim(low.subtract(box8.offset(-IN - PW, 'Round', 2, 64))); const f = box8.subtract(box8.offset(-eW, 'Round', 2, 64)); return type === 'edge' ? f : f.add(clear(pins(2 * W - 24 - 2 * eW), 8)); }
+    return pattern({ type, size: st.sidePat.size }, 2 * W - 24, 2 * h - 24).subtract(hole.isEmpty() ? hole : hole.offset(3, 'Round', 2, 48));
+  }
+
   /* ---- decorated racks: parts in rack frame ---- */
   function rackParts(st, arts) {
     const fit = fitOf(st), slim = fit.style === 'slim', { W } = dims(fit), SIDES = sidesOf(dims(fit)), base = racks(fit), res = [];
@@ -441,9 +466,13 @@ export function makeGeo(wasm) {
       if (st.face && st.face.on) a.push({ fil: st.face.color, c: CrossSection.square([L + 4, 2 * W + 4], true).subtract(sum(a)) }); // a colored skin under everything else
       layers[side] = a;
     }
-    const engr = {}; if (fit.hide === 'inside' && st.sidePat && st.sidePat.type !== 'none') for (const side of ['front', 'back']) { // engraved, so no color changes
-      let t = empty(); if (arts[side].length) { const b = sum(arts[side]).bounds(), mid = (b.min[1] + b.max[1]) / 2, lo = mid < -6 ? -60 : b.min[1] - 4, hi = mid > 6 ? 60 : b.max[1] + 4; t = CrossSection.square([L, hi - lo], true).translate([0, (lo + hi) / 2]); } // lettering gets the full width to itself
-      engr[side] = pattern(st.sidePat, L - 34, 2 * SLIM.H - 34).subtract(notch()).subtract(t).offset(-0.35, 'Miter').offset(0.35, 'Miter');
+    const engr = {}, tidy = c => c.offset(-0.35, 'Miter').offset(0.35, 'Miter'); if (fit.lines) { // pressed in, so no color changes
+      for (const side of ['front', 'back']) {
+        let t = empty(); if (arts[side].length) { const b = sum(arts[side]).bounds(), mid = (b.min[1] + b.max[1]) / 2, plain = !/^(pin|rim|edge|loop|both)$/.test(st.sidePat.type), lo = plain && mid < -6 ? -60 : b.min[1] - 4, hi = plain && mid > 6 ? 60 : b.max[1] + 4, wide = plain ? L : b.max[0] - b.min[0] + 8; t = CrossSection.square([wide, hi - lo], true).translate([plain ? 0 : (b.min[0] + b.max[0]) / 2, (lo + hi) / 2]); } // lettering keeps its own clear space
+        const c = tidy(wallArt(st, fit, 'side', empty()).subtract(t)); if (!c.isEmpty()) engr[side] = c;
+      }
+      const { W, H: h } = dims(fit), logo = arts.cap && arts.cap.length ? sum(arts.cap) : empty(), e = logo.add(tidy(wallArt(st, fit, 'end', logo)));
+      if (!e.isEmpty()) { SIDES.end0 = { racks: [0, 1, 2, 3], f: frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, 0, h]) }; SIDES.end1 = { racks: [0, 1, 2, 3], f: frame([-1, 0, 0], [0, 0, 1], [0, 1, 0], [W, L, h]) }; engr.end0 = engr.end1 = e; }
     }
     for (let k = 0; k < 4; k++) {
       const inv = invM(placeM(st, k)), b = base(k), parts = [], cuts = [], ghosts = [];
@@ -454,10 +483,10 @@ export function makeGeo(wasm) {
           const p = place(a.c); cuts.push(p);
           if (a.fil !== st.racks[k]) { const q = b.intersect(p); if (!q.isEmpty()) parts.push({ fil: a.fil, m: q, name: side + ' art' }); } else cuts.pop();
         });
-        else if ((arts[side].length || engr[side]) && !(fit.hide && fit.hide !== 'inside')) {
-          const c = engr[side] ? sum(arts[side]).add(engr[side]) : sum(arts[side]); cuts.push(place(c));
+        else if (((arts[side] && arts[side].length) || engr[side]) && !(fit.hide && fit.hide !== 'inside')) {
+          const own = arts[side] && arts[side].length ? sum(arts[side]) : empty(), c = engr[side] ? own.add(engr[side]) : own; cuts.push(place(c));
           const g = b.intersect(c.extrude(0.05).translate([0, 0, -INK - 0.04]).transform(d.f).transform(inv));
-          if (!g.isEmpty()) ghosts.push({ fil: st.racks[k], m: g, ghost: true });
+          if (!g.isEmpty()) ghosts.push(st.paint && st.paint !== 'none' ? { fil: st.paint, m: g, ghost: true, paint: true } : { fil: st.racks[k], m: g, ghost: true });
         }
       }
       const body = cuts.length ? b.subtract(Manifold.union(cuts)) : b;
