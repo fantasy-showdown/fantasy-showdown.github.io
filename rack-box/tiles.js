@@ -1,5 +1,5 @@
 // Word maker: turns typed words into rows of lettered tiles. Units are arbitrary, y points up; the caller scales the result.
-import { textContours, bounds } from './geo.js?v=11';
+import { textContours, bounds } from './geo.js?v=12';
 export const SHAPES = { tile: 'Game tile', square: 'Square', hex: 'Hexagon', round: 'Circle', none: 'Letters only' };
 export const LAYS = { bounce: 'Bouncy', straight: 'Straight', arch: 'Arch', wave: 'Wave' };
 export const TW0 = { text: 'RUMMY', font: 'college', shape: 'tile', lay: 'bounce', color: 'white', cols: ['orange', 'burg'], edge: false, edgeColor: 'black', dots: true, gap: 6, ov: {} };

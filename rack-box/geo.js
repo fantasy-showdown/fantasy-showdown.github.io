@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=11';
+import FONTS from './fonts.js?v=12';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -336,6 +336,20 @@ export function makeGeo(wasm) {
   }
   const sum = list => list.reduce((a, x) => a.add(x.c), empty());
 
+  // x runs along the box, y across it with the split between racks at y = 0
+  function pattern(pat, w, h) {
+    const s = pat.size, box = CrossSection.square([w, h], true), out = [];
+    if (pat.type === 'checker') { // whole squares only; corners pulled in a hair so they never share an edge
+      const ny = Math.max(2, 2 * Math.round(h / s / 2)), cy = h / ny, nx = Math.max(2, 2 * Math.round(w / cy / 2)), cx = w / nx;
+      for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if ((i + j) % 2 === 0) out.push(CrossSection.square([cx - .1, cy - .1], true).translate([-w / 2 + cx * (i + .5), -h / 2 + cy * (j + .5)]));
+      return CrossSection.union(out);
+    }
+    if (pat.type === 'chevron') { const k = h / 2 * .8, n = Math.ceil((w + k) / s / 2) + 1; for (let i = -n; i <= n; i++) { const x = i * s * 2 + k / 2; out.push(new CrossSection([[[x, 0], [x + s, 0], [x + s - k, h / 2], [x - k, h / 2]], [[x - k, -h / 2], [x + s - k, -h / 2], [x + s, 0], [x, 0]]], 'NonZero')); } }
+    if (pat.type === 'diag') { const n = Math.ceil((w + h) / s / 2) + 1; for (let i = -n; i <= n; i++) { const x = i * s * 2; out.push(new CrossSection([[[x - h / 2, -h / 2], [x - h / 2 + s, -h / 2], [x + h / 2 + s, h / 2], [x + h / 2, h / 2]]], 'NonZero')); } }
+    if (pat.type === 'hex') { const R = s / Math.sqrt(3), dx = s * 1.5 / Math.sqrt(3) * 1.16, dy = s * 1.16, n = Math.ceil(w / dx / 2) + 1, m = Math.ceil(h / dy / 2) + 1; for (let i = -n; i <= n; i++) for (let j = -m; j <= m; j++) { const y = (j + (i & 1 ? .5 : 0)) * dy; if (Math.abs(i * dx) + R > w / 2 + .01 || Math.abs(y) + s / 2 > h / 2 + .01) continue; out.push(CrossSection.circle(R, 6).translate([i * dx, y])); } return out.length ? CrossSection.union(out) : empty(); }
+    return CrossSection.union(out).intersect(box);
+  }
+
   /* ---- decorated racks: parts in rack frame ---- */
   function rackParts(st, arts) {
     const fit = fitOf(st), slim = fit.style === 'slim', { W } = dims(fit), SIDES = sidesOf(dims(fit)), base = racks(fit), res = [];
@@ -347,6 +361,11 @@ export function makeGeo(wasm) {
         a.push({ fil: st.trim.color, c: ring });
       }
       if (st.trim.mid) { const e = (fit.caps ? CAP_D + 4 : slim ? 11 : 6), c = CrossSection.square([L - 2 * e, st.trim.midW || 14], true).subtract(sum(a)); a.push({ fil: st.trim.color, c }); } // covers the split between the two racks
+      if (st.pat && st.pat.type !== 'none') { // all-over pattern inside the border, kept clear of the art and center stripe
+        const e = fit.caps ? CAP_D + 4 : slim ? 11 : 6, o = slim ? 11 : 6, q = st.trim.on ? st.trim.w + 3 : 0, art = arts[side].length ? sum(arts[side]).offset(3, 'Round', 2, 24) : empty();
+        let c = pattern(st.pat, L - 2 * (e + q), 2 * W - 2 * (o + q)); if (st.trim.mid) c = c.subtract(CrossSection.square([L, (st.trim.midW || 14) + 6], true));
+        c = c.subtract(art).offset(-0.35, 'Miter').offset(0.35, 'Miter'); if (!c.isEmpty()) a.push({ fil: st.pat.color, c });
+      }
       layers[side] = a;
     }
     for (let k = 0; k < 4; k++) {
