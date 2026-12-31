@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=16';
+import FONTS from './fonts.js?v=17';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -168,17 +168,19 @@ export function makeGeo(wasm) {
     const panel = fit.hide === 'panel', scol = out.sideFil = panel ? st.hidden.side : col; out.sideInk = [];
     const sp = bandish(fit) && st.sidePat && st.sidePat.type !== 'none' ? st.sidePat : null, clean = c => c.offset(-0.35, 'Miter').offset(0.35, 'Miter');
     if (sp || panel) {
-      const el = d => CrossSection.circle(1, 96).scale([24 + d * 1.5, 6 + d]), fr2 = frame([0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, L / 2, h]), ls = [];
-      if (panel) ls.push([st.sidePat.color, el(3.4).subtract(el(1.3))], [col, el(5.2).subtract(el(3.4)).add(el(1.3))]); // ring around the finger notch
+      const el = d => CrossSection.circle(1, 96).scale([24 + d * 1.5, 6 + d]), fr2 = frame([0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, L / 2, h]), ls = [], flow = panel && st.hidden.ring !== 'double'; // flow: the lines run straight into a ring at the lip of the notch
+      if (flow) ls.push([st.sidePat.color, el(2.8)]);
+      else if (panel) ls.push([st.sidePat.color, el(3.4).subtract(el(1.3))], [col, el(5.2).subtract(el(3.4)).add(el(1.3))]); // ring around the finger notch
       else if (sp.type === 'pin') ls.push([sp.color, el(3.2)]);
-      if (sp) ls.push([sp.color, stripePat(sp, L + 2).subtract(panel ? el(sp.type === 'pin' ? 5.2 : 7) : sp.type === 'pin' ? el(3.2) : notch())]);
+      if (sp) ls.push([sp.color, stripePat(sp, L + 2).subtract(flow ? el(sp.type === 'pin' ? 2.8 : 5) : panel ? el(sp.type === 'pin' ? 5.2 : 7) : sp.type === 'pin' ? el(3.2) : notch())]);
       const by = new Map(); ls.forEach(([fil, c]) => { if (fil !== scol) by.set(fil, by.has(fil) ? by.get(fil).add(c) : c); });
       const cut = [...by].map(([fil, c]) => ({ fil, p: clean(c).extrude(INK + 1).translate([0, 0, -INK]).transform(fr2) }));
+      if (flow && st.hidden.ring === 'deep') cut.forEach(a => { if (a.fil === st.sidePat.color) a.p = a.p.add(el(2.8).extrude(SIDET + 1).translate([0, 0, -SIDET]).transform(fr2)); }); // solid through the strip
       out.sideInk = cut.map(a => ({ fil: a.fil, m: out.side.intersect(a.p) })).filter(a => !a.m.isEmpty()); if (cut.length) out.side = out.side.subtract(Manifold.union(cut.map(a => a.p)));
     }
     const f = endFace(fit), one = Manifold.union([alongY(f.intersect(rectc(0, W - g, 0, h - g)), 0, ENDT), ...endPegs(fit, 1.5, 1.8)]).subtract(Manifold.union(panel ? [edge(1.2, 'z', [0, 0, 0]), edge(1.2, 'x', [0, 0, 0])] : [box(-9, -9, -9, 1, 1, 1)]));
     if (sp && sp.color !== col) { // the logo keeps a plain panel around it
-      let c = stripePat(sp, panel ? 2 * W + 2 : 2 * W - 1.2); if (art.length) { const b = sum(art).bounds(); c = c.subtract(CrossSection.square([b.max[0] - b.min[0] + 7, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); }
+      let c = stripePat(sp, panel ? 2 * W + 2 : 2 * W - 1.2); const framed = panel && st.hidden.ring !== 'double' && st.art.cap.kind === 'mono' && (st.art.cap.mono.frame !== 'none' || st.art.cap.mono.style === 'seal'); if (art.length && framed) c = c.subtract(sum(art).hull()); else if (art.length) { const b = sum(art).bounds(); c = c.subtract(CrossSection.square([b.max[0] - b.min[0] + 7, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); }
       c = c.offset(-0.35, 'Miter').offset(0.35, 'Miter'); if (!c.isEmpty()) art = [...art, { fil: sp.color, c }];
     }
     const fr = frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, 0, h]), pr = art.filter(a => a.fil !== col).map(a => ({ fil: a.fil, p: a.c.extrude(INK + 1).translate([0, 0, -INK]).transform(fr) }));
