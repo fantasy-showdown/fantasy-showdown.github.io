@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=20';
+import FONTS from './fonts.js?v=21';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -7,7 +7,9 @@ const ZB = [38, 24, 10], LIPH = 2.5, LIPW = 1;
 const MAG_Y = [26, 82, 140, 196], KEY_Y = [54, 168], KEY_L = 16, MAG_X = [20, 48], KEY_X = 34, KEY_LX = 12;
 
 /* ---- the two box styles. fit = {...st.fit, style} ---- */
-export const fitOf = st => { const slim = st.style === 'slim'; if (slim && st.hidden && st.hidden.on) return { ...st.fit, magH: Math.min(3, st.fit.magH), style: 'slim', wide: false, caps: false, joint: false, hide: st.hidden.style, tall: st.hidden.style === 'panel' && !!st.sidePat && /^(edge|both|rim|loop)$/.test(st.sidePat.type), flutes: !!st.hidden.flutes }; const caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
+export const EDGES = { crisp: 3, soft: 7, round: 15 };
+export const RR = fit => EDGES[fit.round] || 15; // radius of the long outside edges
+export const fitOf = st => { const slim = st.style === 'slim'; if (slim && st.hidden && st.hidden.on) return { ...st.fit, magH: Math.min(3, st.fit.magH), style: 'slim', wide: false, caps: false, joint: false, hide: st.hidden.style, tall: st.hidden.style === 'panel' && !!st.sidePat && /^(edge|both|rim|loop)$/.test(st.sidePat.type), low: !!st.sidePat && /^(edge|both|loop)$/.test(st.sidePat.type), flutes: !!st.hidden.flutes }; const caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
 export const CAP_D = 30; // how far an end cap reaches over the racks
 const SLIM = { H: 41, WALL: 8.6, ZB: [27, 18.5, 10.2], LEAN: 35, LIP: 2.6, LIPW: 1.3, R: 15, SWEEP: 28.5, MAG_Y: [18, 32, 76], MAG_YF: [18, 32, 76, 100], KEY: 54, INS: 33.8, WIDE: 53.8, CAPMAG: [20, 27] };
 export function slimTiers(tileT) {
@@ -91,10 +93,10 @@ export function makeGeo(wasm) {
   function slimRack(fit) {
     // One part, used four times: each joint face mates with its own mirror image end for end.
     // The half nearer y=0 has the keys (north), the far half the slots (south).
-    const { W } = dims(fit), Q = SLIM, w = Q.WALL, h = Q.H, ts = slimTiers(fit.tileT), u = w / 2 + 0.1;
+    const { W } = dims(fit), Q = SLIM, QR = RR(fit), w = Q.WALL, h = Q.H, ts = slimTiers(fit.tileT), u = w / 2 + 0.1;
     // outside corner: 45 degrees off the bed, then a curve, so it prints clean without supports
-    const c45 = Q.R * (1 - Math.SQRT1_2), corner = [[2 * c45, 0]];
-    const low = Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (1 + i / 48); return [Q.R + Q.R * Math.cos(a), Q.R + Q.R * Math.sin(a)]; }); // from the side wall down
+    const c45 = QR * (1 - Math.SQRT1_2), corner = [[2 * c45, 0]];
+    const low = Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (1 + i / 48); return [QR + QR * Math.cos(a), QR + QR * Math.sin(a)]; }); // from the side wall down
     const pts = [[W, 0], [W, w], [ts[2].fx, w]];
     for (let i = 2; i >= 0; i--) { const t = ts[i]; pts.push([t.fx, t.rz], [t.rx, t.rz], [t.ex, t.ez], [t.x, t.z]); }
     pts.push([w, h], [0, h]);
@@ -114,7 +116,7 @@ export function makeGeo(wasm) {
     [0, L].forEach(y => cut.push(edge(2, 'z', [0, y, 0]), edge(2, 'x', [0, y, 0])));
     if (fit.hide) cut.push(...hideCuts(fit));
     if (fit.flutes) { // grooves stop short of the covers, so every cover keeps a clean border
-      const dp = fit.hide === 'inside' ? 0.6 : 0.9, n = Math.floor((L - 22) / 5.75), gr = Manifold.union(Array.from({ length: n + 1 }, (_, i) => Manifold.cylinder(h + 5, 2.6, 2.6, 24).translate([dp - 2.6, 11 + i * (L - 22) / n, Q.R - 2])));
+      const dp = fit.hide === 'inside' ? 0.6 : 0.9, n = Math.floor((L - 22) / 5.75), gr = Manifold.union(Array.from({ length: n + 1 }, (_, i) => Manifold.cylinder(h + 5, 2.6, 2.6, 24).translate([dp - 2.6, 11 + i * (L - 22) / n, QR - 2])));
       cut.push(fit.hide === 'inside' ? gr : gr.subtract(alongX(sideFace(fit).add(sideFace(fit).transform([1, 0, 0, 0, -1, 0, 0, 2 * h, 1])).offset(2.2, 'Round', 2, 32), -9, 9)));
     }
     return solid.subtract(Manifold.union(cut));
@@ -134,7 +136,7 @@ export function makeGeo(wasm) {
   }
   function sideFace(fit) { // half shapes on the back wall, as (y, z)
     const h = SLIM.H;
-    if (fit.hide === 'panel') return rectc(ENDT + 0.1, L - ENDT - 0.1, fit.tall ? SLIM.R : h - 12, h); // tall: covers the whole flat side
+    if (fit.hide === 'panel') return rectc(ENDT + 0.1, L - ENDT - 0.1, fit.tall ? (fit.low ? Math.max(10.2, RR(fit)) : 15) : h - 12, h); // tall: covers the whole flat side
     if (fit.hide === 'stripe') return rectc(0.6, L - 0.6, h - 9.5, h);
     const one = y => fit.hide === 'bars' ? CrossSection.square([60, 24], true).offset(6, 'Round', 2, 48).translate([y, h]).intersect(rectc(0, L, 0, h)) : cs([[[y - 28, h], [y - 8, h - 20], [y + 8, h - 20], [y + 28, h]]], 'NonZero');
     return one(SIDEY[0]).add(one(SIDEY[1]));
@@ -173,10 +175,10 @@ export function makeGeo(wasm) {
       else if (panel && !bare) ls.push([st.sidePat.color, el(3.4).subtract(el(1.3))], [col, el(5.2).subtract(el(3.4)).add(el(1.3))]); // ring around the finger notch
       else if (sp.type === 'pin') ls.push([sp.color, el(3.2)]);
       if (trayLine) { // stays the same distance from the seam and from the thumb notch
-        const b = L / 2 - ENDT - 0.1, P = (sp.type === 'rim' ? rectc(-300, 300, -100, 0) : rectc(-b, b, SLIM.R - h, 0)).subtract(el(0)), q = rimOf(P); ls.length = 0;
+        const b = L / 2 - ENDT - 0.1, P = (sp.type === 'rim' ? rectc(-300, 300, -100, 0) : rectc(-b, b, Math.max(10.2, RR(fit)) - h, 0)).subtract(el(0)), q = rimOf(P); ls.length = 0;
         ls.push([sp.color, q.line]); if (st.hidden.lip) ls.push([col, P.subtract(q.inner)]);
       } else if (framedSide) { // a frame line that follows the edges of the long side
-        const w = L - 2 * (ENDT + 0.1) - 2 * EDGE, t = 2 * (h - SLIM.R) - 5, rr = d => CrossSection.square([w - 2 * d - 8, t - 2 * d - 8], true).offset(4, 'Round', 2, 48);
+        const w = L - 2 * (ENDT + 0.1) - 2 * EDGE, t = 2 * (h - Math.max(10.2, RR(fit))) - 5, rr = d => CrossSection.square([w - 2 * d - 8, t - 2 * d - 8], true).offset(4, 'Round', 2, 48);
         ls.push([sp.color, rr(0).subtract(rr(edgeW))]);
         if (sp.type === 'both') ls.push([sp.color, stripePat(PIN, w - 2 * edgeW - 8).subtract(el(bare ? 4 : flow ? 6.5 : 8.5))]); // seam lines float inside the frame, clear of the notch
       } else if (sp) ls.push([sp.color, stripePat(sp, L + 2).subtract(bare ? empty() : flow ? el(sp.type === 'pin' ? 2.8 : 5) : panel ? el(sp.type === 'pin' ? 5.2 : 7) : sp.type === 'pin' ? el(3.2) : notch())]);
@@ -186,10 +188,11 @@ export function makeGeo(wasm) {
       out.sideInk = cut.map(a => ({ fil: a.fil, m: out.side.intersect(a.p) })).filter(a => !a.m.isEmpty()); if (cut.length) out.side = out.side.subtract(Manifold.union(cut.map(a => a.p)));
     }
     const f = endFace(fit), one = Manifold.union([alongY(f.intersect(rectc(0, W - g, 0, h - g)), 0, ENDT), ...endPegs(fit, 1.5, 1.8)]).subtract(Manifold.union(panel ? [edge(1.2, 'z', [0, 0, 0]), edge(1.2, 'x', [0, 0, 0])] : [box(-9, -9, -9, 1, 1, 1)]));
-    if (sp && sp.color !== col) { // the logo keeps a plain panel around it
-      const O = outline(fit).translate([-W, -h]); let c = trayLine ? (() => { const hole = art.length ? sum(art).hull() : empty(), P = (sp.type === 'rim' ? rectc(-300, 300, -100, 0) : O.intersect(rectc(-300, 300, -100, 0))).subtract(hole), a = rimOf(P).line; return a.add(a.mirror([0, 1])); })() : framedSide ? O.offset(-EDGE - 1, 'Round', 2, 64).subtract(O.offset(-EDGE - 1 - edgeW, 'Round', 2, 64)) : stripePat(sp, panel ? 2 * W + 2 : 2 * W - 1.2); const framed = panel && st.hidden.ring !== 'double' && st.art.cap.kind === 'mono' && (st.art.cap.mono.frame !== 'none' || st.art.cap.mono.style === 'seal'); if (sp.type === 'both') { let q = stripePat(PIN, 2 * W - 2 * (EDGE + 1 + edgeW) - 8); if (art.length) { const b = sum(art).bounds(); q = q.subtract(CrossSection.square([b.max[0] - b.min[0] + 8, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); } c = c.add(q); }
-      if (trayLine) { /* already kept clear of the monogram */ } else if (framedSide) { if (art.length) c = c.subtract(sum(art).offset(2, 'Round', 2, 24)); } else if (art.length && framed) c = c.subtract(sum(art).hull()); else if (art.length) { const b = sum(art).bounds(); c = c.subtract(CrossSection.square([b.max[0] - b.min[0] + 7, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); }
-      c = c.offset(-0.35, 'Miter').offset(0.35, 'Miter'); if (!c.isEmpty()) art = [...art, { fil: sp.color, c }];
+    const et = panel && st.endPat ? st.endPat.type : 'same', ep = et === 'same' ? sp : et === 'none' ? null : { ...st.sidePat, type: et }; // the ends can have their own line work
+    if (ep && ep.color !== col) { // the logo keeps a plain panel around it
+      const O = outline(fit).translate([-W, -h]); let c = /^(rim|loop)$/.test(ep.type) ? (() => { const hole = art.length ? sum(art).hull() : empty(), P = (ep.type === 'rim' ? rectc(-300, 300, -100, 0) : O.intersect(rectc(-300, 300, -100, 0))).subtract(hole), a = rimOf(P).line; return a.add(a.mirror([0, 1])); })() : /^(edge|both)$/.test(ep.type) ? (q => q.subtract(q.offset(-edgeW, 'Round', 2, 64)))(O.offset(-EDGE - 9, 'Round', 2, 64).offset(8, 'Round', 2, 64)) : stripePat(ep, panel ? 2 * W + 2 : 2 * W - 1.2); const framed = panel && /flow|deep/.test(st.hidden.ring) && st.art.cap.kind === 'mono' && (st.art.cap.mono.frame !== 'none' || st.art.cap.mono.style === 'seal'); if (ep.type === 'both') { let q = stripePat(PIN, 2 * W - 2 * (EDGE + 1 + edgeW) - 8); if (art.length) { const b = sum(art).bounds(); q = q.subtract(CrossSection.square([b.max[0] - b.min[0] + 8, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); } c = c.add(q); }
+      if (/^(rim|loop)$/.test(ep.type)) { /* already kept clear of the monogram */ } else if (/^(edge|both)$/.test(ep.type)) { if (art.length) c = c.subtract(sum(art).offset(2, 'Round', 2, 24)); } else if (art.length && framed) c = c.subtract(sum(art).hull()); else if (art.length) { const b = sum(art).bounds(); c = c.subtract(CrossSection.square([b.max[0] - b.min[0] + 7, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); }
+      c = c.offset(-0.35, 'Miter').offset(0.35, 'Miter'); if (!c.isEmpty()) art = [...art, { fil: ep.color, c }];
     }
     const fr = frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, 0, h]), pr = art.filter(a => a.fil !== col).map(a => ({ fil: a.fil, p: a.c.extrude(INK + 1).translate([0, 0, -INK]).transform(fr) }));
     const Z = m => m.transform(frame([1, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, 2 * h])), X = m => m.transform(frame([-1, 0, 0], [0, 1, 0], [0, 0, 1], [2 * W, 0, 0]));
@@ -247,8 +250,8 @@ export function makeGeo(wasm) {
   // slide-on band: a tube around the closed box. Built around y=0, box coordinates.
   const BAND_T = 3;
   function outline(fit) { // outside shape of the closed box, x across and z up
-    const { W, H: h } = dims(fit), c = SLIM.R * (1 - Math.SQRT1_2);
-    const q = fit.style === 'slim' ? [...Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (1 + i / 48); return [SLIM.R * (1 + Math.cos(a)), SLIM.R * (1 + Math.sin(a))]; }), [2 * c, 0]] : [[0, 4], [4, 0]];
+    const { W, H: h } = dims(fit), R = RR(fit), c = R * (1 - Math.SQRT1_2);
+    const q = fit.style === 'slim' ? [...Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (1 + i / 48); return [R * (1 + Math.cos(a)), R * (1 + Math.sin(a))]; }), [2 * c, 0]] : [[0, 4], [4, 0]];
     const low = [...q, ...q.slice().reverse().map(([x, z]) => [2 * W - x, z])];
     return cs([[...low, ...low.slice().reverse().map(([x, z]) => [x, 2 * h - z])]], 'NonZero');
   }
@@ -365,9 +368,29 @@ export function makeGeo(wasm) {
   }
   const sum = list => list.reduce((a, x) => a.add(x.c), empty());
 
+  function borderShape(style, w, h, d) { // the border outline, moved in by d
+    const b = CrossSection.square([w - 2 * d, h - 2 * d], true);
+    if (style === 'round') { const q = Math.max(1, 9 - d); return CrossSection.square([w - 2 * d - 2 * q, h - 2 * d - 2 * q], true).offset(q, 'Round', 2, 64); }
+    if (style === 'notch') { const k = CrossSection.circle(10 + d, 64); return b.subtract(CrossSection.union([[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([x, y]) => k.translate([x * w / 2, y * h / 2])))); }
+    return b;
+  }
   // x runs along the box, y across it with the split between racks at y = 0
-  function pattern(pat, w, h) {
-    const s = pat.size, box = CrossSection.square([w, h], true), out = [];
+  function pattern(pat, w, h, art) {
+    const s = pat.size, box = CrossSection.square([w, h], true), out = [], poly = (...p) => out.push(new CrossSection([p], 'NonZero')), both = c => c.add(c.mirror([0, 1]));
+    if (pat.type === 'points') { // long triangles from both sides, like a backgammon board
+      const n = 2 * Math.round(w / s / 2), b = w / n; for (let i = 0; i < n; i++) { const x = -w / 2 + b * i, up = [[x + .3, -h / 2], [x + b - .3, -h / 2], [x + b / 2 + .4, -h * .07], [x + b / 2 - .4, -h * .07]]; if (i % 2 === 0) poly(...up); else poly(...up.map(([a, c]) => [a, -c]).reverse()); }
+      return CrossSection.union(out);
+    }
+    if (pat.type === 'diamond') { const ny = Math.max(1, Math.round(h / s / 1.7 / 2)) * 2, b = h / ny, nx = 2 * Math.round(w / (b * .72) / 2), a = w / nx; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) if (i % 2 === 0 && j % 2 === 0) { const x = -w / 2 + a * i, y = -h / 2 + b * j; poly([x + a - .12, y], [x, y + b - .16], [x - a + .12, y], [x, y - b + .16]); } }
+    if (pat.type === 'herring') { const nb = 2 * Math.max(2, Math.round(h / (s * 1.6) / 2)), b = h / nb, t = s * .55, n = Math.ceil(w / t / 2) + 2; for (let j = 0; j < nb; j++) for (let i = -n; i <= n; i++) { const x = i * t * 2, y = -h / 2 + b * j, u = j % 2 ? 0 : b, v = b - u; out.push(new CrossSection([[[x + u, y], [x + u + t, y], [x + v + t, y + b], [x + v, y + b]]], 'NonZero')); } }
+    if (pat.type === 'sun') { const n = Math.max(12, 2 * Math.round(300 / s / 2)), hub = art ? 0 : 13; for (let i = 0; i < n; i++) { const a0 = (i + .25) / n * 2 * Math.PI, a1 = (i + .75) / n * 2 * Math.PI; poly([Math.cos(a0) * 6, Math.sin(a0) * 6], [300 * Math.cos(a0), 300 * Math.sin(a0)], [300 * Math.cos(a1), 300 * Math.sin(a1)], [Math.cos(a1) * 6, Math.sin(a1) * 6]); } const c = CrossSection.union(out).intersect(box); return hub ? c.subtract(CrossSection.circle(hub + 3, 72)).add(CrossSection.circle(hub, 72)) : c; }
+    if (pat.type === 'stripes') { const n = 2 * Math.max(1, Math.round(h / s / 2)) + 1, t = h / (2 * n - 1); for (let i = 0; i < n; i++) out.push(CrossSection.square([w, t], true).translate([0, -h / 2 + t / 2 + 2 * t * i])); }
+    if (pat.type === 'frames') { const t = s * .32, g = s * .5; let d = 0, on = true; while (h - 2 * d > 2 * t + 2) { out.push(CrossSection.square([w - 2 * d, h - 2 * d], true).subtract(CrossSection.square([w - 2 * d - 2 * t, h - 2 * d - 2 * t], true))); d += t + g; } }
+    if (pat.type === 'deco') { // overlapping fans that open away from the split
+      const R = s * 1.05, dy = R * .62, nx = Math.ceil(w / R / 2) + 1, m = Math.ceil(h / 2 / dy) + 1; let c = empty(); const disk = (r, y, o) => CrossSection.union(Array.from({ length: 2 * nx + 1 }, (_, i) => CrossSection.circle(r, 64).translate([(i - nx) * 2 * R + o, y])));
+      for (let j = m; j >= 0; j--) { const y = j * dy - R * .35, o = j % 2 ? R : 0, q = r => disk(r, y, o); c = c.subtract(q(R)).add(q(R - .6).subtract(q(R * .74))).add(q(R * .5).subtract(q(R * .28))); }
+      return both(c.intersect(rectc(-w / 2, w / 2, 0, h / 2)));
+    }
     if (pat.type === 'checker') { // whole squares only; corners pulled in a hair so they never share an edge
       const ny = Math.max(2, 2 * Math.round(h / s / 2)), cy = h / ny, nx = Math.max(2, 2 * Math.round(w / cy / 2)), cx = w / nx;
       for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) if ((i + j) % 2 === 0) out.push(CrossSection.square([cx - .1, cy - .1], true).translate([-w / 2 + cx * (i + .5), -h / 2 + cy * (j + .5)]));
@@ -399,15 +422,14 @@ export function makeGeo(wasm) {
     const layers = {};
     for (const side of ['top', 'bottom']) {
       const a = arts[side].slice();
-      if (st.trim.on) {
-        const o = slim ? 11 : 6, w = st.trim.w, e = fit.caps ? CAP_D + 4 : o, ring = CrossSection.square([L - 2 * e, 2 * W - 2 * o], true).subtract(CrossSection.square([L - 2 * e - 2 * w, 2 * W - 2 * o - 2 * w], true)).subtract(sum(a));
-        a.push({ fil: st.trim.color, c: ring });
-      }
-      if (st.trim.mid) { const e = (fit.caps ? CAP_D + 4 : slim ? 11 : 6), c = CrossSection.square([L - 2 * e, st.trim.midW || 14], true).subtract(sum(a)); a.push({ fil: st.trim.color, c }); } // covers the split between the two racks
+      const o = slim ? Math.max(6, 2.2 + 2 * RR(fit) * (1 - Math.SQRT1_2)) : 6, e = fit.caps ? CAP_D + 4 : o, w = st.trim.w, bs = st.trim.style || 'line';
+      const shape = d => borderShape(bs, L - 2 * e, 2 * W - 2 * o, d);
+      if (st.trim.on) { let ring = shape(0).subtract(shape(w)); if (bs === 'double') ring = ring.add(shape(w + 2).subtract(shape(w + 3.2))); a.push({ fil: st.trim.color, c: ring.subtract(sum(a)) }); }
+      if (st.trim.mid) { const c = CrossSection.square([L - 2 * e, st.trim.midW || 14], true).subtract(sum(a)); a.push({ fil: st.trim.color, c }); } // covers the split between the two racks
       if (st.pat && st.pat.type !== 'none') { // all-over pattern inside the border, kept clear of the art and center stripe
-        const e = fit.caps ? CAP_D + 4 : slim ? 11 : 6, o = slim ? 11 : 6, q = st.trim.on ? st.trim.w + 3 : 0, art = arts[side].length ? sum(arts[side]).offset(3, 'Round', 2, 24) : empty();
-        let c = pattern(st.pat, L - 2 * (e + q), 2 * W - 2 * (o + q)); if (st.trim.mid) c = c.subtract(CrossSection.square([L, (st.trim.midW || 14) + 6], true));
-        c = c.subtract(art).offset(-0.35, 'Miter').offset(0.35, 'Miter'); const big = c.decompose().filter(q => q.area() > 45); c = big.length ? CrossSection.compose(big) : empty(); if (!c.isEmpty()) a.push({ fil: st.pat.color, c });
+        const q = st.trim.on ? w + (bs === 'double' ? 6.2 : 3) : 0, art = arts[side].length ? sum(arts[side]).offset(3, 'Round', 2, 24) : empty();
+        let c = pattern(st.pat, L - 2 * (e + q), 2 * W - 2 * (o + q), !art.isEmpty()).intersect(shape(q)); if (st.trim.mid) c = c.subtract(CrossSection.square([L, (st.trim.midW || 14) + 6], true));
+        c = c.subtract(art).offset(-0.35, 'Miter').offset(0.35, 'Miter'); const big = c.decompose().filter(q => q.area() > 30); c = big.length ? CrossSection.compose(big) : empty(); if (!c.isEmpty()) a.push({ fil: st.pat.color, c });
       }
       if (st.face && st.face.on) a.push({ fil: st.face.color, c: CrossSection.square([L + 4, 2 * W + 4], true).subtract(sum(a)) }); // a colored skin under everything else
       layers[side] = a;
@@ -489,7 +511,9 @@ export function makeGeo(wasm) {
       [{ fil: st.racks[0], name: 'slots side', m: r.intersect(box(H - 14, -1, -1, 20, 33, H + 0.98)).transform(frame([0, 0, 1], [0, 1, 0], [-1, 0, 0], [H, 0, 14 - H])) }]];
   }
 
-  return { begin, end, keep, art, rackParts, insert, hideCovers, magGuide, FAR, backInv: () => invM(backShift()), band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
+  // flat picture of a top design, for the picker: SVG path data in a 200 x 116 box
+  const patThumb = type => { const c = type === 'none' ? empty() : pattern({ type, size: 16 }, 188, 104); return c.toPolygons().map(q => 'M' + q.map(([x, y]) => (x + 100).toFixed(1) + ' ' + (58 - y).toFixed(1)).join('L') + 'Z').join(''); };
+  return { patThumb, begin, end, keep, art, rackParts, insert, hideCovers, magGuide, FAR, backInv: () => invM(backShift()), band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
 }
 
 export const playM = (st, tier, j) => { // tile standing in a rack
