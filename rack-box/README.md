@@ -28,7 +28,7 @@ three.js and JSZip load from cdnjs.
 
 Magnets (N35, 6 x 3 mm by default):
 
-- Hidden magnets: 32 per box, N52, up to 3 mm thick. In the half of each rack with the raised keys, north faces the joint; in the other half, south does. Test the closed box before gluing the covers.
+- Hidden magnets: 32 per box, N52, up to 3 mm thick. Mark the same side of every magnet red. Facing a rack as if you were playing: in the left half (raised keys) the red side faces the joining edge, in the right half the plain side does. All four racks are the same. The Magnets view shows it in 3D. 5 x 2 mm magnets also fit (pick them in the Fit tab first), with about half the pull. Test the closed box before gluing the covers.
 - End caps: 16 per box. Rack ends north out, caps south facing in.
 - Slim Case without caps, 64: on every joint, the half with the raised key north out, the half with the slot south out.
 - Square, 64: raised-key faces north out, slot faces south out.

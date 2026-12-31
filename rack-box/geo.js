@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=7';
+import FONTS from './fonts.js?v=8';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -167,6 +167,14 @@ export function makeGeo(wasm) {
     const Z = m => m.transform(frame([1, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, 2 * h])), X = m => m.transform(frame([-1, 0, 0], [0, 1, 0], [0, 0, 1], [2 * W, 0, 0]));
     out.ends = [one, Z(one), X(Z(one)), X(one)].map(q => { const ps = mergeFil(pr.map(a => ({ fil: a.fil, name: 'end art', m: q.intersect(a.p) })).filter(a => !a.m.isEmpty())); return [{ fil: col, name: 'end cover', m: pr.length ? q.subtract(Manifold.union(pr.map(a => a.p))) : q }, ...ps]; });
     return out;
+  }
+  // magnets of one rack, slid out through the edge they hold: {m, red} halves, red = the marked side
+  function magGuide(st) {
+    const fit = fitOf(st), { W } = dims(fit), h = SLIM.H, r = fit.magD * 0.75, t = fit.magH * 0.75, ins = fit.hide === 'inside', list = [];
+    const add = (y, x, z, front) => { const key = y < L / 2, half = o => { const c = Manifold.cylinder(t, r, r, 40).translate([0, 0, o ? t : 0]); return front ? c.rotate([0, 90, 0]).translate([W + 9, y, z]) : c.translate([x, y, h + 9]); }; list.push({ m: half(1), red: key }, { m: half(0), red: !key }); };
+    (ins ? [20, 74] : [74]).forEach(a => [a, L - a].forEach(y => { add(y, 4.6, 0, false); add(y, 0, 5, true); }));
+    if (!ins) [5.1, L - 5.1].forEach(y => { add(y, W - 19, 0, false); add(y, 0, fit.hide === 'stripe' ? h - 5.9 : 22, true); });
+    return list;
   }
   const FAR = [3, 2, 1, 0]; // which quarter, turned around, lands on rack k at the other end
   const alongY = (c, ya, yb) => c.extrude(yb - ya).transform(frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, yb, 0]));
@@ -413,7 +421,7 @@ export function makeGeo(wasm) {
       [{ fil: st.racks[0], name: 'slots side', m: r.intersect(box(H - 14, -1, -1, 20, 33, H + 0.98)).transform(frame([0, 0, 1], [0, 1, 0], [-1, 0, 0], [H, 0, 14 - H])) }]];
   }
 
-  return { begin, end, keep, art, rackParts, insert, hideCovers, FAR, backInv: () => invM(backShift()), band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
+  return { begin, end, keep, art, rackParts, insert, hideCovers, magGuide, FAR, backInv: () => invM(backShift()), band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
 }
 
 export const playM = (st, tier, j) => { // tile standing in a rack

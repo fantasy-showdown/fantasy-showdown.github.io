@@ -1,8 +1,8 @@
-import Module from './manifold.js?v=7';
-import wasmB64 from './manifold-wasm.js?v=7';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=7';
-import { parseSVG } from './svg.js?v=7';
-import { SYMBOLS } from './symbols.js?v=7';
+import Module from './manifold.js?v=8';
+import wasmB64 from './manifold-wasm.js?v=8';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=8';
+import { parseSVG } from './svg.js?v=8';
+import { SYMBOLS } from './symbols.js?v=8';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -157,6 +157,7 @@ function scene() { // -> {items:[{parts,m}], bed}
     return { items };
   }
   const mk = G.tileMaker(st, arts), memo = new Map(), tile = (n, s) => { const k = n + '/' + s; if (!memo.has(k)) memo.set(k, ex(mk(n, s))); return memo.get(k); };
+  if (v === 'mag') return { items: [{ parts: ex(G.rackParts(st, arts)[0]), m: move(0, 0) }, { parts: G.magGuide(st).map(q => ({ hex: q.red ? '#e01b2b' : '#c3c8d0', g: mesh(q.m) })), m: move(0, 0) }] };
   if (v === 'play') {
     const items = [{ parts: ex(G.rackParts(st, arts)[0]), m: move(0, 0) }]; if (isHid()) coverItems(arts, (k, m) => m, true).forEach(q => items.push(...q));
     [[[5, 1], [5, 2], [5, 3], [5, 0], null, [10, 0], [11, 0], [12, 0], [13, 0]], [[3, 2], [4, 2], [5, 2], [6, 2], null, [1, 3], [1, 1]], [['j1', 0], [8, 3], [2, 0], [7, 1], [13, 2], ['j2', 1]]]
@@ -186,7 +187,7 @@ function scene() { // -> {items:[{parts,m}], bed}
 const guard = fn => { G.begin(); try { return fn(); } finally { G.end(); } };
 
 /* ================= 3D view ================= */
-const CAM = { box: [-2.35, .95, 420], open: [-2.35, 1.0, 660], play: [.32, 1.02, 380], tiles: [-1.5708, .12, 455], backs: [-1.5708, .15, 150], plates: [-1.5708, .75, 470], bin: [-1.85, .85, 330] };
+const CAM = { box: [-2.35, .95, 420], open: [-2.35, 1.0, 660], play: [.32, 1.02, 380], tiles: [-1.5708, .12, 455], backs: [-1.5708, .15, 150], plates: [-1.5708, .75, 470], bin: [-1.85, .85, 330], mag: [.12, .78, 420] };
 const cam = { th: 0, ph: 1, d: 400, base: 400, c: null }, geoCache = new WeakMap();
 function initGL() {
   if (!window.THREE) return; const TH3 = window.THREE;
@@ -213,7 +214,7 @@ function show(sc) {
     const M = new X.Matrix4().fromArray(it.m);
     it.parts.forEach(p => {
       let g = geoCache.get(p.g); if (!g || !T.geos.has(g)) { const src = new X.BufferGeometry(); src.setAttribute('position', new X.BufferAttribute(p.g.v, 3)); src.setIndex(new X.BufferAttribute(p.g.t, 1)); g = src.toNonIndexed(); g.computeVertexNormals(); geoCache.set(p.g, g); T.geos.add(g); }
-      const k = p.fil + (p.ghost ? 'g' : ''); if (!mats.has(k)) mats.set(k, new X.MeshLambertMaterial({ color: shade(fil(p.fil).hex, p.ghost ? .32 : 0) }));
+      const k = (p.hex || p.fil) + (p.ghost ? 'g' : ''); if (!mats.has(k)) mats.set(k, new X.MeshLambertMaterial({ color: shade(p.hex || fil(p.fil).hex, p.ghost ? .32 : 0) }));
       const o = new X.Mesh(g, mats.get(k)); o.matrixAutoUpdate = false; o.matrix.copy(M); T.g.add(o); g.computeBoundingBox(); box.union(g.boundingBox.clone().applyMatrix4(M));
     });
   });
@@ -230,7 +231,7 @@ function drawNow() {
   try { show(guard(scene)); if (!/ok|warn|bad/.test($('#msg').className)) hint(); } catch (e) { console.error(e); msg('That design could not be built: ' + e.message, 'bad'); }
 }
 const hasBin = () => bandOn() || tubeOn();
-const HINT = { box: 'Drag to turn, scroll or pinch to zoom.', open: 'Keys line the racks up, magnets hold them.', play: 'One rack in use. Each holds 30 tiles.', tiles: 'All 52 number faces and both jokers. Each number prints twice.', backs: 'Every tile gets the same back.', bin: 'The band as a draw bin. Tuck your tile bag inside and fold it over the rim.', plates: 'Exactly what downloads, in print position.' };
+const HINT = { mag: 'Red is the side you marked. Left half: red shows at the edge. Right half: plain side shows. All four racks are the same.', box: 'Drag to turn, scroll or pinch to zoom.', open: 'Keys line the racks up, magnets hold them.', play: 'One rack in use. Each holds 30 tiles.', tiles: 'All 52 number faces and both jokers. Each number prints twice.', backs: 'Every tile gets the same back.', bin: 'The band as a draw bin. Tuck your tile bag inside and fold it over the rim.', plates: 'Exactly what downloads, in print position.' };
 function hint() {
   if (!T) return msg('This browser cannot show 3D, but downloads still work.', 'warn');
   msg(ui.view === 'bin' && tubeOn() ? 'Stand the bucket in an end cap and reach in to draw. The tile pile is a rough picture.' : ui.view === 'plates' ? HINT.plates + ' Art prints face down: Turn over shows it.' : HINT[ui.view]);
@@ -238,7 +239,7 @@ function hint() {
 
 /* ================= controls ================= */
 const TABS = [['box', 'Box art'], ['band', 'Closing'], ['jokers', 'Jokers'], ['backs', 'Tile backs'], ['numbers', 'Numbers'], ['colors', 'Colors'], ['fit', 'Fit']];
-const VIEWS = [['box', 'Box'], ['open', 'Apart'], ['play', 'Rack'], ['tiles', 'Tiles'], ['backs', 'Backs'], ['bin', 'Bucket'], ['plates', 'Plates']];
+const VIEWS = [['box', 'Box'], ['open', 'Apart'], ['play', 'Rack'], ['tiles', 'Tiles'], ['backs', 'Backs'], ['mag', 'Magnets'], ['bin', 'Bucket'], ['plates', 'Plates']];
 const TABVIEW = { box: 'box', band: 'box', jokers: 'tiles', backs: 'backs', numbers: 'tiles', fit: 'open' };
 const seg = (attr, list, cur) => `<div class="seg" role="group">${list.map(([v, n]) => `<button data-${attr}="${v}" aria-pressed="${v === cur}">${n}</button>`).join('')}</div>`;
 const range = (p, label, a, b, s, u) => `<div class="row"><label for="${p}">${label}</label><input type="range" id="${p}" data-p="${p}" min="${a}" max="${b}" step="${s}" value="${at(p)}"><input type="number" aria-label="${label}${u ? ' in ' + u : ''}" data-p="${p}" min="${a}" max="${b}" step="${s}" value="${at(p)}"></div>`;
@@ -273,7 +274,7 @@ function panel() {
       seg('side', ['top', 'bottom', 'front', 'back'].map(k => [k, SLOTS[k].label]), ui.side) + `<p class="note">${SLOTS[ui.side].cut && isHid() && st.hidden.style !== 'inside' ? 'The covers sit on the front and back, so engraving there is off. Choose All inside to use it.' : SLOTS[ui.side].cut ? 'Front and back art is engraved, so it needs no color changes. Keep it off the middle seam if it is small.' : 'Printed flush in color, split across two racks. It prints flat on the plate, so color changes only happen in the first few layers.'}</p>` + slotEditor(ui.side);
     if (!SLOTS[ui.side].cut) h += `<h3>Border stripe, top and bottom</h3>` + check('trim.on', 'Show the stripe') + (st.trim.on ? range('trim.w', 'Width', 1.5, 12, .5, 'mm') + `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div>` : '');
   }
-  if (t === 'band' && isHid()) h = '<h2>Magnet covers</h2>' + hstyle() + `<p class="note">${{ hex: 'Hexagons on the ends and long sides. The logo comes together when the box closes.', bars: 'Rounded bars on the ends and long sides.', stripe: 'One band of color around the whole box.', inside: 'The outside stays plain. Two strips inside each rack hide every magnet, which is the fewest pieces to glue.' }[st.hidden.style]}</p><div class="row"><span>Color</span><div class="w">${filBtn('data-c="hidden.color"', st.hidden.color)}</div></div>` + check('hidden.flutes', 'Grooves down the long sides') + '<h3>Putting it together</h3><ol class="steps"><li>Drop 32 magnets into the pockets. ' + capRule0() + '</li><li>Close the box without glue and check that every joint pulls shut.</li><li>Glue the covers on with a little glue, away from the seams.</li><li>Close the box with wax paper in the seams while it dries.</li></ol><p class="note">Swallowed magnets are dangerous. Make sure every cover is fully glued.</p><button data-a="test">Download test corner (3MF)</button>' + (st.hidden.style === 'inside' ? '' : '<h3>Art on both ends, in color</h3>' + slotEditor('cap'));
+  if (t === 'band' && isHid()) h = '<h2>Magnet covers</h2>' + hstyle() + `<p class="note">${{ hex: 'Hexagons on the ends and long sides. The logo comes together when the box closes.', bars: 'Rounded bars on the ends and long sides.', stripe: 'One band of color around the whole box.', inside: 'The outside stays plain. Two strips inside each rack hide every magnet, which is the fewest pieces to glue.' }[st.hidden.style]}</p><div class="row"><span>Color</span><div class="w">${filBtn('data-c="hidden.color"', st.hidden.color)}</div></div>` + check('hidden.flutes', 'Grooves down the long sides') + '<h3>Putting it together</h3><ol class="steps"><li>Drop 32 magnets into the pockets. ' + capRule0() + ' <button data-a="mag">Show me</button></li><li>Close the box without glue and check that every joint pulls shut.</li><li>Glue the covers on with a little glue, away from the seams.</li><li>Close the box with wax paper in the seams while it dries.</li></ol><p class="note">Swallowed magnets are dangerous. Make sure every cover is fully glued.</p><button data-a="test">Download test corner (3MF)</button>' + (st.hidden.style === 'inside' ? '' : '<h3>Art on both ends, in color</h3>' + slotEditor('cap'));
   else if (t === 'band' && slim() && ui.close === 'caps') h = seg('close', [['caps', 'End caps'], ['band', 'Band']], 'caps') + check('caps.on', 'Add end caps') + (tubeOn() && !st.caps.on ? '<p class="note" style="color:var(--warn)">The tile bucket needs the caps. Without them it can slide out and spill.</p>' : '') + `<p class="note">They slide over both ends, brace all four racks and act as feet. They cover 30 mm at each end of the box.</p>` + (st.caps.on ? `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="caps.color"', st.caps.color)}</div></div>` + range('band.gap', 'Slip gap', .15, .8, .05, 'mm') + check('caps.joint', 'Also put magnets between the racks (64 more)') + '<p class="note">Print the test ring first and slide it over the closed box. Raise the slip gap if it is tight.</p><button data-a="ring">Download test ring (3MF)</button><h3>Art on both caps, in color</h3>' + slotEditor('cap') : '');
   else if (t === 'band') h = (slim() ? seg('close', [['caps', 'End caps'], ['band', 'Band']], 'band') : '') + check('band.on', 'Add a slide-on band') + `<p class="note">It slides over one end and holds the box shut for travel. In play, stand it up and tuck your tile bag inside as a draw bin.</p>` + (st.band.on ? `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="band.color"', st.band.color)}</div></div>` + range('band.w', 'Width', 40, 80, 1, 'mm') + range('band.gap', 'Slip gap', .15, .8, .05, 'mm') + (bandHides() ? '<p class="note" style="color:var(--warn)">The band covers the middle of the box, so it hides some of your art.</p><div class="acts"><button data-a="clearBand">Move the top art beside it</button></div>' : '') + '<p class="note">Print the test ring first. Raise the slip gap if it is tight. PETG cracks less than PLA if dropped.</p><button data-a="ring">Download test ring (3MF)</button><h3>Engraving, both sides</h3>' + slotEditor('band') : '');
   if (t === 'jokers') h = seg('joker', [['j1', 'Joker 1'], ['j2', 'Joker 2']], ui.joker) + ` <button data-a="copyJ">Copy to ${ui.joker === 'j1' ? 'joker 2' : 'joker 1'}</button><p class="note">Keep it near the top of the tile so it still shows from the back rows of a rack.</p>` + slotEditor(ui.joker);
@@ -285,15 +286,15 @@ function panel() {
 }
 const hstyle = () => seg('hs', Object.entries(HSTYLE), st.hidden.style);
 const bandHides = () => ['top', 'bottom', 'front', 'back'].some(k => { const a = st.art[k]; return a.kind !== 'none' && Math.abs(a.dx) < st.band.w / 2 + 4; });
-const capRule0 = () => 'In the half of each rack with the raised keys, north faces the joint. In the other half, south does.';
+const capRule0 = () => 'Mark the same side of every magnet red. Facing a rack as if you were playing: in the left half (raised keys), the red side faces the joining edge; in the right half, the plain side does. All four racks are the same.';
 const magCount = () => isHid() ? 32 : (hasCaps() ? 16 : 0) + (!hasCaps() || st.caps.joint ? 64 : 0);
 const jointNote = () => isHid() ? '' : hasCaps() && !st.caps.joint ? '' : ' Try every other hole between the racks first; a full set can be hard to open.';
 const capRule = () => hasCaps() ? 'Rack ends get north out. Caps get south facing in. ' : '';
 const magRule = () => isHid() ? capRule0() : hasCaps() && !st.caps.joint ? capRule() : capRule() + (slim() ? 'On every joint, the half with the raised key gets north out and the half with the slot gets south out.' : 'Raised-key faces get north out, slot faces get south out.');
 const colorsSuits = () => `<h3>Tiles</h3><div class="row"><span>Tile body</span><div class="w">${filBtn('data-c="tile"', st.tile)}</div></div><div class="cols">${st.suits.map((c, i) => `<div><small>${SUITN[i]}</small>${filBtn(`data-c="suits.${i}"`, c)}</div>`).join('')}</div>`;
 function syncViews() {
-  if (ui.view === 'bin' && !hasBin()) { ui.view = 'box'; aim('box'); }
-  $('#views').innerHTML = VIEWS.filter(([v]) => v !== 'bin' || hasBin()).map(([v, n]) => `<button data-view="${v}" aria-pressed="${ui.view === v}">${n}</button>`).join('');
+  if ((ui.view === 'bin' && !hasBin()) || (ui.view === 'mag' && !isHid())) { ui.view = 'box'; aim('box'); }
+  $('#views').innerHTML = VIEWS.filter(([v]) => (v !== 'bin' || hasBin()) && (v !== 'mag' || isHid())).map(([v, n]) => `<button data-view="${v}" aria-pressed="${ui.view === v}">${n}</button>`).join('');
   const s = $('#plateSel'); s.hidden = ui.view !== 'plates'; if (!s.hidden) s.innerHTML = plateList().map((p, i) => `<option value="${i}" ${i === ui.plate ? 'selected' : ''}>${i + 1}. ${esc(p.name)}</option>`).join('');
 }
 function setView(v, re) { if (ui.view !== v || re) { ui.view = v; aim(v); } draw(); }
@@ -355,7 +356,7 @@ P.addEventListener('click', e => {
   if (d.ins) { st.insert.type = d.ins; if (d.ins === 'bucket') st.caps.on = true; commit(); panel(); return setView('open', ui.view !== 'open'); }
   if (d.side) { ui.side = d.side; panel(); return setView('box', true); } if (d.joker) { ui.joker = d.joker; return panel(); }
   if (d.c || d.m) return openPop(b);
-  if (d.sym) return useSVG(SYMBOLS[d.sym].svg, SYMBOLS[d.sym].name); if (d.lib) { const l = lib.logos.find(x => x.id === d.lib); return l && useSVG(l.svg, l.name); }
+  if (d.sym) { useSVG(SYMBOLS[d.sym].svg, SYMBOLS[d.sym].name); if (SYMBOLS[d.sym].size && /top|bottom/.test(k)) setSlot(k, { size: SYMBOLS[d.sym].size, dx: 0, dy: 0 }); return; } if (d.lib) { const l = lib.logos.find(x => x.id === d.lib); return l && useSVG(l.svg, l.name); }
   if (d.px) { const id = st.palette[+d.px].id; st.palette.splice(+d.px, 1); st = normalize(st); commit(); panel(); return draw(); }
   switch (d.a) {
     case 'up': return $('#fSvg').click();
@@ -367,6 +368,7 @@ P.addEventListener('click', e => {
     case 'copyJ': { const o = ui.joker === 'j1' ? 'j2' : 'j1'; st.art[o] = clone(st.art[ui.joker]); commit(); draw(); return msg('Copied.', 'ok'); }
     case 'addFil': st.palette.push({ id: 'c' + Date.now().toString(36), name: 'New filament', hex: '#808080' }); commit(); panel(); return $('#pn' + (st.palette.length - 1)).focus();
     case 'newset': st.insert.type = 'bucket'; st.caps.on = true; st.hidden.on = false; commit(); panel(); setView('open', ui.view !== 'open'); return msg('Now using the tile bucket and end caps.', 'ok');
+    case 'mag': return setView('mag', true);
     case 'ring': return download({ type: 'ring', name: 'Slip test ring', file: 'slip_test_ring' });
     case 'clearBand': { const a = st.art.top, room = L / 2 - st.band.w / 2 - (st.trim.on ? 13 + st.trim.w : 8); a.size = Math.min(a.size, a.kind === 'text' ? 40 : room - 6); a.dx = (st.band.w / 2 + 3 + room / 2) | 0; commit(); panel(); draw(); return msg('The top art now sits beside the band.', 'ok'); }
     case 'test': return download({ type: 'test', name: 'Test fit', file: 'test_fit' });
