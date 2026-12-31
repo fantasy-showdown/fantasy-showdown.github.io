@@ -10,6 +10,7 @@ The Slim Case defaults to hidden magnets with a tile bag inside. Magnets drop in
 Optional slide-on band: holds the box shut for travel and stands up as a draw bin for the tile bag.
 
 Put SVGs or text on the box, jokers and tile backs, choose filament colors, and download one 3MF per print plate (256 mm bed).
+Monogram makes family, couple or personal monograms for the box ends, top, tile backs and jokers.
 Word tiles turns typed words into lettered tiles (game tile, square, hexagon, circle or letters only), with per-tile colors and pictures.
 Designs save in the browser. Use Designs > Export / Import (.json) to back them up or move them.
 
@@ -22,8 +23,9 @@ Because it is split into modules, open it from the site or a local web server (`
 | `geo.js` | Rack, magnet, key and tile geometry (all sizes in mm) |
 | `svg.js` | SVG import |
 | `tiles.js` | Word tiles layout |
+| `mono.js` | Monogram maker |
 | `symbols.js` | Built-in symbols |
-| `fonts.js` | Font outlines (Poppins, Alfa Slab One, Graduate, Fredoka, Anton, Pacifico; SIL Open Font License) |
+| `fonts.js` | Font outlines (Poppins, Alfa Slab One, Graduate, Fredoka, Anton, Playfair Display, Cinzel, Pacifico; SIL Open Font License) |
 | `manifold.js`, `manifold-wasm.js` | [manifold-3d](https://github.com/elalish/manifold) 3.0.1 geometry engine (Apache-2.0) |
 
 three.js and JSZip load from cdnjs.
@@ -37,4 +39,4 @@ Magnets (N35, 6 x 3 mm by default):
 
 Between racks, fill every other hole first; a full set can be hard to open. Glue in every magnet; swallowed magnets are dangerous.
 
-When you change any file, raise the `?v=` number in `index.html`, `app.js`, `geo.js` and `tiles.js` so browsers load the new version.
+When you change any file, raise the `?v=` number in `index.html`, `app.js`, `geo.js`, `tiles.js` and `mono.js` so browsers load the new version.

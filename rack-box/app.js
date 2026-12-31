@@ -1,9 +1,10 @@
-import Module from './manifold.js?v=15';
-import wasmB64 from './manifold-wasm.js?v=15';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=15';
-import { parseSVG } from './svg.js?v=15';
-import { SYMBOLS } from './symbols.js?v=15';
-import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=15';
+import Module from './manifold.js?v=16';
+import wasmB64 from './manifold-wasm.js?v=16';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=16';
+import { parseSVG } from './svg.js?v=16';
+import { SYMBOLS } from './symbols.js?v=16';
+import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=16';
+import { MSTYLES, MFRAMES, MWHO, MONO0, monoLayers, letters } from './mono.js?v=16';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -36,6 +37,10 @@ const SLOTS = {
   cap: { label: 'the end caps', max: 140, r: 50 },
   j1: { label: 'Joker 1', max: 30, r: 14 }, j2: { label: 'Joker 2', max: 30, r: 14 }, tback: { label: 'Tile backs', max: 30, r: 14 },
 };
+function normMono(t, ok) {
+  t = t && typeof t === 'object' ? t : {}; const str = (k, n) => typeof t[k] === 'string' ? t[k].slice(0, n) : MONO0[k], pick = (k, o) => o[t[k]] ? t[k] : MONO0[k];
+  return { who: pick('who', MWHO), a: str('a', 20), b: str('b', 20), c: str('c', 20), name: str('name', 22), est: str('est', 16), style: pick('style', MSTYLES), frame: pick('frame', MFRAMES), font: FONT_LIST.some(f => f.id === t.font) ? t.font : MONO0.font, ink: ok(t.ink, MONO0.ink), frameColor: ok(t.frameColor, MONO0.frameColor), fill: t.fill && t.fill !== 'none' ? ok(t.fill, 'white') : 'none' };
+}
 function normTw(t, ok) {
   t = t && typeof t === 'object' ? t : {}; const text = typeof t.text === 'string' ? t.text.slice(0, 40) : TW0.text, ov = {}, g = Number(t.gap);
   Object.entries(t.ov && typeof t.ov === 'object' ? t.ov : {}).forEach(([i, v]) => { if (!/^\d{1,2}$/.test(i) || !v || typeof v !== 'object') return; const o = {}; if (v.c) o.c = ok(v.c, 'white'); if (v.l) o.l = ok(v.l, 'orange'); if (typeof v.sym === 'string' && v.sym) o.sym = v.sym; if (Object.keys(o).length) ov[i] = o; });
@@ -64,7 +69,7 @@ function normalize(s) { // fill gaps, drop unknown shapes, so older or hand-edit
   for (const k in SLOTS) {
     const a = (s.art && s.art[k]) || o.art[k], m = SLOTS[k], q = o.art[k];
     const map = {}; Object.entries(a.map || {}).forEach(([h, f]) => { if (/^#[0-9a-f]{6}$/i.test(h)) map[h] = f === 'none' ? 'none' : ok(f); });
-    o.art[k] = { kind: ['none', 'svg', 'text', 'tiles'].includes(a.kind) ? a.kind : 'none', svg: String(a.svg || ''), name: String(a.name || '').slice(0, 60), text: String(a.text || '').slice(0, 120), font: FONT_LIST.some(f => f.id === a.font) ? a.font : 'college', color: ok(a.color, q.color), size: num(a.size, 3, m.max, q.size), dx: num(a.dx, -m.r, m.r, 0), dy: num(a.dy, -m.r, m.r, 0), rot: num(a.rot, -180, 180, 0), flip: !!a.flip, map, tw: normTw(a.tw, ok) };
+    o.art[k] = { kind: ['none', 'svg', 'text', 'tiles', 'mono'].includes(a.kind) ? a.kind : 'none', svg: String(a.svg || ''), name: String(a.name || '').slice(0, 60), text: String(a.text || '').slice(0, 120), font: FONT_LIST.some(f => f.id === a.font) ? a.font : 'college', color: ok(a.color, q.color), size: num(a.size, 3, m.max, q.size), dx: num(a.dx, -m.r, m.r, 0), dy: num(a.dy, -m.r, m.r, 0), rot: num(a.rot, -180, 180, 0), flip: !!a.flip, map, tw: normTw(a.tw, ok), mono: normMono(a.mono, ok) };
   }
   return o;
 }
@@ -90,11 +95,12 @@ const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 function nearest(hex) { const a = rgb(hex); let b = 1e9, id = solids()[0].id; solids().forEach(p => { const c = rgb(p.hex), m = (a[0] + c[0]) / 2, d = (2 + m / 256) * (a[0] - c[0]) ** 2 + 4 * (a[1] - c[1]) ** 2 + (2 + (255 - m) / 256) * (a[2] - c[2]) ** 2; if (d < b) { b = d; id = p.id; } }); return id; }
 const mapped = (s, hex) => s.map[hex] || nearest(hex);
 const slotColors = s => s.kind === 'svg' ? [...new Set(parse(s.svg).layers.map(l => l.hex))] : [];
-const capMax = () => !isHid() ? 1e9 : st.hidden.style === 'stripe' ? 13 : st.hidden.style === 'panel' ? 26 : 1e9, isBand = () => /stripe|panel/.test(st.hidden.style); // the racing stripe is only 19 mm tall
+const capMax = () => !isHid() ? 1e9 : st.hidden.style === 'stripe' ? 13 : st.hidden.style === 'panel' ? 64 : 1e9, isBand = () => /stripe|panel/.test(st.hidden.style); // the racing stripe is only 19 mm tall
 function slotArt(k) {
   const raw = st.art[k], s = k === 'cap' && raw.size > capMax() && raw.kind !== 'tiles' ? { ...raw, size: capMax() } : raw;
   if (s.kind === 'text' && s.text.trim()) return G.art(s, [{ contours: textContours(s.text, s.font), rule: 'NonZero', fil: s.color }], 'cap');
   if (s.kind === 'tiles') return tilesArt(k);
+  if (s.kind === 'mono') return G ? G.art(s, monoLayers(s.mono, SLOTS[k].cut).layers) : [];
   if (s.kind === 'svg') return G.art(s, parse(s.svg).layers.map(l => ({ ...l, fil: mapped(s, l.hex) })));
   return [];
 }
@@ -233,7 +239,7 @@ function render() {
   const r = Math.sin(cam.th), q = Math.cos(cam.th); T.key.position.set(p[0] + r * d * .5, p[1] - q * d * .5, p[2] + d * .5); T.fill.position.set(-r * d, q * d, d * .3);
   T.r.render(T.s, T.cam);
 }
-function aim(v) { [cam.th, cam.ph, cam.d] = CAM[v]; if (v === 'bin' && tubeOn()) [cam.th, cam.ph, cam.d] = [-1.95, .62, 600]; if (v === 'box' && hasCaps()) cam.d = 500; cam.base = cam.d; if (v === 'box' && /box|band/.test(ui.tab)) { if (ui.tab === 'box' && ui.side === 'bottom') cam.ph = Math.PI - .85; if (ui.tab === 'box' && ui.side === 'front') { cam.th = -Math.PI + .25; cam.ph = 1.35; } if (ui.tab === 'box' && ui.side === 'back') { cam.th = .25; cam.ph = 1.35; } if (ui.side === 'top' || ui.tab === 'band') { if (slim()) cam.d = cam.base = 500; cam.th = slim() ? -2.25 : -2.85; cam.ph = slim() ? .98 : .55; } } }
+function aim(v) { [cam.th, cam.ph, cam.d] = CAM[v]; if (v === 'bin' && tubeOn()) [cam.th, cam.ph, cam.d] = [-1.95, .62, 600]; if (v === 'box' && hasCaps()) cam.d = 500; cam.base = cam.d; if (v === 'box' && /box|band/.test(ui.tab)) { if (ui.tab === 'box' && ui.side === 'bottom') cam.ph = Math.PI - .85; if (ui.tab === 'box' && ui.side === 'front') { cam.th = -Math.PI + .25; cam.ph = 1.35; } if (ui.tab === 'box' && ui.side === 'back') { cam.th = .25; cam.ph = 1.35; } if (ui.tab === 'band' && isHid()) { cam.th = -1.95; cam.ph = 1.05; cam.d = cam.base = 440; } else if (ui.side === 'top' || ui.tab === 'band') { if (slim()) cam.d = cam.base = 500; cam.th = slim() ? -2.25 : -2.85; cam.ph = slim() ? .98 : .55; } } }
 function shade(hex, k) { const c = new THREE.Color(hex); c.convertSRGBToLinear(); return k ? c.multiplyScalar(k) : c; }
 // Which half of a two-color strand you see depends on the way the wall faces on the print bed and on where you look from.
 function dualMat(q) {
@@ -290,7 +296,7 @@ const curSlot = () => ui.tab === 'box' ? ui.side : ui.tab === 'jokers' ? ui.joke
 
 function slotEditor(k) {
   const s = st.art[k], m = SLOTS[k], p = 'art.' + k + '.', r = s.kind === 'svg' ? parse(s.svg) : null;
-  const acts = `<div class="acts"><button data-a="up" aria-pressed="${s.kind === 'svg'}">Upload SVG</button><button data-a="paste">Paste SVG code</button><button data-a="tiles" aria-pressed="${s.kind === 'tiles'}">Word tiles</button><button data-a="text" aria-pressed="${s.kind === 'text'}">Plain text</button><button data-a="none" ${s.kind === 'none' ? 'disabled' : ''}>Clear</button></div><div id="pasteBox" hidden><textarea id="pasteTx" aria-label="SVG code" placeholder="&lt;svg …&gt;"></textarea><button data-a="usePaste">Use this SVG</button></div>`; if (s.kind === 'tiles') return acts + tilesEditor(k, p); let h = acts;
+  const acts = `<div class="acts"><button data-a="up" aria-pressed="${s.kind === 'svg'}">Upload SVG</button><button data-a="paste">Paste SVG code</button><button data-a="tiles" aria-pressed="${s.kind === 'tiles'}">Word tiles</button><button data-a="mono" aria-pressed="${s.kind === 'mono'}">Monogram</button><button data-a="text" aria-pressed="${s.kind === 'text'}">Plain text</button><button data-a="none" ${s.kind === 'none' ? 'disabled' : ''}>Clear</button></div><div id="pasteBox" hidden><textarea id="pasteTx" aria-label="SVG code" placeholder="&lt;svg …&gt;"></textarea><button data-a="usePaste">Use this SVG</button></div>`; if (s.kind === 'tiles') return acts + tilesEditor(k, p); if (s.kind === 'mono') return acts + monoEditor(k, p); let h = acts;
   if (lib.logos.length) h += `<h3>My SVGs</h3><div class="syms">${lib.logos.map(l => `<button data-lib="${esc(l.id)}" title="${esc(l.name)}" aria-label="${esc(l.name)}" aria-pressed="${s.kind === 'svg' && s.svg === l.svg}">${img(l.svg)}</button>`).join('')}</div>`;
   h += `<h3>Symbols</h3><div class="syms">${Object.entries(SYMBOLS).map(([id, y]) => `<button data-sym="${id}" title="${y.name}" aria-label="${y.name}" aria-pressed="${s.kind === 'svg' && s.svg === y.svg}">${img(y.svg)}</button>`).join('')}</div>`;
   if (s.kind === 'none') return h;
@@ -325,6 +331,30 @@ function tilesEditor(k, p) {
   h += '<h3>Size and place</h3>' + range(p + 'size', 'Width', 3, m.max, .5, 'mm') + range(q + 'gap', 'Spacing', 2, 30, 1, '') + range(p + 'dx', 'Left / right', -m.r, m.r, .5, 'mm') + range(p + 'dy', 'Down / up', -m.r, m.r, .5, 'mm') + range(p + 'rot', 'Turn', -180, 180, 1, 'degrees') + `<div class="acts"><button data-a="center">Center it</button>${k === 'top' || k === 'bottom' ? `<button data-a="copyTB">Copy to the ${k === 'top' ? 'bottom' : 'top'}</button>` : ''}</div><p class="note" id="twNote" style="color:var(--warn)">${tilesNote(k)}</p>`;
   return h;
 }
+const monoNote = k => {
+  const s = st.art[k], m = s.mono, out = [], cut = SLOTS[k].cut, bg = m.fill === 'none' ? under(k) : m.fill, size = k === 'cap' ? Math.min(s.size, capMax()) : s.size, h = monoLayers(m, cut).min * size;
+  if (!cut && m.ink === bg) out.push('The letters match the color behind them, so they will not show.'); else if (!cut && close2(m.ink, bg)) out.push('The letters are close to the color behind them and may be hard to read.'); if (h < (cut ? 4 : 3.5)) out.push(`The smallest letters are only ${h.toFixed(1)} mm tall and may print rough. Use a bigger size or a simpler style.`);
+  if (k === 'cap' && isHid() && st.hidden.style === 'stripe') out.push('The racing stripe is only 19 mm tall, so a monogram is tiny here. Full ends gives it room.');
+  if (k === 'cap') out.push('The ends open in four pieces, so fine lines cross the middle of the monogram.'); if (k === 'top' || k === 'bottom') out.push('One fine line runs through the middle where the two racks meet.'); return out.join(' ');
+};
+const txt = (path, label, max) => `<div class="row"><label for="${path}">${label}</label><input class="w" type="text" id="${path}" data-tx="${path}" value="${esc(at(path))}" maxlength="${max}" autocomplete="off"></div>`;
+function monoEditor(k, p) {
+  const s = st.art[k], m = s.mono, q = p + 'mono.', cut = SLOTS[k].cut, sm = SLOTS[k], needName = m.style === 'split' || m.style === 'seal';
+  let h = '<h3>Who is it for?</h3>' + seg('mwho', Object.entries(MWHO), m.who);
+  h += m.who === 'family' ? txt(q + 'c', 'Family name', 20) : m.who === 'couple' ? txt(q + 'a', 'First name 1', 20) + txt(q + 'b', 'First name 2', 20) + txt(q + 'c', 'Last name', 20) : txt(q + 'a', 'First name', 20) + txt(q + 'b', 'Middle name', 20) + txt(q + 'c', 'Last name', 20);
+  if (m.who !== 'family') h += `<p class="note" id="mlet">Letters: <b>${letters(m).l.map(esc).join(' ')}</b>. ${m.who === 'person' && m.style === 'block' ? 'Even letters go first, middle, last.' : 'The last name goes in the middle.'}</p>`;
+  h += '<h3>Style</h3>' + seg('msty', Object.entries(MSTYLES), m.style) + (needName ? txt(q + 'name', m.style === 'seal' ? 'Around the top' : 'Name', 22) : '') + (m.style === 'seal' ? txt(q + 'est', 'Along the bottom', 16) : '') + sel(q + 'font', 'Font', FONT_LIST.map(f => [f.id, f.name])) + '<h3>Frame</h3>' + seg('mfr', Object.entries(MFRAMES), m.frame);
+  if (!cut) h += '<h3>Colors</h3>' + [['ink', 'Letters'], ['frameColor', 'Frame'], ['fill', 'Background']].map(([f, n]) => `<div class="row"><span>${n}</span><div class="w">${filBtn(`data-c="${q}${f}"`, m[f], f === 'fill')}</div></div>`).join('');
+  h += '<h3>Size and place</h3>' + range(p + 'size', 'Size', 5, Math.min(sm.max, k === 'cap' ? capMax() : 130), .5, 'mm') + range(p + 'dx', 'Left / right', -sm.r, sm.r, .5, 'mm') + range(p + 'dy', 'Down / up', -sm.r, sm.r, .5, 'mm') + range(p + 'rot', 'Turn', -180, 180, 1, 'degrees') + '<div class="acts"><button data-a="center">Center it</button></div>';
+  return h + `<h3>Use it in more places</h3><div class="acts">${[['cap', 'Box ends'], ['top', 'Top'], ['tback', 'Tile backs'], ['j1', 'Jokers']].filter(([v]) => v !== k && !(v === 'j1' && k === 'j2')).map(([v, n]) => `<button data-mto="${v}">${n}</button>`).join('')}</div><p class="note" id="mNote" style="color:var(--warn)">${monoNote(k)}</p>`;
+}
+const MSIZE = k => k === 'band' ? 40 : k === 'cap' ? (st.hidden.on && st.hidden.style === 'panel' ? 50 : st.hidden.on && st.hidden.style === 'stripe' ? 13 : 38) : SLOTS[k].cut ? 28 : SLOTS[k].max > 100 ? 90 : 17;
+const close2 = (a, b) => { const x = rgb(fil(a).hex), y = rgb(fil(b).hex); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) < 90; };
+function monoTo(k, from) { // same monogram in another place, with colors that show up there
+  const bg = under(k), m = from ? clone(from) : { ...st.art[k].mono }, alt = [st.hidden.color, st.racks[0], 'black', 'white', st.palette[0].id].find(c => (!bg || !close2(c, bg)) && st.palette.some(q => q.id === c)) || st.palette[0].id; if (from && k !== 'cap' && !/top|bottom/.test(k)) m.fill = 'none';
+  if (bg && m.fill === 'none') { if (close2(m.ink, bg)) m.ink = alt; if (close2(m.frameColor, bg)) m.frameColor = alt; } if (/top|bottom/.test(k) && m.fill === 'none' && bg) m.fill = bg;
+  if (!SLOTS[k].cut && SLOTS[k].max < 100 && /seal|split/.test(m.style)) m.style = 'classic'; Object.assign(st.art[k], { kind: 'mono', mono: m, size: MSIZE(k), dx: 0, dy: SLOTS[k].cut && k !== 'band' ? (slim() ? -14 : -26) : k[0] === 'j' ? 0 : 0, rot: 0, flip: false });
+}
 const inkOf = (t, i) => { let n = 0; for (const c of chars(t.text)) { if (c.i === i) break; if (!c.blank) n++; } return t.cols[n % t.cols.length]; };
 const pruneOv = t => Object.keys(t.ov).forEach(i => { if (!Object.keys(t.ov[i]).length) delete t.ov[i]; });
 function setTw(k, o) { Object.assign(st.art[k].tw, o); commit(); panel(); draw(); }
@@ -342,7 +372,7 @@ const LOOKS = [
 ];
 function useLook(l) {
   const has = id => st.palette.some(q => q.id === id); [l.rack, l.cover, l.trim, l.ink, l.face || l.rack].forEach(id => { if (!has(id)) { const q = PALETTE.find(x => (x.id || x[0]) === id); if (q) st.palette.push(Array.isArray(q) ? { id: q[0], name: q[1], hex: q[2] } : { ...q }); } });
-  st.style = 'slim'; st.racks = st.racks.map(() => l.rack); st.hidden = { ...st.hidden, on: true, style: l.hs || 'stripe', color: l.cover, flutes: false, side: l.rack }; st.face = { on: !!l.face, color: l.face || 'burg' }; st.art.cap = { ...st.art.cap, kind: 'text', text: st.art.cap.kind === 'text' && st.art.cap.text ? st.art.cap.text : 'W', size: l.hs === 'panel' ? 15 : 38, dx: 0, dy: 0, rot: 0, flip: false }; st.trim = { ...st.trim, on: true, color: l.trim, w: l.bw || 4, mid: l.mid }; st.pat = { type: l.pat || 'none', color: l.trim, size: l.size || 14 }; st.sidePat = { type: l.side || 'none', color: l.ink === 'white' ? 'white' : l.ink, size: 14 }; st.art.top.kind = st.art.bottom.kind = 'none'; if (l.side && l.hs === 'inside') st.art.front.kind = st.art.back.kind = 'none'; st.art.cap.color = l.ink; st = normalize(st);
+  st.style = 'slim'; st.racks = st.racks.map(() => l.rack); st.hidden = { ...st.hidden, on: true, style: l.hs || 'stripe', color: l.cover, flutes: false, side: l.rack }; st.face = { on: !!l.face, color: l.face || 'burg' }; if (st.art.cap.kind === 'mono') { st.art.cap.mono.ink = st.art.cap.mono.frameColor = l.ink; st.art.cap.mono.fill = 'none'; } st.art.cap = st.art.cap.kind === 'mono' ? { ...st.art.cap, size: l.hs === 'panel' ? 50 : 13 } : { ...st.art.cap, kind: 'text', text: st.art.cap.kind === 'text' && st.art.cap.text ? st.art.cap.text : 'W', size: l.hs === 'panel' ? 15 : 38, dx: 0, dy: 0, rot: 0, flip: false }; st.trim = { ...st.trim, on: true, color: l.trim, w: l.bw || 4, mid: l.mid }; st.pat = { type: l.pat || 'none', color: l.trim, size: l.size || 14 }; st.sidePat = { type: l.side || 'none', color: l.ink === 'white' ? 'white' : l.ink, size: 14 }; st.art.top.kind = st.art.bottom.kind = 'none'; if (l.side && l.hs === 'inside') st.art.front.kind = st.art.back.kind = 'none'; st.art.cap.color = l.ink; st = normalize(st);
   commit(); panel(); ui.view = 'box'; aim('box'); draw(); msg(l.name + ' is on. Turn the box to see the colors shift.', 'ok');
 }
 function panel() {
@@ -418,19 +448,20 @@ $('#undo').addEventListener('click', () => step(undo, redo)); $('#redo').addEven
 const P = $('#panel');
 P.addEventListener('input', e => {
   const p = e.target.dataset.p; if (e.target.dataset.ph) { st.palette[+e.target.dataset.ph].hex = e.target.value; return draw(1); } if (e.target.dataset.ph2) { st.palette[+e.target.dataset.ph2].hex2 = e.target.value; return draw(1); }
+  if (e.target.dataset.tx) { at(e.target.dataset.tx, e.target.value); const k = e.target.dataset.tx.split('.')[1], q = $('#mlet b'); if (q) q.textContent = letters(st.art[k].mono).l.join(' '); $('#mNote').textContent = monoNote(k); return draw(1); }
   if (!p || e.target.type === 'checkbox' || e.target.tagName === 'SELECT') return;
   if (e.target.tagName === 'TEXTAREA') {
     if (/tw\.text$/.test(p)) { const k = p.split('.')[1], t = st.art[k].tw; t.ov = shiftOv(t.ov, t.text, e.target.value); ui.chip = -1; const one = P.querySelector('.one'); if (one) one.remove(); at(p, e.target.value); $('#chips').innerHTML = chipsHtml(k); $('#twNote').textContent = tilesNote(k); return draw(1); }
     at(p, e.target.value); return draw(1);
   }
   const v = parseFloat(e.target.value); if (!Number.isFinite(v)) return; const c = Math.min(+e.target.max, Math.max(+e.target.min, v)); at(p, c);
-  P.querySelectorAll(`[data-p="${p}"]`).forEach(x => { if (x !== e.target) x.value = c; }); if ($('#twNote') && /^art/.test(p)) $('#twNote').textContent = tilesNote(p.split('.')[1]); draw(1);
+  P.querySelectorAll(`[data-p="${p}"]`).forEach(x => { if (x !== e.target) x.value = c; }); if ($('#mNote') && /^art/.test(p)) $('#mNote').textContent = monoNote(p.split('.')[1]); if ($('#twNote') && /^art/.test(p)) $('#twNote').textContent = tilesNote(p.split('.')[1]); draw(1);
 });
 P.addEventListener('change', e => {
   const d = e.target.dataset, p = d.p; if (d.pn) { st.palette[+d.pn].name = e.target.value.trim() || 'Filament'; commit(); return panel(); }
-  if (d.ph || d.ph2) { commit(); return panel(); } if (!p) return;
+  if (d.ph || d.ph2) { commit(); return panel(); } if (d.tx) return commit(); if (!p) return;
   if (e.target.type === 'checkbox') { at(p, e.target.checked); commit(); panel(); return draw(); }
-  if (e.target.tagName === 'SELECT') { at(p, /font$/.test(p) ? e.target.value : +e.target.value); commit(); if ($('#twNote')) panel(); return draw(); }
+  if (e.target.tagName === 'SELECT') { at(p, /font$/.test(p) ? e.target.value : +e.target.value); commit(); if ($('#twNote') || $('#mNote')) panel(); return draw(); }
   if (e.target.type === 'number') e.target.value = at(p); commit();
 });
 P.addEventListener('click', e => {
@@ -445,6 +476,8 @@ P.addEventListener('click', e => {
   if (d.ins) { st.insert.type = d.ins; if (d.ins === 'bucket') st.caps.on = true; commit(); panel(); return setView('open', ui.view !== 'open'); }
   if (d.side) { ui.side = d.side; ui.chip = -1; panel(); return setView('box', true); } if (d.joker) { ui.joker = d.joker; ui.chip = -1; return panel(); }
   if (d.c || d.m) return openPop(b);
+  if (d.mwho || d.msty || d.mfr) { const m = st.art[k].mono; if (d.mwho) m.who = d.mwho; if (d.msty) m.style = d.msty; if (d.mfr) m.frame = d.mfr; commit(); panel(); return draw(); }
+  if (d.mto) { const src = st.art[k].mono; monoTo(d.mto, src); if (d.mto === 'j1') monoTo('j2', src); commit(); panel(); setView({ cap: 'box', top: 'box', tback: 'backs', j1: 'tiles' }[d.mto], true); return msg(`Added to ${{ cap: 'the box ends', top: 'the top', tback: 'the tile backs', j1: 'both jokers' }[d.mto]}. Change it there any time.`, 'ok'); }
   if (d.tws) { const t = st.art[k].tw, o = { shape: d.tws }, bg = under(k); if (d.tws === 'none' && bg) { o.cols = t.cols.filter(c => c !== bg); if (o.cols.length < t.cols.length && !o.cols.includes(t.color) && t.color !== bg) o.cols.push(t.color); if (!o.cols.length) o.cols = [solids().find(q => q.id !== bg).id]; } return setTw(k, o); } if (d.twl) return setTw(k, { lay: d.twl });
   if (d.chip) { ui.chip = ui.chip === +d.chip ? -1 : +d.chip; panel(); const f = P.querySelector(`[data-chip="${d.chip}"]`); return f && f.focus({ preventScroll: true }); }
   if (d.lcx) return setTw(k, { cols: st.art[k].tw.cols.filter((_, i) => i !== +d.lcx) });
@@ -456,6 +489,7 @@ P.addEventListener('click', e => {
     case 'paste': $('#pasteBox').hidden = !$('#pasteBox').hidden; if (!$('#pasteBox').hidden) $('#pasteTx').focus(); return;
     case 'usePaste': return useSVG($('#pasteTx').value.trim(), 'Pasted SVG', true);
     case 'text': { const s = st.art[k]; if (s.kind === 'text') return; const def = DEFAULT.art[k]; return setSlot(k, { kind: 'text', text: s.text || 'W', size: k === 'band' ? 14 : SLOTS[k].cut ? 9 : SLOTS[k].max > 100 ? 58 : 11, dx: 0, dy: k === 'band' ? 0 : SLOTS[k].cut ? (slim() ? -14 : -26) : k[0] === 'j' ? 5 : 0, rot: 0 }); }
+    case 'mono': { if (st.art[k].kind === 'mono') return; monoTo(k); commit(); panel(); draw(); if (innerWidth <= 900) { const b = P.querySelector('[data-mwho]'); scrollBy({ top: b.getBoundingClientRect().top - $('.stagebox').offsetHeight - 40 }); } return msg('Pick who it is for, then type the names.', 'ok'); }
     case 'tiles': { if (st.art[k].kind === 'tiles') return; ui.chip = -1; const big = SLOTS[k].max > 100, cut = SLOTS[k].cut; setSlot(k, { kind: 'tiles', size: k === 'band' ? 58 : cut ? 110 : k === 'cap' ? 60 : big ? 165 : 16, dx: 0, dy: cut && k !== 'band' ? (slim() ? -14 : -26) : k[0] === 'j' ? 5 : 0, rot: 0, flip: false }); const tx = $(`[id="art.${k}.tw.text"]`); if (innerWidth <= 900) { const y = tx.getBoundingClientRect().top - $('.stagebox').offsetHeight - 40; scrollBy({ top: y }); } return msg('Type your words, then tap a tile to change just that one.', 'ok'); }
     case 'lcAdd': { const t = st.art[k].tw, next = solids().find(q => !t.cols.includes(q.id) && q.id !== t.color) || st.palette[0]; return setTw(k, { cols: [...t.cols, next.id] }); }
     case 'chipReset': delete st.art[k].tw.ov[ui.chip]; return setTw(k, {});
