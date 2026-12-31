@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=10';
+import FONTS from './fonts.js?v=11';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -346,6 +346,7 @@ export function makeGeo(wasm) {
         const o = slim ? 11 : 6, w = st.trim.w, e = fit.caps ? CAP_D + 4 : o, ring = CrossSection.square([L - 2 * e, 2 * W - 2 * o], true).subtract(CrossSection.square([L - 2 * e - 2 * w, 2 * W - 2 * o - 2 * w], true)).subtract(sum(a));
         a.push({ fil: st.trim.color, c: ring });
       }
+      if (st.trim.mid) { const e = (fit.caps ? CAP_D + 4 : slim ? 11 : 6), c = CrossSection.square([L - 2 * e, st.trim.midW || 14], true).subtract(sum(a)); a.push({ fil: st.trim.color, c }); } // covers the split between the two racks
       layers[side] = a;
     }
     for (let k = 0; k < 4; k++) {
