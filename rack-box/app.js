@@ -1,9 +1,9 @@
-import Module from './manifold.js?v=9';
-import wasmB64 from './manifold-wasm.js?v=9';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=9';
-import { parseSVG } from './svg.js?v=9';
-import { SYMBOLS } from './symbols.js?v=9';
-import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=9';
+import Module from './manifold.js?v=10';
+import wasmB64 from './manifold-wasm.js?v=10';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=10';
+import { parseSVG } from './svg.js?v=10';
+import { SYMBOLS } from './symbols.js?v=10';
+import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=10';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -11,10 +11,18 @@ const clone = o => JSON.parse(JSON.stringify(o));
 
 /* ================= state ================= */
 const PALETTE = [['black', 'Black', '#1b1b1d'], ['white', 'White', '#f1f1ee'], ['gray', 'Gray', '#8a8d91'], ['silver', 'Silver', '#b9bcc2'], ['red', 'Red', '#d02b2b'], ['rasp', 'Raspberry Red', '#b3123f'], ['burg', 'Burgundy', '#7a1f3a'], ['orange', 'Orange', '#f2711c'], ['yellow', 'Yellow', '#f6d02c'], ['gold', 'Gold', '#d6a935'], ['lime', 'Lime Green', '#8fd13f'], ['green', 'Green', '#2e9d4e'], ['teal', 'Teal', '#1b9aa0'], ['sky', 'Sky Blue', '#5bb6e8'], ['blue', 'Blue', '#2358c7'], ['navy', 'Navy', '#1c2a5e'], ['purple', 'Purple', '#6f3fb0'], ['pink', 'Pink', '#ee7fb0'], ['brown', 'Brown', '#7a5233'], ['beige', 'Beige', '#d9c7a4']].map(([id, name, hex]) => ({ id, name, hex }));
+// Inland two-color spools: both colors run side by side through the strand. Names are Inland's, screen colors are estimates.
+const DUALS = [
+  ...[['Black-Silver', '#232326', '#c3c6cb'], ['Blue-Green', '#2166c9', '#2fb36a'], ['Blue-Silver', '#2b63c6', '#c3c8d0'], ['Blue-Yellow', '#2763cc', '#eccb3c'], ['Gold-Gray', '#d2a441', '#83868c'], ['Gold-Magenta', '#d6a63e', '#bf2b78'], ['Gold-Purple', '#d6a63e', '#7340b4'], ['Gold-Silver', '#d6a63e', '#c3c6cb'], ['Gray-Green', '#85898f', '#35a35c'], ['Lime-Magenta', '#9bd23f', '#c62f82']].map(a => [...a, 'silk']),
+  ...[['Black-Orange', '#242426', '#e56f27'], ['Black-Red', '#242426', '#c02f30'], ['Black-White', '#2a2a2c', '#e6e5e0'], ['Blue-Light Blue', '#2a5cb8', '#86bfe4'], ['Blue-Red', '#2a5cb8', '#c33638'], ['Gray-Orange', '#85888c', '#e0762f'], ['Gray-Purple', '#85888c', '#7a4fae'], ['Green-Brown', '#3c8a4c', '#7c5637']].map(a => [...a, 'matte']),
+].map(([n, hex, hex2, fin]) => ({ id: `d-${fin}-${n.toLowerCase().replace(/\W+/g, '-')}`, name: n, hex, hex2, fin }));
+PALETTE.push(...DUALS);
+const solids = () => { const q = st.palette.filter(p => !p.hex2); return q.length ? q : st.palette; };
+const paint = q => q.hex2 ? `linear-gradient(120deg,${q.hex} 46%,${q.hex2} 54%)` : q.hex;
 const slot = o => ({ kind: 'none', svg: '', name: '', text: '', font: 'college', color: 'orange', size: 40, dx: 0, dy: 0, rot: 0, flip: false, map: {}, ...o });
 const star = (a, b) => ({ kind: 'svg', svg: SYMBOLS.star.svg, name: 'Smiling star', size: 16, dy: 5, map: { '#f6d02c': a, '#1b1b1d': b } });
 const DEFAULT = {
-  v: 3, name: 'Weinberg Workshop 2027', style: 'slim', hidden: { on: true, style: 'hex', color: 'orange', flutes: false }, insert: { type: 'bucket', color: 'orange' }, caps: { on: true, color: 'orange', joint: false }, band: { on: false, color: 'orange', w: 65, gap: 0.35 }, palette: PALETTE, racks: ['burg', 'burg', 'burg', 'burg'], tile: 'white', suits: ['black', 'red', 'blue', 'orange'],
+  v: 4, name: 'Weinberg Workshop 2027', style: 'slim', hidden: { on: true, style: 'hex', color: 'orange', flutes: false }, insert: { type: 'bucket', color: 'orange' }, caps: { on: true, color: 'orange', joint: false }, band: { on: false, color: 'orange', w: 65, gap: 0.35 }, palette: PALETTE, racks: ['burg', 'burg', 'burg', 'burg'], tile: 'white', suits: ['black', 'red', 'blue', 'orange'],
   trim: { on: true, color: 'orange', w: 4 }, num: { font: 'bold', size: 10, pips: true }, fit: { tileT: 5, magD: 6, magH: 3, gap: 0.25 }, perPlate: 2,
   art: {
     top: slot({ kind: 'text', text: 'W', size: 58 }), bottom: slot({ size: 58 }), front: slot({ kind: 'text', text: 'WEINBERG WORKSHOP 2027', size: 9, dy: -14 }), back: slot({ size: 40, dy: 0 }), band: slot({ kind: 'text', text: 'WEINBERG', size: 14 }), cap: slot({ kind: 'text', text: 'W', size: 38, color: 'white' }),
@@ -35,7 +43,8 @@ function normTw(t, ok) {
 function normalize(s) { // fill gaps, drop unknown shapes, so older or hand-edited files still open
   const d = clone(DEFAULT); if (!s || typeof s !== 'object') s = DEFAULT;
   const num = (v, a, b, f) => { v = Number(v); return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : f; }, o = d;
-  if (Array.isArray(s.palette) && s.palette.length) o.palette = s.palette.filter(p => p && /^[\w-]+$/.test(p.id) && /^#[0-9a-f]{6}$/i.test(p.hex)).map(p => ({ id: p.id, name: String(p.name || p.id).slice(0, 30), hex: p.hex.toLowerCase() }));
+  if (Array.isArray(s.palette) && s.palette.length) o.palette = s.palette.filter(p => p && /^[\w-]+$/.test(p.id) && /^#[0-9a-f]{6}$/i.test(p.hex)).map(p => ({ id: p.id, name: String(p.name || p.id).slice(0, 30), hex: p.hex.toLowerCase(), ...(/^#[0-9a-f]{6}$/i.test(p.hex2) ? { hex2: p.hex2.toLowerCase(), fin: p.fin === 'matte' ? 'matte' : 'silk' } : {}) }));
+  if (s !== DEFAULT && !((+s.v || 0) >= 4)) DUALS.forEach(q => { if (!o.palette.some(x => x.id === q.id)) o.palette.push({ ...q }); }); // designs saved before two-color spools existed
   if (!o.palette.length) o.palette = clone(PALETTE);
   const ok = (id, f) => o.palette.some(p => p.id === id) ? id : (o.palette.some(p => p.id === f) ? f : o.palette[0].id);
   o.name = String(s.name || o.name).slice(0, 60); o.style = s.style === 'slim' ? 'slim' : 'classic'; // designs saved before styles existed were the square box
@@ -74,7 +83,7 @@ function msg(t, c = '') { const m = $('#msg'); m.textContent = t; m.className = 
 const parsed = new Map();
 function parse(svg) { if (!parsed.has(svg)) { let r; try { r = parseSVG(svg); } catch (e) { r = { layers: [], warn: [], err: e.message }; } parsed.set(svg, r); if (parsed.size > 60) parsed.delete(parsed.keys().next().value); } return parsed.get(svg); }
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-function nearest(hex) { const a = rgb(hex); let b = 1e9, id = st.palette[0].id; st.palette.forEach(p => { const c = rgb(p.hex), m = (a[0] + c[0]) / 2, d = (2 + m / 256) * (a[0] - c[0]) ** 2 + 4 * (a[1] - c[1]) ** 2 + (2 + (255 - m) / 256) * (a[2] - c[2]) ** 2; if (d < b) { b = d; id = p.id; } }); return id; }
+function nearest(hex) { const a = rgb(hex); let b = 1e9, id = solids()[0].id; solids().forEach(p => { const c = rgb(p.hex), m = (a[0] + c[0]) / 2, d = (2 + m / 256) * (a[0] - c[0]) ** 2 + 4 * (a[1] - c[1]) ** 2 + (2 + (255 - m) / 256) * (a[2] - c[2]) ** 2; if (d < b) { b = d; id = p.id; } }); return id; }
 const mapped = (s, hex) => s.map[hex] || nearest(hex);
 const slotColors = s => s.kind === 'svg' ? [...new Set(parse(s.svg).layers.map(l => l.hex))] : [];
 function slotArt(k) {
@@ -221,6 +230,16 @@ function render() {
 }
 function aim(v) { [cam.th, cam.ph, cam.d] = CAM[v]; if (v === 'bin' && tubeOn()) [cam.th, cam.ph, cam.d] = [-1.95, .62, 600]; if (v === 'box' && hasCaps()) cam.d = 500; cam.base = cam.d; if (v === 'box' && /box|band/.test(ui.tab)) { if (ui.tab === 'box' && ui.side === 'bottom') cam.ph = Math.PI - .85; if (ui.tab === 'box' && ui.side === 'front') { cam.th = -Math.PI + .25; cam.ph = 1.35; } if (ui.tab === 'box' && ui.side === 'back') { cam.th = .25; cam.ph = 1.35; } if (ui.side === 'top' || ui.tab === 'band') { if (slim()) cam.d = cam.base = 500; cam.th = slim() ? -2.25 : -2.85; cam.ph = slim() ? .98 : .55; } } }
 function shade(hex, k) { const c = new THREE.Color(hex); c.convertSRGBToLinear(); return k ? c.multiplyScalar(k) : c; }
+// Which half of a two-color strand you see depends on the way the wall faces on the print bed and on where you look from.
+function dualMat(q) {
+  const silk = q.fin !== 'matte', m = new THREE.MeshPhongMaterial({ specular: silk ? 0x5a5a5a : 0x050505, shininess: silk ? 26 : 4 });
+  m.onBeforeCompile = sh => {
+    sh.uniforms.cA = { value: shade(q.hex) }; sh.uniforms.cB = { value: shade(q.hex2) };
+    sh.vertexShader = 'varying vec3 vNb; varying vec3 vVb;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vNb = normal; vVb = (cameraPosition - (modelMatrix * vec4(position, 1.)).xyz) * mat3(modelMatrix);');
+    sh.fragmentShader = 'varying vec3 vNb; varying vec3 vVb; uniform vec3 cA; uniform vec3 cB;\n' + sh.fragmentShader.replace('#include <color_fragment>', 'float tw = .5 + .3 * dot(normalize(vNb), vec3(1., .3, 0.)) + .55 * (1. - .4 * abs(normalize(vNb).z)) * dot(normalize(vVb), vec3(.3, .5, .75)); diffuseColor.rgb = mix(cA, cB, smoothstep(.12, .88, tw));');
+  };
+  return m;
+}
 function show(sc) {
   if (!T) return; const X = THREE;
   T.g.traverse(o => { if (o.material) o.material.dispose(); }); T.geos && T.geos.forEach(g => g.dispose()); T.geos = new Set(); T.g.clear();
@@ -229,7 +248,7 @@ function show(sc) {
     const M = new X.Matrix4().fromArray(it.m);
     it.parts.forEach(p => {
       let g = geoCache.get(p.g); if (!g || !T.geos.has(g)) { const src = new X.BufferGeometry(); src.setAttribute('position', new X.BufferAttribute(p.g.v, 3)); src.setIndex(new X.BufferAttribute(p.g.t, 1)); g = src.toNonIndexed(); g.computeVertexNormals(); geoCache.set(p.g, g); T.geos.add(g); }
-      const k = (p.hex || p.fil) + (p.ghost ? 'g' : ''); if (!mats.has(k)) mats.set(k, new X.MeshLambertMaterial({ color: shade(p.hex || fil(p.fil).hex, p.ghost ? .32 : 0) }));
+      const k = (p.hex || p.fil) + (p.ghost ? 'g' : ''); if (!mats.has(k)) mats.set(k, !p.hex && !p.ghost && fil(p.fil).hex2 ? dualMat(fil(p.fil)) : new X.MeshLambertMaterial({ color: shade(p.hex || fil(p.fil).hex, p.ghost ? .32 : 0) }));
       const o = new X.Mesh(g, mats.get(k)); o.matrixAutoUpdate = false; o.matrix.copy(M); T.g.add(o); g.computeBoundingBox(); box.union(g.boundingBox.clone().applyMatrix4(M));
     });
   });
@@ -260,7 +279,7 @@ const seg = (attr, list, cur) => `<div class="seg" role="group">${list.map(([v, 
 const range = (p, label, a, b, s, u) => `<div class="row"><label for="${p}">${label}</label><input type="range" id="${p}" data-p="${p}" min="${a}" max="${b}" step="${s}" value="${at(p)}"><input type="number" aria-label="${label}${u ? ' in ' + u : ''}" data-p="${p}" min="${a}" max="${b}" step="${s}" value="${at(p)}"></div>`;
 const check = (p, label) => `<label class="check"><input type="checkbox" id="${p}" data-p="${p}" ${at(p) ? 'checked' : ''}>${label}</label>`;
 const sel = (p, label, list) => `<div class="row"><label for="${p}">${label}</label><select class="w" id="${p}" data-p="${p}">${list.map(([v, n]) => `<option value="${v}" ${String(at(p)) === String(v) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`;
-const filBtn = (attr, id, none) => `<button class="fil" ${attr} ${none ? 'data-none="1"' : ''} aria-haspopup="listbox"><i class="sw ${id === 'none' ? 'none' : ''}" ${id === 'none' ? '' : `style="background:${fil(id).hex}"`}></i><span>${id === 'none' ? 'Show what is under it' : esc(fil(id).name)}</span></button>`;
+const filBtn = (attr, id, none) => `<button class="fil" ${attr} ${none ? 'data-none="1"' : ''} aria-haspopup="listbox"><i class="sw ${id === 'none' ? 'none' : ''}" ${id === 'none' ? '' : `style="background:${paint(fil(id))}"`}></i><span>${id === 'none' ? 'Show what is under it' : esc(fil(id).name)}</span></button>`;
 const img = svg => `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">`;
 const curSlot = () => ui.tab === 'box' ? ui.side : ui.tab === 'jokers' ? ui.joker : ui.tab === 'backs' ? 'tback' : ui.tab === 'band' ? ((ui.close === 'caps' || isHid()) && slim() ? 'cap' : 'band') : null;
 
@@ -281,7 +300,7 @@ function slotEditor(k) {
   }
   return h;
 }
-const chipsHtml = k => { const t = st.art[k].tw, cs = chars(t.text); let n = 0, line = 0; return cs.map(c => { const br = c.line !== line ? '<i class="br"></i>' : ''; line = c.line; if (c.blank) return br + '<i class="sp"></i>'; const o = t.ov[c.i] || {}, ink = o.l || t.cols[n++ % t.cols.length], bg = t.shape === 'none' || SLOTS[k].cut ? '' : `background:${fil(o.c || t.color).hex};color:${fil(ink).hex}`; return br + `<button class="chip" data-chip="${c.i}" aria-label="Tile ${esc(c.ch)}" aria-pressed="${ui.chip === c.i}" style="${bg}">${o.sym ? img(SYMBOLS[o.sym] ? SYMBOLS[o.sym].svg : o.sym) : esc(c.ch)}</button>`; }).join(''); };
+const chipsHtml = k => { const t = st.art[k].tw, cs = chars(t.text); let n = 0, line = 0; return cs.map(c => { const br = c.line !== line ? '<i class="br"></i>' : ''; line = c.line; if (c.blank) return br + '<i class="sp"></i>'; const o = t.ov[c.i] || {}, ink = o.l || t.cols[n++ % t.cols.length], bg = t.shape === 'none' || SLOTS[k].cut ? '' : `background:${paint(fil(o.c || t.color))};color:${fil(ink).hex}`; return br + `<button class="chip" data-chip="${c.i}" aria-label="Tile ${esc(c.ch)}" aria-pressed="${ui.chip === c.i}" style="${bg}">${o.sym ? img(SYMBOLS[o.sym] ? SYMBOLS[o.sym].svg : o.sym) : esc(c.ch)}</button>`; }).join(''); };
 const under = k => SLOTS[k].cut ? null : k === 'top' ? st.racks[1] : k === 'bottom' ? st.racks[0] : k === 'cap' ? (isHid() ? st.hidden.color : st.caps.color) : st.tile;
 const tilesNote = k => { // print warnings that depend on the words
   const f = tilesFit(k), t = st.art[k].tw, out = []; if (!f) return 'Type something to see it.'; const tall = f.q * (t.shape === 'none' ? 46 : 32); if (tall < (SLOTS[k].cut ? 4 : 3.5)) out.push(`Letters are only ${tall.toFixed(1)} mm tall and may print rough. Use fewer letters or a bigger size.`);
@@ -318,7 +337,7 @@ function panel() {
   if (t === 'jokers') h = seg('joker', [['j1', 'Joker 1'], ['j2', 'Joker 2']], ui.joker) + ` <button data-a="copyJ">Copy to ${ui.joker === 'j1' ? 'joker 2' : 'joker 1'}</button><p class="note">Keep it near the top of the tile so it still shows from the back rows of a rack.</p>` + slotEditor(ui.joker);
   if (t === 'backs') h = '<p class="note">The same art goes on the back of all 106 tiles.</p>' + slotEditor('tback');
   if (t === 'numbers') h = '<h2>Numbers</h2>' + sel('num.font', 'Font', FONT_LIST.map(f => [f.id, f.name])) + range('num.size', 'Height', 7, 13, .5, 'mm') + check('num.pips', 'Shape under each number') + '<p class="note">The shapes (circle, diamond, triangle, square) let color-blind players tell the four suits apart.</p>' + colorsSuits();
-  if (t === 'colors') h = `<h2>Box</h2><div class="row"><span>All racks</span><div class="w">${filBtn('data-c="racks.*"', st.racks[0])}</div></div><div class="cols">${st.racks.map((c, i) => `<div><small>Rack ${i + 1}, ${['front bottom', 'front top', 'back top', 'back bottom'][i]}</small>${filBtn(`data-c="racks.${i}"`, c)}</div>`).join('')}</div><div class="row"><span>Border stripe</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div>${isHid() ? `<div class="row"><span>Covers</span><div class="w">${filBtn('data-c="hidden.color"', st.hidden.color)}</div></div>` : slim() ? `<div class="row"><span>Insert</span><div class="w">${filBtn('data-c="insert.color"', st.insert.color)}</div></div><div class="row"><span>End caps</span><div class="w">${filBtn('data-c="caps.color"', st.caps.color)}</div></div>` : ''}` + colorsSuits() + `<h3>My filament</h3><p class="note">Match these to your spools. Colors are screen approximations of Inland PLA.</p>${st.palette.map((p, i) => `<div class="pal"><input type="color" id="ph${i}" data-ph="${i}" value="${p.hex}" aria-label="${esc(p.name)} color"><input type="text" id="pn${i}" data-pn="${i}" value="${esc(p.name)}" maxlength="30" aria-label="Filament name"><button data-px="${i}" aria-label="Remove ${esc(p.name)}" ${st.palette.length < 3 ? 'disabled' : ''}>×</button></div>`).join('')}<button data-a="addFil">Add a filament</button>`;
+  if (t === 'colors') h = `<h2>Box</h2><div class="row"><span>All racks</span><div class="w">${filBtn('data-c="racks.*"', st.racks[0])}</div></div><div class="cols">${st.racks.map((c, i) => `<div><small>Rack ${i + 1}, ${['front bottom', 'front top', 'back top', 'back bottom'][i]}</small>${filBtn(`data-c="racks.${i}"`, c)}</div>`).join('')}</div><div class="row"><span>Border stripe</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div>${isHid() ? `<div class="row"><span>Covers</span><div class="w">${filBtn('data-c="hidden.color"', st.hidden.color)}</div></div>` : slim() ? `<div class="row"><span>Insert</span><div class="w">${filBtn('data-c="insert.color"', st.insert.color)}</div></div><div class="row"><span>End caps</span><div class="w">${filBtn('data-c="caps.color"', st.caps.color)}</div></div>` : ''}` + colorsSuits() + `<h3>My filament</h3><p class="note">Match these to your spools. Colors are screen approximations of Inland PLA. Two-color spools shift as you turn the box. The racks face different ways in the closed box, so neighbors can show different halves. The preview is a guess at how strong that is; the test pieces show it for real.</p>${st.palette.map((p, i) => `<div class="pal ${p.hex2 ? 'two' : ''}"><input type="color" id="ph${i}" data-ph="${i}" value="${p.hex}" aria-label="${esc(p.name)} color">${p.hex2 ? `<input type="color" data-ph2="${i}" value="${p.hex2}" aria-label="${esc(p.name)} second color">` : ''}<input type="text" id="pn${i}" data-pn="${i}" value="${esc(p.name)}" maxlength="30" aria-label="Filament name"><button data-px="${i}" aria-label="Remove ${esc(p.name)}" ${st.palette.length < 3 ? 'disabled' : ''}>×</button></div>`).join('')}<div class="acts"><button data-a="addFil">Add a filament</button><button data-a="addDual">Add two-color silk</button><button data-a="addDualM">Add two-color matte</button></div>`;
   if (t === 'fit') h = '<h2>Magnets</h2>' + sel('fit.magD', 'Diameter', [[4, '4 mm'], [5, '5 mm'], [6, '6 mm']]) + sel('fit.magH', 'Thickness', [[1, '1 mm'], [1.5, '1.5 mm'], [2, '2 mm'], [3, '3 mm'], [4, '4 mm']]) + '<p class="note">' + magCount() + ' magnets per box. ' + magRule() + (isHid() ? ' Use N52 magnets, because the plastic in front weakens the pull. They can be up to 3 mm thick.' : ' Use standard N35 magnets, not N52.') + jointNote() + ' Swallowed magnets are dangerous, so glue and pull-test each one.</p><h3>Fit</h3>' + range('fit.gap', 'Key gap', .1, .5, .05, 'mm') + range('fit.tileT', 'Tile thickness', 4, 6, .2, 'mm') + '<p class="note">Print the test fit before a full set. If the keys bind, raise the gap by 0.05.</p><button data-a="test">Download test fit (3MF)</button><h3>Printing</h3>' + sel('perPlate', 'Racks per plate', slim() ? [[1, 'One (safest)'], [2, 'Two']] : [[1, 'One (safest)'], [2, 'Two'], [3, 'Three']]) + '<p class="note">Racks in different colors always go on separate plates.</p>';
   const f = document.activeElement && document.activeElement.id; $('#panel').innerHTML = h; if (f && $('#panel').querySelector('#' + CSS.escape(f))) $('#panel').querySelector('#' + CSS.escape(f)).focus();
 }
@@ -354,10 +373,10 @@ async function readSvg(f) {
 let popFor = null;
 function ovColor(path) { const [, k, , , i, f] = path.split('.'), t = st.art[k].tw, o = t.ov[i] || {}; return o[f] || (f === 'c' ? t.color : inkOf(t, +i)); }
 function openPop(b) {
-  popFor = b; const p = $('#pop'), cur = b.dataset.c ? (/\.ov\.\d+\./.test(b.dataset.c) ? ovColor(b.dataset.c) : at(b.dataset.c.replace('*', '0'))) : mapped(st.art[b.dataset.k], b.dataset.m);
-  p.innerHTML = (b.dataset.none ? `<button class="fil wide" data-f="none" role="option" aria-selected="${cur === 'none'}"><i class="sw none"></i><span>Show what is under it</span></button>` : '') + st.palette.map(q => `<button class="fil" data-f="${q.id}" role="option" aria-selected="${cur === q.id}"><i class="sw" style="background:${q.hex}"></i><span>${esc(q.name)}</span></button>`).join('');
+  popFor = b; const b_c = b.dataset.c || '', p = $('#pop'), cur = b.dataset.c ? (/\.ov\.\d+\./.test(b.dataset.c) ? ovColor(b.dataset.c) : at(b.dataset.c.replace('*', '0'))) : mapped(st.art[b.dataset.k], b.dataset.m);
+  p.innerHTML = (b.dataset.none ? `<button class="fil wide" data-f="none" role="option" aria-selected="${cur === 'none'}"><i class="sw none"></i><span>Show what is under it</span></button>` : '') + [['Solid', q => !q.hex2], ['Two-color silk', q => q.hex2 && q.fin === 'silk'], ['Two-color matte', q => q.hex2 && q.fin === 'matte']].sort((a, b) => /^(racks|hidden)/.test(b_c) ? (a[0] === 'Solid') - (b[0] === 'Solid') : 0).map(([n, f]) => { const l = st.palette.filter(f); return l.length ? `<small class="wide ph">${n}</small>` + l.map(q => `<button class="fil" data-f="${q.id}" role="option" aria-selected="${cur === q.id}"><i class="sw" style="background:${paint(q)}"></i><span>${esc(q.name)}</span></button>`).join('') : ''; }).join('');
   p.hidden = false; const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight; p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px'; p.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
-  (p.querySelector('[aria-selected=true]') || p.firstChild).focus();
+  p.scrollTop = 0; (p.querySelector('[aria-selected=true]') || p.querySelector('button')).focus();
 }
 $('#pop').addEventListener('click', e => {
   const b = e.target.closest('[data-f]'); if (!b || !popFor) return; const v = b.dataset.f, d = popFor.dataset;
@@ -373,7 +392,7 @@ $('#flipv').addEventListener('click', () => { if (/tiles|backs/.test(ui.view)) r
 $('#undo').addEventListener('click', () => step(undo, redo)); $('#redo').addEventListener('click', () => step(redo, undo));
 const P = $('#panel');
 P.addEventListener('input', e => {
-  const p = e.target.dataset.p; if (e.target.dataset.ph) { st.palette[+e.target.dataset.ph].hex = e.target.value; return draw(1); }
+  const p = e.target.dataset.p; if (e.target.dataset.ph) { st.palette[+e.target.dataset.ph].hex = e.target.value; return draw(1); } if (e.target.dataset.ph2) { st.palette[+e.target.dataset.ph2].hex2 = e.target.value; return draw(1); }
   if (!p || e.target.type === 'checkbox' || e.target.tagName === 'SELECT') return;
   if (e.target.tagName === 'TEXTAREA') {
     if (/tw\.text$/.test(p)) { const k = p.split('.')[1], t = st.art[k].tw; t.ov = shiftOv(t.ov, t.text, e.target.value); ui.chip = -1; const one = P.querySelector('.one'); if (one) one.remove(); at(p, e.target.value); $('#chips').innerHTML = chipsHtml(k); $('#twNote').textContent = tilesNote(k); return draw(1); }
@@ -384,7 +403,7 @@ P.addEventListener('input', e => {
 });
 P.addEventListener('change', e => {
   const d = e.target.dataset, p = d.p; if (d.pn) { st.palette[+d.pn].name = e.target.value.trim() || 'Filament'; commit(); return panel(); }
-  if (d.ph) { commit(); return panel(); } if (!p) return;
+  if (d.ph || d.ph2) { commit(); return panel(); } if (!p) return;
   if (e.target.type === 'checkbox') { at(p, e.target.checked); commit(); panel(); return draw(); }
   if (e.target.tagName === 'SELECT') { at(p, /font$/.test(p) ? e.target.value : +e.target.value); commit(); if ($('#twNote')) panel(); return draw(); }
   if (e.target.type === 'number') e.target.value = at(p); commit();
@@ -398,7 +417,7 @@ P.addEventListener('click', e => {
   if (d.ins) { st.insert.type = d.ins; if (d.ins === 'bucket') st.caps.on = true; commit(); panel(); return setView('open', ui.view !== 'open'); }
   if (d.side) { ui.side = d.side; ui.chip = -1; panel(); return setView('box', true); } if (d.joker) { ui.joker = d.joker; ui.chip = -1; return panel(); }
   if (d.c || d.m) return openPop(b);
-  if (d.tws) { const t = st.art[k].tw, o = { shape: d.tws }, bg = under(k); if (d.tws === 'none' && bg) { o.cols = t.cols.filter(c => c !== bg); if (o.cols.length < t.cols.length && !o.cols.includes(t.color) && t.color !== bg) o.cols.push(t.color); if (!o.cols.length) o.cols = [st.palette.find(q => q.id !== bg).id]; } return setTw(k, o); } if (d.twl) return setTw(k, { lay: d.twl });
+  if (d.tws) { const t = st.art[k].tw, o = { shape: d.tws }, bg = under(k); if (d.tws === 'none' && bg) { o.cols = t.cols.filter(c => c !== bg); if (o.cols.length < t.cols.length && !o.cols.includes(t.color) && t.color !== bg) o.cols.push(t.color); if (!o.cols.length) o.cols = [solids().find(q => q.id !== bg).id]; } return setTw(k, o); } if (d.twl) return setTw(k, { lay: d.twl });
   if (d.chip) { ui.chip = ui.chip === +d.chip ? -1 : +d.chip; panel(); const f = P.querySelector(`[data-chip="${d.chip}"]`); return f && f.focus({ preventScroll: true }); }
   if (d.lcx) return setTw(k, { cols: st.art[k].tw.cols.filter((_, i) => i !== +d.lcx) });
   if (d.tsym || d.tlib) { const t = st.art[k].tw, l = d.tlib && lib.logos.find(x => x.id === d.tlib), v = d.tsym || (l && l.svg); if (!v) return; const o = t.ov[ui.chip] = t.ov[ui.chip] || {}; if (o.sym === v) delete o.sym; else o.sym = v; pruneOv(t); return setTw(k, {}); }
@@ -410,13 +429,14 @@ P.addEventListener('click', e => {
     case 'usePaste': return useSVG($('#pasteTx').value.trim(), 'Pasted SVG', true);
     case 'text': { const s = st.art[k]; if (s.kind === 'text') return; const def = DEFAULT.art[k]; return setSlot(k, { kind: 'text', text: s.text || 'W', size: k === 'band' ? 14 : SLOTS[k].cut ? 9 : SLOTS[k].max > 100 ? 58 : 11, dx: 0, dy: k === 'band' ? 0 : SLOTS[k].cut ? (slim() ? -14 : -26) : k[0] === 'j' ? 5 : 0, rot: 0 }); }
     case 'tiles': { if (st.art[k].kind === 'tiles') return; ui.chip = -1; const big = SLOTS[k].max > 100, cut = SLOTS[k].cut; setSlot(k, { kind: 'tiles', size: k === 'band' ? 58 : cut ? 110 : k === 'cap' ? 60 : big ? 165 : 16, dx: 0, dy: cut && k !== 'band' ? (slim() ? -14 : -26) : k[0] === 'j' ? 5 : 0, rot: 0, flip: false }); const tx = $(`[id="art.${k}.tw.text"]`); if (innerWidth <= 900) { const y = tx.getBoundingClientRect().top - $('.stagebox').offsetHeight - 40; scrollBy({ top: y }); } return msg('Type your words, then tap a tile to change just that one.', 'ok'); }
-    case 'lcAdd': { const t = st.art[k].tw, next = st.palette.find(q => !t.cols.includes(q.id) && q.id !== t.color) || st.palette[0]; return setTw(k, { cols: [...t.cols, next.id] }); }
+    case 'lcAdd': { const t = st.art[k].tw, next = solids().find(q => !t.cols.includes(q.id) && q.id !== t.color) || st.palette[0]; return setTw(k, { cols: [...t.cols, next.id] }); }
     case 'chipReset': delete st.art[k].tw.ov[ui.chip]; return setTw(k, {});
     case 'copyTB': { const o = k === 'top' ? 'bottom' : 'top'; st.art[o] = clone(st.art[k]); commit(); draw(); return msg(`Copied to the ${o}.`, 'ok'); }
     case 'none': return setSlot(k, { kind: 'none' });
     case 'center': return setSlot(k, { dx: 0, dy: 0 });
     case 'copyJ': { const o = ui.joker === 'j1' ? 'j2' : 'j1'; st.art[o] = clone(st.art[ui.joker]); commit(); draw(); return msg('Copied.', 'ok'); }
     case 'addFil': st.palette.push({ id: 'c' + Date.now().toString(36), name: 'New filament', hex: '#808080' }); commit(); panel(); return $('#pn' + (st.palette.length - 1)).focus();
+    case 'addDual': case 'addDualM': st.palette.push({ id: 'c' + Date.now().toString(36), name: 'New two-color', hex: '#2358c7', hex2: '#6f3fb0', fin: d.a === 'addDual' ? 'silk' : 'matte' }); commit(); panel(); return $('#pn' + (st.palette.length - 1)).focus();
     case 'newset': st.insert.type = 'bucket'; st.caps.on = true; st.hidden.on = false; commit(); panel(); setView('open', ui.view !== 'open'); return msg('Now using the tile bucket and end caps.', 'ok');
     case 'mag': return setView('mag', true);
     case 'ring': return download({ type: 'ring', name: 'Slip test ring', file: 'slip_test_ring' });
@@ -498,7 +518,7 @@ $('#mx').addEventListener('click', () => { $('#modal').hidden = true; }); $('#mo
 let shown = [];
 $('#dl').addEventListener('click', () => {
   if (!G) return; shown = [{ type: 'test', name: 'Test fit (print first)', file: 'test_fit' }, ...(needRing() ? [{ type: 'ring', name: 'Slip test ring (print before caps or band)', file: 'slip_test_ring' }] : []), ...plateList()];
-  const rows = shown.map((p, i) => { const c = guard(() => plateColors(buildPlate(p))); return `<div class="plate"><b>${esc(p.name)}</b><button data-dl="${i}">3MF</button><span class="cs">${c.map((q, j) => `<i class="sw" style="background:${fil(q).hex}"></i>${j + 1} ${esc(fil(q).name)}`).join(' ')}${c.length > 4 ? `<b style="color:var(--warn)">${c.length} colors: more than one 4-slot AMS holds</b>` : ''}</span></div>`; }).join('');
+  const rows = shown.map((p, i) => { const c = guard(() => plateColors(buildPlate(p))); return `<div class="plate"><b>${esc(p.name)}</b><button data-dl="${i}">3MF</button><span class="cs">${c.map((q, j) => `<i class="sw" style="background:${paint(fil(q))}"></i>${j + 1} ${esc(fil(q).name)}`).join(' ')}${c.length > 4 ? `<b style="color:var(--warn)">${c.length} colors: more than one 4-slot AMS holds</b>` : ''}</span></div>`; }).join('');
   openModal('Download for Bambu Studio', `<p class="note">One 3MF per print plate, already in position for a 256 mm bed. Each color is its own part.</p><button class="primary" data-dl="all" style="width:100%;margin:6px 0 12px">All plates (.zip)</button>${rows}<h3>In Bambu Studio</h3><ol class="steps"><li>Open the 3MF. If it asks about a file from another program, choose to load it.</li><li>Check that each part's filament number matches the list above.</li><li>Racks: 3 walls, 12% infill. Tiles: 30% infill. No supports.</li><li>Do not use auto-orient. The art side belongs on the plate.</li></ol>`);
 });
 $('#mbody').addEventListener('click', e => {

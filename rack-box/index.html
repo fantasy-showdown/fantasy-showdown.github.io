@@ -61,13 +61,13 @@ input[type=range]{width:100%;accent-color:var(--accent)}input[type=checkbox]{wid
 .sw.none{background:repeating-linear-gradient(45deg,#cfd4dc 0 4px,#fff 4px 8px)}
 .map{display:grid;grid-template-columns:auto 18px minmax(0,1fr);gap:8px;align-items:center;margin:6px 0}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}.cols>div>small{color:var(--muted);display:block;margin-bottom:2px;font-size:13px}
-.pal{display:grid;grid-template-columns:42px minmax(0,1fr) 40px;gap:6px;margin:5px 0}.pal input[type=color]{width:42px;height:36px;padding:2px;border-radius:8px;border:1px solid var(--line);background:none}.pal button{padding:0}
+.pal{display:grid;grid-template-columns:42px minmax(0,1fr) 40px;gap:6px;margin:5px 0}.pal input[type=color]{width:42px;height:36px;padding:2px;border-radius:8px;border:1px solid var(--line);background:none}.pal button{padding:0}.pal.two{grid-template-columns:42px 42px minmax(0,1fr) 40px}
 #panel .acts button[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}#chips{display:flex;flex-wrap:wrap;gap:5px}#chips .br{flex-basis:100%;height:0}#chips .sp{width:16px}
 .chip{width:38px;height:46px;padding:0;font-weight:700;font-size:19px;display:grid;place-items:center}.chip img{width:26px;height:26px}.chip[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:1px}
 .one{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px}.lc{display:flex;gap:6px;margin-bottom:5px}.lc .fil{flex:1}.lc button:last-child:not(.fil){flex:none}
 textarea{width:100%;min-height:74px;resize:vertical}
 #pop{position:fixed;z-index:60;width:290px;max-height:330px;overflow:auto;padding:7px;display:grid;grid-template-columns:1fr 1fr;gap:3px;box-shadow:0 12px 34px rgba(0,0,0,.3)}
-#pop button{border-color:transparent}#pop button[aria-selected=true]{border-color:var(--accent)}#pop .wide{grid-column:1/-1}
+#pop button{border-color:transparent}#pop button[aria-selected=true]{border-color:var(--accent)}#pop .wide{grid-column:1/-1}#pop .ph{color:var(--muted);font-size:13px;font-weight:600;padding:6px 4px 1px}
 </style>
 <section class="card" aria-label="Design controls"><div class="tabs" role="tablist" id="tabs"></div><div id="panel"></div></section>
 <section class="card stagebox" aria-label="3D preview">
@@ -88,5 +88,5 @@ textarea{width:100%;min-height:74px;resize:vertical}
 <input type="file" id="fSvg" accept=".svg,image/svg+xml" hidden><input type="file" id="fJson" accept=".json,application/json" hidden>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="app.js?v=9"></script>
+<script type="module" src="app.js?v=10"></script>
 </body></html>
