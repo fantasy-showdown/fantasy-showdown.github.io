@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=3';
+import FONTS from './fonts.js?v=4';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -7,8 +7,9 @@ const ZB = [38, 24, 10], LIPH = 2.5, LIPW = 1;
 const MAG_Y = [26, 82, 140, 196], KEY_Y = [54, 168], KEY_L = 16, MAG_X = [20, 48], KEY_X = 34, KEY_LX = 12;
 
 /* ---- the two box styles. fit = {...st.fit, style} ---- */
-export const fitOf = st => ({ ...st.fit, style: st.style === 'slim' ? 'slim' : 'classic' });
-const SLIM = { H: 41, WALL: 8.6, ZB: [27, 18.5, 10.2], LEAN: 35, LIP: 2.6, LIPW: 1.3, R: 15, SWEEP: 28.5, MAG_Y: [18, 32, 76], MAG_YF: [18, 32, 76, 100], KEY: 54, INS: 33.8 };
+export const fitOf = st => { const slim = st.style === 'slim', caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
+export const CAP_D = 30; // how far an end cap reaches over the racks
+const SLIM = { H: 41, WALL: 8.6, ZB: [27, 18.5, 10.2], LEAN: 35, LIP: 2.6, LIPW: 1.3, R: 15, SWEEP: 28.5, MAG_Y: [18, 32, 76], MAG_YF: [18, 32, 76, 100], KEY: 54, INS: 33.8, WIDE: 53.8, CAPMAG: [20, 27] };
 export function slimTiers(tileT) {
   const a = SLIM.LEAN * Math.PI / 180, S = Math.sin(a), C = Math.cos(a), T = S / C, slot = tileT + 0.6, out = [];
   let x = SLIM.WALL + (SLIM.H - SLIM.ZB[0]) * T;
@@ -20,7 +21,7 @@ export function slimTiers(tileT) {
   return out;
 }
 // quarter size: the closed box is 2W wide, 2H tall, L long
-export const dims = fit => fit.style === 'slim' ? { W: Math.ceil((slimTiers(fit.tileT)[2].fx + SLIM.INS / 2 + 1.2) * 2) / 2, H: SLIM.H, wall: SLIM.WALL } : { W: H, H, wall: WALL };
+export const dims = fit => fit.style === 'slim' ? { W: Math.ceil((slimTiers(fit.tileT)[2].fx + (fit.wide ? SLIM.WIDE : SLIM.INS) / 2 + 1.2) * 2) / 2, H: SLIM.H, wall: SLIM.WALL } : { W: H, H, wall: WALL };
 
 /* ---- tier positions ---- */
 export function tiers(tileT) {
@@ -85,6 +86,8 @@ export function makeGeo(wasm) {
   const frame = (U, V, N, O) => [...U, 0, ...V, 0, ...N, 0, ...O, 1];
 
   /* ---- racks ---- */
+  // magnet hole running along the box, from y to y + depth + 1
+  const endMag = (fit, x, z, y) => Manifold.cylinder(fit.magH + 1.1, fit.magD / 2 + 0.1, fit.magD / 2 + 0.1, 40).transform(frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [x, y + fit.magH + 1.1, z]));
   function slimRack(fit) {
     // One part, used four times: each joint face mates with its own mirror image end for end.
     // The half nearer y=0 has the keys (north), the far half the slots (south).
@@ -106,13 +109,35 @@ export function makeGeo(wasm) {
     const flipZ = m => m.transform(frame([1, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, 0]));
     const top = m => m.translate([0, 0, h]), front = m => toFront(m.translate([0, 0, W]));
     const solid = Manifold.union([pr(prof, L), pr(end, CAP), pr(end, CAP).translate([0, L - CAP, 0]), ...zKey.map(top), ...zKey.map(front)]);
-    const cut = [...zMag.map(top), ...xMag.map(front), ...zSlot.map(m => top(flipZ(m))), ...zSlot.map(m => front(flipZ(m))),
+    const cut = [...(fit.joint ? [...zMag.map(top), ...xMag.map(front)] : []), ...(fit.caps ? [0, 1].map(e => endMag(fit, Q.CAPMAG[0], Q.CAPMAG[1], e ? L - mz : -1)) : []), ...zSlot.map(m => top(flipZ(m))), ...zSlot.map(m => front(flipZ(m))),
       edge(0.7, 'y', [W, L / 2, 0]), edge(0.7, 'y', [0, L / 2, h]), Manifold.sphere(1, 64).scale([3.2, 24, 6]).translate([0, L / 2, h])];
     [0, L].forEach(y => cut.push(edge(2, 'z', [0, y, 0]), edge(2, 'x', [0, y, 0])));
     return solid.subtract(Manifold.union(cut));
   }
+  const alongY = (c, ya, yb) => c.extrude(yb - ya).transform(frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, yb, 0]));
+  // wide tray for loose tiles. Sides flare at 45 degrees over the rack steps, so it prints without supports
+  function bucket(st) {
+    const fit = fitOf(st), { W } = dims(fit), Q = SLIM, h = Q.H, z0 = Q.WALL + 0.3, ts = slimTiers(fit.tileT), bx = ts[2].fx + 1.6, kz = ts[2].rz + 0.5, rim = h - 0.8, t = 2.4;
+    const X = z => Q.SWEEP + h - Q.WALL + 0.95 - (z - Q.WALL), Y = z => bx - (z - kz), sym = p => cs([[...p, ...p.map(([x, z]) => [2 * W - x, z]).reverse()]], 'NonZero');
+    const out = sym([[Y(rim), rim], [bx, kz], [bx, z0]]), inn = sym([[Y(rim) + t - 1, rim + 1], [bx + 1.6, kz + 0.8], [bx + 1.6, z0 + 1.6]]);
+    const pan = sym([[X(z0), z0], [X(h - 0.6), h - 0.6], [X(h - 0.6), h + 0.6], [X(z0), 2 * h - z0]]);
+    const gz = 2 * h - 27, grip = cs([[[-17, -7], [17, -7], [17, 0], [8, 9], [-8, 9], [-17, 0]].map(([x, z]) => [W + x, gz + z])], 'NonZero'); // sloped roof, short bridge
+    return Manifold.union([alongY(out.subtract(inn), CAP + 0.4, L - CAP - 0.4), alongY(pan, 1.6, CAP + 1.9), alongY(pan, L - CAP - 1.9, L - 1.6)]).subtract(Manifold.union([alongY(grip, 0, 7.6), alongY(grip, L - 7.6, L)]));
+  }
+  // end cap for the y=0 end. Art is on its outside face, which prints on the bed
+  function endCap(st, art) {
+    const fit = fitOf(st), { W, H: h } = dims(fit), fl = fit.magH + 1.6, inn = outline(fit).offset(st.band.gap, 'Round', 2, 64), out = inn.offset(BAND_T, 'Round', 2, 64);
+    const f = frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, -fl, h]), steps = [[1.5, 0, 0.4], [1.0, 0.4, 0.8], [0.6, 0.8, 1.2], [0.25, 1.2, 1.6]].map(([d, a, b]) => alongY(out.offset(-d, 'Round', 2, 64), a - fl, b - fl + 0.01));
+    let m = Manifold.union([...steps, alongY(out, 1.6 - fl, CAP_D)]).subtract(alongY(inn, 0, CAP_D + 1));
+    const [mx, mz] = SLIM.CAPMAG; m = m.subtract(Manifold.union([mx, 2 * W - mx].flatMap(x => [mz, 2 * h - mz].map(z => endMag(fit, x, z, -fit.magH - 0.1)))));
+    const pr = art.filter(a => a.fil !== st.caps.color).map(a => ({ fil: a.fil, p: a.c.extrude(INK + 1).translate([0, 0, -INK]).transform(f) }));
+    const parts = mergeFil(pr.map(a => ({ fil: a.fil, name: 'cap art', m: m.intersect(a.p) })).filter(a => !a.m.isEmpty()));
+    return [{ fil: st.caps.color, name: 'cap', m: pr.length ? m.subtract(Manifold.union(pr.map(a => a.p))) : m }, ...parts];
+  }
+  const capM = (st, far) => { const { W } = dims(fitOf(st)); return far ? frame([-1, 0, 0], [0, -1, 0], [0, 0, 1], [2 * W, L, 0]) : frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]); };
   // what sits between the racks: a bag cradle or a tile tray, with end panels that fill the swept ends
   function insert(st) {
+    if (st.insert.type === 'bucket') return bucket(st);
     const fit = fitOf(st), { W } = dims(fit), Q = SLIM, w = Q.WALL, h = Q.H, zb = w + 0.3, tall = 2 * h - 2 * w - 0.6, cw = Q.INS, x0 = W - cw / 2, y0 = CAP + 0.4, len = L - 2 * CAP - 0.8, t = 1.5;
     const g = 0.4, sw = Q.SWEEP + h - w, k = g * Math.SQRT2, a = Q.SWEEP + k, b = sw + k, zt = zb + tall;
     const half = [[b + zb - w, zb], [a, h], [b + zb - w, zt]];
@@ -251,7 +276,7 @@ export function makeGeo(wasm) {
     for (const side of ['top', 'bottom']) {
       const a = arts[side].slice();
       if (st.trim.on) {
-        const o = slim ? 11 : 6, w = st.trim.w, ring = CrossSection.square([L - 2 * o, 2 * W - 2 * o], true).subtract(CrossSection.square([L - 2 * o - 2 * w, 2 * W - 2 * o - 2 * w], true)).subtract(sum(a));
+        const o = slim ? 11 : 6, w = st.trim.w, e = fit.caps ? CAP_D + 4 : o, ring = CrossSection.square([L - 2 * e, 2 * W - 2 * o], true).subtract(CrossSection.square([L - 2 * e - 2 * w, 2 * W - 2 * o - 2 * w], true)).subtract(sum(a));
         a.push({ fil: st.trim.color, c: ring });
       }
       layers[side] = a;
@@ -317,12 +342,12 @@ export function makeGeo(wasm) {
   /* ---- small test print: one strip from each kind of joint ---- */
   function testParts(st) {
     const fit = fitOf(st), r = racks(fit)(0);
-    if (fit.style === 'slim') { const cut = (y, n) => [{ fil: st.racks[0], name: n, m: r.intersect(box(-1, y, SLIM.H - 14, 27, 42, 30)).translate([0, -y, 14 - SLIM.H]) }]; return [cut(43, 'key half'), cut(L - 85, 'slot half')]; }
+    if (fit.style === 'slim') { const cut = (y, n) => [{ fil: st.racks[0], name: n, m: r.intersect(box(-1, y, SLIM.H - 14, 27, 42, 30)).translate([0, -y, 14 - SLIM.H]) }]; const list = [cut(43, 'key half'), cut(L - 85, 'slot half')]; if (fit.caps) list.push([{ fil: st.racks[0], name: 'cap magnet hole', m: r.intersect(box(10, -1, 15, 20, 9.9, 24)).transform(frame([1, 0, 0], [0, 0, -1], [0, 1, 0], [-10, -15, 8.9])) }]); return list; }
     return [[{ fil: st.racks[0], name: 'keys side', m: r.intersect(box(-1, -1, H - 14, H + 9, 33, 30)).translate([0, 0, 14 - H]) }],
       [{ fil: st.racks[0], name: 'slots side', m: r.intersect(box(H - 14, -1, -1, 20, 33, H + 0.98)).transform(frame([0, 0, 1], [0, 1, 0], [-1, 0, 0], [H, 0, 14 - H])) }]];
   }
 
-  return { begin, end, keep, art, rackParts, insert, band, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
+  return { begin, end, keep, art, rackParts, insert, band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
 }
 
 export const playM = (st, tier, j) => { // tile standing in a rack
