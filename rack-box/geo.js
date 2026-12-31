@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=4';
+import FONTS from './fonts.js?v=5';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -115,14 +115,19 @@ export function makeGeo(wasm) {
     return solid.subtract(Manifold.union(cut));
   }
   const alongY = (c, ya, yb) => c.extrude(yb - ya).transform(frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, yb, 0]));
-  // wide tray for loose tiles. Sides flare at 45 degrees over the rack steps, so it prints without supports
+  // one-piece tile bucket: sides flare out 45 degrees over the lower steps, then back in under the upper ones,
+  // leaving a hand opening on top. Every slope is 45 degrees, so it prints without supports
   function bucket(st) {
-    const fit = fitOf(st), { W } = dims(fit), Q = SLIM, h = Q.H, z0 = Q.WALL + 0.3, ts = slimTiers(fit.tileT), bx = ts[2].fx + 1.6, kz = ts[2].rz + 0.5, rim = h - 0.8, t = 2.4;
-    const X = z => Q.SWEEP + h - Q.WALL + 0.95 - (z - Q.WALL), Y = z => bx - (z - kz), sym = p => cs([[...p, ...p.map(([x, z]) => [2 * W - x, z]).reverse()]], 'NonZero');
-    const out = sym([[Y(rim), rim], [bx, kz], [bx, z0]]), inn = sym([[Y(rim) + t - 1, rim + 1], [bx + 1.6, kz + 0.8], [bx + 1.6, z0 + 1.6]]);
+    const fit = fitOf(st), { W } = dims(fit), Q = SLIM, h = Q.H, z0 = Q.WALL + 0.3, zt = 2 * h - Q.WALL - 0.6, ts = slimTiers(fit.tileT), bx = ts[2].fx + 1.6, kz = ts[2].rz + 0.5, t = 2.4;
+    const X = z => Q.SWEEP + h - Q.WALL + 0.95 - (z - Q.WALL), sym = p => cs([[...p, ...p.map(([x, z]) => [2 * W - x, z]).reverse()]], 'NonZero');
+    const mid = bx - (h - 0.8 - kz), out = [[bx, zt], [bx, 2 * h - kz], [mid, h + 0.8], [mid, h - 0.8], [bx, kz], [bx, z0]], k = t * 0.41;
+    const inn = [[bx + t, zt + 1], [bx + t, 2 * h - kz - k], [mid + t, h + 0.1], [mid + t, h - 0.1], [bx + t, kz + k], [bx + t, z0 + 1.6]];
     const pan = sym([[X(z0), z0], [X(h - 0.6), h - 0.6], [X(h - 0.6), h + 0.6], [X(z0), 2 * h - z0]]);
     const gz = 2 * h - 27, grip = cs([[[-17, -7], [17, -7], [17, 0], [8, 9], [-8, 9], [-17, 0]].map(([x, z]) => [W + x, gz + z])], 'NonZero'); // sloped roof, short bridge
-    return Manifold.union([alongY(out.subtract(inn), CAP + 0.4, L - CAP - 0.4), alongY(pan, 1.6, CAP + 1.9), alongY(pan, L - CAP - 1.9, L - 1.6)]).subtract(Manifold.union([alongY(grip, 0, 7.6), alongY(grip, L - 7.6, L)]));
+    const ya = CAP + 0.4, yb = L - CAP - 0.4, solid = alongY(sym(out), ya, yb), r = 26; // sloped ends shorten the opening
+    const ramp = [[ya, 1], [yb, -1]].map(([y, s]) => { const p = [[y, zt - r - 3.4], [y + s * (r + 3.4), zt], [y + s * r, zt], [y, zt - r]]; return cs([s > 0 ? p : p.slice().reverse()], 'NonZero').extrude(2 * W).transform(frame([0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 0, 0])).intersect(solid); });
+    const shell = solid.subtract(alongY(sym(inn), ya + 1.6, yb - 1.6));
+    return Manifold.union([shell, ...ramp, alongY(pan, 1.6, CAP + 1.9), alongY(pan, L - CAP - 1.9, L - 1.6)]).subtract(Manifold.union([alongY(grip, 0, 7.6), alongY(grip, L - 7.6, L)]));
   }
   // end cap for the y=0 end. Art is on its outside face, which prints on the bed
   function endCap(st, art) {

@@ -1,8 +1,8 @@
-import Module from './manifold.js?v=4';
-import wasmB64 from './manifold-wasm.js?v=4';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=4';
-import { parseSVG } from './svg.js?v=4';
-import { SYMBOLS } from './symbols.js?v=4';
+import Module from './manifold.js?v=5';
+import wasmB64 from './manifold-wasm.js?v=5';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=5';
+import { parseSVG } from './svg.js?v=5';
+import { SYMBOLS } from './symbols.js?v=5';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -210,7 +210,7 @@ const hasBin = () => st.band.on || (slim() && st.insert.type === 'bucket');
 const HINT = { box: 'Drag to turn, scroll or pinch to zoom.', open: 'Keys line the racks up, magnets hold them.', play: 'One rack in use. Each holds 30 tiles.', tiles: 'All 52 number faces and both jokers. Each number prints twice.', backs: 'Every tile gets the same back.', bin: 'The band as a draw bin. Tuck your tile bag inside and fold it over the rim.', plates: 'Exactly what downloads, in print position.' };
 function hint() {
   if (!T) return msg('This browser cannot show 3D, but downloads still work.', 'warn');
-  msg(ui.view === 'bin' && !st.band.on ? 'Lift the bucket out and pick tiles from it. Tile pile is a rough picture.' : ui.view === 'plates' ? HINT.plates + ' Art prints face down: Turn over shows it.' : HINT[ui.view]);
+  msg(ui.view === 'bin' && !st.band.on ? 'Reach in through the top to draw. The tile pile is a rough picture.' : ui.view === 'plates' ? HINT.plates + ' Art prints face down: Turn over shows it.' : HINT[ui.view]);
 }
 
 /* ================= controls ================= */
@@ -246,7 +246,7 @@ function panel() {
   $('#tabs').innerHTML = TABS.map(([v, n]) => `<button role="tab" data-tab="${v}" aria-selected="${ui.tab === v}">${n}</button>`).join('');
   let h = ''; const t = ui.tab;
   if (t === 'box') {
-    h = seg('style', [['slim', 'Slim Case'], ['classic', 'Square']], st.style) + `<p class="note">${slim() ? 'Low, rounded box. Tiles lean back so they are easier to read, and the insert shows through both ends.' : 'The original square box. Tiles go in bags.'}</p>` + (slim() ? `<div class="row"><span>Insert</span><div class="w">${seg('ins', [['bucket', 'Tile bucket'], ['bag', 'Bag cradle'], ['tray', 'Tile tray']], st.insert.type)}</div></div><div class="row"><span>Insert color</span><div class="w">${filBtn('data-c="insert.color"', st.insert.color)}</div></div><p class="note">${st.insert.type === 'bucket' ? 'A wide tray for loose tiles. Lift it out and pick from it. It makes the box 20 mm wider.' : st.insert.type === 'bag' ? 'Open in the middle: drop your bag of tiles in, two small bags fit best.' : 'Holds all 106 tiles on edge in rows. An empty bag folds over the rack steps.'}</p>${st.insert.type === 'bucket' && st.caps.on ? '' : '<div class="acts"><button class="primary" data-a="newset">Use tile bucket and end caps</button></div>'}` : '') + '<h3>Art and engraving</h3>' +
+    h = seg('style', [['slim', 'Slim Case'], ['classic', 'Square']], st.style) + `<p class="note">${slim() ? 'Low, rounded box. Tiles lean back so they are easier to read, and the insert shows through both ends.' : 'The original square box. Tiles go in bags.'}</p>` + (slim() ? `<div class="row"><span>Insert</span><div class="w">${seg('ins', [['bucket', 'Tile bucket'], ['bag', 'Bag cradle'], ['tray', 'Tile tray']], st.insert.type)}</div></div><div class="row"><span>Insert color</span><div class="w">${filBtn('data-c="insert.color"', st.insert.color)}</div></div><p class="note">${st.insert.type === 'bucket' ? 'Holds all the tiles loose, with an opening on top to reach in. Lift it out to play. It makes the box 20 mm wider.' : st.insert.type === 'bag' ? 'Open in the middle: drop your bag of tiles in, two small bags fit best.' : 'Holds all 106 tiles on edge in rows. An empty bag folds over the rack steps.'}</p>${st.insert.type === 'bucket' && st.caps.on ? '' : '<div class="acts"><button class="primary" data-a="newset">Use tile bucket and end caps</button></div>'}` : '') + '<h3>Art and engraving</h3>' +
       seg('side', ['top', 'bottom', 'front', 'back'].map(k => [k, SLOTS[k].label]), ui.side) + `<p class="note">${SLOTS[ui.side].cut ? 'Front and back art is engraved, so it needs no color changes. Keep it off the middle seam if it is small.' : 'Printed flush in color, split across two racks. It prints flat on the plate, so color changes only happen in the first few layers.'}</p>` + slotEditor(ui.side);
     if (!SLOTS[ui.side].cut) h += `<h3>Border stripe, top and bottom</h3>` + check('trim.on', 'Show the stripe') + (st.trim.on ? range('trim.w', 'Width', 1.5, 12, .5, 'mm') + `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div>` : '');
   }
