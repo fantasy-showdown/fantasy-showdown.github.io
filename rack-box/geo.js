@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=6';
+import FONTS from './fonts.js?v=7';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -7,7 +7,7 @@ const ZB = [38, 24, 10], LIPH = 2.5, LIPW = 1;
 const MAG_Y = [26, 82, 140, 196], KEY_Y = [54, 168], KEY_L = 16, MAG_X = [20, 48], KEY_X = 34, KEY_LX = 12;
 
 /* ---- the two box styles. fit = {...st.fit, style} ---- */
-export const fitOf = st => { const slim = st.style === 'slim', caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
+export const fitOf = st => { const slim = st.style === 'slim'; if (slim && st.hidden && st.hidden.on) return { ...st.fit, magH: Math.min(3, st.fit.magH), style: 'slim', wide: false, caps: false, joint: false, hide: st.hidden.style, flutes: !!st.hidden.flutes }; const caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
 export const CAP_D = 30; // how far an end cap reaches over the racks
 const SLIM = { H: 41, WALL: 8.6, ZB: [27, 18.5, 10.2], LEAN: 35, LIP: 2.6, LIPW: 1.3, R: 15, SWEEP: 28.5, MAG_Y: [18, 32, 76], MAG_YF: [18, 32, 76, 100], KEY: 54, INS: 33.8, WIDE: 53.8, CAPMAG: [20, 27] };
 export function slimTiers(tileT) {
@@ -101,7 +101,7 @@ export function makeGeo(wasm) {
     const prof = cs([[...pts, ...low, ...corner]], 'NonZero');
     const pr = (c, l) => c.extrude(l).transform(frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, l, 0]));
     const sw = Q.SWEEP + h - w; // the end wall runs down at 45 degrees to the floor
-    const end = cs([[[W, 0], [W, w], [sw, w], [Q.SWEEP, h], [0, h], ...low, ...corner]], 'NonZero').offset(5, 'Round', 2, 48).offset(-5, 'Round', 2, 48).add(prof);
+    const end = fit.hide ? cs([[[W, 0], [W, h], [0, h], ...low, ...corner]], 'NonZero') : cs([[[W, 0], [W, w], [sw, w], [Q.SWEEP, h], [0, h], ...low, ...corner]], 'NonZero').offset(5, 'Round', 2, 48).offset(-5, 'Round', 2, 48).add(prof);
     const zKey = [key(KEY_L, 0, u, Q.KEY, false)], zSlot = [key(KEY_L, fit.gap, u, L - Q.KEY, false)];
     const d = fit.magD + 0.2, mz = fit.magH + 0.1, hole = (x, y) => Manifold.cylinder(mz + 1, d / 2, d / 2, 40).translate([x, y, -mz]);
     const both = a => [...a, ...a.map(y => L - y)];
@@ -112,8 +112,63 @@ export function makeGeo(wasm) {
     const cut = [...(fit.joint ? [...zMag.map(top), ...xMag.map(front)] : []), ...(fit.caps ? [0, 1].map(e => endMag(fit, Q.CAPMAG[0], Q.CAPMAG[1], e ? L - mz : -1)) : []), ...zSlot.map(m => top(flipZ(m))), ...zSlot.map(m => front(flipZ(m))),
       edge(0.7, 'y', [W, L / 2, 0]), edge(0.7, 'y', [0, L / 2, h]), Manifold.sphere(1, 64).scale([3.2, 24, 6]).translate([0, L / 2, h])];
     [0, L].forEach(y => cut.push(edge(2, 'z', [0, y, 0]), edge(2, 'x', [0, y, 0])));
+    if (fit.hide) cut.push(...hideCuts(fit));
+    if (fit.flutes) { // grooves stop short of the covers, so every cover keeps a clean border
+      const dp = fit.hide === 'inside' ? 0.6 : 0.9, n = Math.floor((L - 22) / 5.75), gr = Manifold.union(Array.from({ length: n + 1 }, (_, i) => Manifold.cylinder(h + 5, 2.6, 2.6, 24).translate([dp - 2.6, 11 + i * (L - 22) / n, Q.R - 2])));
+      cut.push(fit.hide === 'inside' ? gr : gr.subtract(alongX(sideFace(fit).add(sideFace(fit).transform([1, 0, 0, 0, -1, 0, 0, 2 * h, 1])).offset(2.2, 'Round', 2, 32), -9, 9)));
+    }
     return solid.subtract(Manifold.union(cut));
   }
+  /* ---- hidden magnets: pockets loaded from a surface, then covered by a glued-in piece ----
+     Everything here is in the rack frame and mirrors end for end, so all four racks stay identical. */
+  const ENDT = 2, SIDET = 1.6, BACKT = 1.2, SKIN = 0.5, SIDEY = [55, L - 55], PEGY = [46, 64, L - 64, L - 46], mirY = m => m.transform(frame([1, 0, 0], [0, -1, 0], [0, 0, 1], [0, L, 0]));
+  const rectc = (x0, x1, y0, y1) => cs([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], 'NonZero');
+  function endFace(fit) { // full end shape in box coordinates (x, z)
+    const { W, H: h } = dims(fit);
+    if (fit.hide === 'bars') return CrossSection.square([2 * W - 42, 40], true).offset(13, 'Round', 2, 64).translate([W, h]);
+    if (fit.hide === 'stripe') return CrossSection.square([2 * W - 1.2, 19], true).translate([W, h]);
+    const a = SLIM.SWEEP - 22, t = h - 4.8;
+    return cs([[[a, h], [a + t, h - t], [2 * W - a - t, h - t], [2 * W - a, h], [2 * W - a - t, h + t], [a + t, h + t]]], 'NonZero').offset(-3, 'Miter').offset(3, 'Round', 2, 48);
+  }
+  function sideFace(fit) { // half shapes on the back wall, as (y, z)
+    const h = SLIM.H;
+    if (fit.hide === 'stripe') return rectc(0.6, L - 0.6, h - 9.5, h);
+    const one = y => fit.hide === 'bars' ? CrossSection.square([60, 24], true).offset(6, 'Round', 2, 48).translate([y, h]).intersect(rectc(0, L, 0, h)) : cs([[[y - 28, h], [y - 8, h - 20], [y + 8, h - 20], [y + 28, h]]], 'NonZero');
+    return one(SIDEY[0]).add(one(SIDEY[1]));
+  }
+  const alongX = (c, a, b) => c.extrude(b - a).transform(frame([0, 1, 0], [0, 0, 1], [1, 0, 0], [a, 0, 0]));
+  const endPegs = (fit, r, d) => { const { W } = dims(fit), z2 = fit.hide === 'stripe' ? 33.5 : 20; return [[W - 35, 34.5], [W - 9, z2]].map(([x, z]) => alongY(CrossSection.circle(r, 32).translate([x, z]), ENDT - 0.05, ENDT + d)); };
+  const sidePegs = (r, d) => PEGY.map(y => alongX(CrossSection.circle(r, 32).translate([y, SLIM.H - 7.4]), SIDET - 0.05, SIDET + d));
+  // strip on the leaning face behind the top row: s runs up the slope, n out of it
+  const LEANR = SLIM.LEAN * Math.PI / 180, backFrame = () => { const S = Math.sin(LEANR), C = Math.cos(LEANR), z = SLIM.H - 0.2, x = SLIM.WALL + 0.2 * S / C; return frame([-S, 0, C], [0, 1, 0], [-C, 0, -S], [x, 0, z]); };
+  const scoop = () => Manifold.sphere(1, 64).scale([3.2, 24, 6]).translate([0, L / 2, SLIM.H]);
+  function hideCuts(fit) {
+    const { W } = dims(fit), h = SLIM.H, m = fit.magD + 0.2, k = fit.magH + 0.2, out = [], inside = fit.hide === 'inside', both = a => { out.push(...a, ...a.map(mirY)); };
+    if (!inside) {
+      const f = endFace(fit), z = fit.hide === 'stripe' ? h - 5.9 : 22;
+      both([alongY(f.offset(0.15, 'Round', 2, 32).add(f).intersect(rectc(-1, W, 0, h)).add(f.intersect(rectc(-1, W + 1, 0, h + 1))), -1, ENDT),
+        box(W - 19 - m / 2, ENDT - 0.2, h - SKIN - k, m, m + 0.2, k), box(W - SKIN - k, ENDT - 0.2, z - m / 2, k, m + 0.2, m), ...endPegs(fit, 1.7, 2.1)]);
+      out.push(alongX(sideFace(fit).offset(0.15, 'Round', 2, 32).add(rectc(0, 1, 0, 0.01)), -1, SIDET), ...sidePegs(1.6, 2));
+    } else out.push(Manifold.cube([18, L - 2 * CAP - 0.7, 10]).translate([-3, CAP + 0.35, BACKT - 10 + 0.0]).transform(frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0])).transform(backShift()));
+    (inside ? [20, 74] : [74]).forEach(y => both([inside ? box(1.2, y - m / 2, h - SKIN - k, 9, m, k) : box(SIDET - 0.1, y - m / 2, h - SKIN - k, m + 0.1, m, k), box(W - SKIN - k, y - m / 2, Q0() - SIDET - m + 0.1, k, m, m)]));
+    out.push(box(W - 11.75, CAP + 0.85, Q0() - SIDET, 11.75 - 0.35, L - 2 * CAP - 1.7, 9));
+    return out;
+  }
+  const Q0 = () => SLIM.WALL + 0.02;
+  // the slope frame with s flipped to run down the slope from the top edge: (s, y, depth) -> rack
+  const backShift = () => { const f = backFrame(); return frame([-f[0], 0, -f[2]], [0, 1, 0], [f[8], 0, f[10]], [f[12], 0, f[14]]); };
+  function hideCovers(st, art) { // {ends: four quarters at the y=0 end in box coordinates, side, shelf, back in the rack frame}
+    const fit = fitOf(st), { W, H: h } = dims(fit), col = st.hidden.color, g = 0.2, out = { ends: [], side: null, shelf: null, back: null };
+    out.shelf = box(W - 11.6, CAP + 1, Q0() - SIDET, 11.1, L - 2 * CAP - 2, SIDET);
+    if (fit.hide === 'inside') { out.back = Manifold.cube([11.4, L - 2 * CAP - 1, BACKT]).translate([0, CAP + 0.5, 0]).transform(backShift()); return out; }
+    out.side = Manifold.union([alongX(sideFace(fit).intersect(rectc(0, L, 0, h - g)), 0, SIDET), ...sidePegs(1.4, 1.7)]).subtract(scoop());
+    const f = endFace(fit), one = Manifold.union([alongY(f.intersect(rectc(0, W - g, 0, h - g)), 0, ENDT), ...endPegs(fit, 1.5, 1.8)]);
+    const fr = frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, 0, h]), pr = art.filter(a => a.fil !== col).map(a => ({ fil: a.fil, p: a.c.extrude(INK + 1).translate([0, 0, -INK]).transform(fr) }));
+    const Z = m => m.transform(frame([1, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, 2 * h])), X = m => m.transform(frame([-1, 0, 0], [0, 1, 0], [0, 0, 1], [2 * W, 0, 0]));
+    out.ends = [one, Z(one), X(Z(one)), X(one)].map(q => { const ps = mergeFil(pr.map(a => ({ fil: a.fil, name: 'end art', m: q.intersect(a.p) })).filter(a => !a.m.isEmpty())); return [{ fil: col, name: 'end cover', m: pr.length ? q.subtract(Manifold.union(pr.map(a => a.p))) : q }, ...ps]; });
+    return out;
+  }
+  const FAR = [3, 2, 1, 0]; // which quarter, turned around, lands on rack k at the other end
   const alongY = (c, ya, yb) => c.extrude(yb - ya).transform(frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, yb, 0]));
   // tile bucket: a straight six-sided tube, closed at y=0 and open at the far end. It slides out through the rack
   // ends, prints standing on its closed end, and stands in a cap during play
@@ -294,7 +349,7 @@ export function makeGeo(wasm) {
           const p = place(a.c); cuts.push(p);
           if (a.fil !== st.racks[k]) { const q = b.intersect(p); if (!q.isEmpty()) parts.push({ fil: a.fil, m: q, name: side + ' art' }); } else cuts.pop();
         });
-        else if (arts[side].length) {
+        else if (arts[side].length && !(fit.hide && fit.hide !== 'inside')) {
           const c = sum(arts[side]); cuts.push(place(c));
           const g = b.intersect(c.extrude(0.05).translate([0, 0, -INK - 0.04]).transform(d.f).transform(inv));
           if (!g.isEmpty()) ghosts.push({ fil: st.racks[k], m: g, ghost: true });
@@ -346,12 +401,19 @@ export function makeGeo(wasm) {
   /* ---- small test print: one strip from each kind of joint ---- */
   function testParts(st) {
     const fit = fitOf(st), r = racks(fit)(0);
+    if (fit.hide) { // two mating corners, each with its cover
+      const cov = hideCovers(st, []), { W } = dims(fit), ins = fit.hide === 'inside', b = ins ? box(-1, 9.5, 26, 17, 22, 20) : box(W - 40, -1, SLIM.H - 22, 40.5, 15.5, 30), low = ins ? 26 : SLIM.H - 22;
+      const cv = ins ? cov.back.intersect(box(-5, 9.5, 20, 30, 21.6, 30)).transform(invM(backShift())) : cov.ends[0][0].m.intersect(box(W - 39.9, -1, low + 0.1, 41, 15, 30)).transform(standM(st));
+      const near = r.intersect(b).translate([ins ? 1 : 40 - W, 1, -low]), far = mirY(r).intersect(b).translate([ins ? 1 : 40 - W, 1, -low]), zero = m => { const q = m.boundingBox(); return m.translate([-q.min[0], -q.min[1], -q.min[2]]); };
+      const mir = m => zero(m.transform(frame([-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0])));
+      return [[{ fil: st.racks[0], name: 'key half corner', m: zero(near) }], [{ fil: st.racks[0], name: 'slot half corner', m: mir(far) }], [{ fil: st.hidden.color, name: 'cover', m: zero(cv) }], [{ fil: st.hidden.color, name: 'cover, mirrored', m: ins ? zero(cv) : mir(cv) }]];
+    }
     if (fit.style === 'slim') { const cut = (y, n) => [{ fil: st.racks[0], name: n, m: r.intersect(box(-1, y, SLIM.H - 14, 27, 42, 30)).translate([0, -y, 14 - SLIM.H]) }]; const list = [cut(43, 'key half'), cut(L - 85, 'slot half')]; if (fit.caps) list.push([{ fil: st.racks[0], name: 'cap magnet hole', m: r.intersect(box(10, -1, 15, 20, 9.9, 24)).transform(frame([1, 0, 0], [0, 0, -1], [0, 1, 0], [-10, -15, 8.9])) }]); return list; }
     return [[{ fil: st.racks[0], name: 'keys side', m: r.intersect(box(-1, -1, H - 14, H + 9, 33, 30)).translate([0, 0, 14 - H]) }],
       [{ fil: st.racks[0], name: 'slots side', m: r.intersect(box(H - 14, -1, -1, 20, 33, H + 0.98)).transform(frame([0, 0, 1], [0, 1, 0], [-1, 0, 0], [H, 0, 14 - H])) }]];
   }
 
-  return { begin, end, keep, art, rackParts, insert, band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
+  return { begin, end, keep, art, rackParts, insert, hideCovers, FAR, backInv: () => invM(backShift()), band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
 }
 
 export const playM = (st, tier, j) => { // tile standing in a rack
