@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=5';
+import FONTS from './fonts.js?v=6';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -115,25 +115,24 @@ export function makeGeo(wasm) {
     return solid.subtract(Manifold.union(cut));
   }
   const alongY = (c, ya, yb) => c.extrude(yb - ya).transform(frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, yb, 0]));
-  // one-piece tile bucket: sides flare out 45 degrees over the lower steps, then back in under the upper ones,
-  // leaving a hand opening on top. Every slope is 45 degrees, so it prints without supports
+  // tile bucket: a straight six-sided tube, closed at y=0 and open at the far end. It slides out through the rack
+  // ends, prints standing on its closed end, and stands in a cap during play
+  function tubeShape(st) {
+    const fit = fitOf(st), { W } = dims(fit), Q = SLIM, h = Q.H, z0 = Q.WALL + 0.3, X = z => Q.SWEEP + h - Q.WALL + 0.95 - (z - Q.WALL);
+    const p = [[X(z0), z0], [X(h - 0.6), h - 0.6], [X(h - 0.6), h + 0.6], [X(z0), 2 * h - z0]];
+    return cs([[...p, ...p.map(([x, z]) => [2 * W - x, z]).reverse()]], 'NonZero').offset(-3, 'Miter').offset(3, 'Round', 2, 48);
+  }
+  const inset = (c, d) => c.offset(-d, 'Round', 2, 48), ridge = st => { const c = tubeShape(st); return inset(c, 2.7).subtract(inset(c, 4.7)); };
   function bucket(st) {
-    const fit = fitOf(st), { W } = dims(fit), Q = SLIM, h = Q.H, z0 = Q.WALL + 0.3, zt = 2 * h - Q.WALL - 0.6, ts = slimTiers(fit.tileT), bx = ts[2].fx + 1.6, kz = ts[2].rz + 0.5, t = 2.4;
-    const X = z => Q.SWEEP + h - Q.WALL + 0.95 - (z - Q.WALL), sym = p => cs([[...p, ...p.map(([x, z]) => [2 * W - x, z]).reverse()]], 'NonZero');
-    const mid = bx - (h - 0.8 - kz), out = [[bx, zt], [bx, 2 * h - kz], [mid, h + 0.8], [mid, h - 0.8], [bx, kz], [bx, z0]], k = t * 0.41;
-    const inn = [[bx + t, zt + 1], [bx + t, 2 * h - kz - k], [mid + t, h + 0.1], [mid + t, h - 0.1], [bx + t, kz + k], [bx + t, z0 + 1.6]];
-    const pan = sym([[X(z0), z0], [X(h - 0.6), h - 0.6], [X(h - 0.6), h + 0.6], [X(z0), 2 * h - z0]]);
-    const gz = 2 * h - 27, grip = cs([[[-17, -7], [17, -7], [17, 0], [8, 9], [-8, 9], [-17, 0]].map(([x, z]) => [W + x, gz + z])], 'NonZero'); // sloped roof, short bridge
-    const ya = CAP + 0.4, yb = L - CAP - 0.4, solid = alongY(sym(out), ya, yb), r = 26; // sloped ends shorten the opening
-    const ramp = [[ya, 1], [yb, -1]].map(([y, s]) => { const p = [[y, zt - r - 3.4], [y + s * (r + 3.4), zt], [y + s * r, zt], [y, zt - r]]; return cs([s > 0 ? p : p.slice().reverse()], 'NonZero').extrude(2 * W).transform(frame([0, 1, 0], [0, 0, 1], [1, 0, 0], [0, 0, 0])).intersect(solid); });
-    const shell = solid.subtract(alongY(sym(inn), ya + 1.6, yb - 1.6));
-    return Manifold.union([shell, ...ramp, alongY(pan, 1.6, CAP + 1.9), alongY(pan, L - CAP - 1.9, L - 1.6)]).subtract(Manifold.union([alongY(grip, 0, 7.6), alongY(grip, L - 7.6, L)]));
+    const c = tubeShape(st), a = 0.6, b = L - 0.6, groove = inset(c, 2.35).subtract(inset(c, 5.05));
+    return alongY(c, a, b).subtract(alongY(inset(c, 2), a + 5, b + 1)).subtract(alongY(groove, a - 1, a + 3.4));
   }
   // end cap for the y=0 end. Art is on its outside face, which prints on the bed
   function endCap(st, art) {
     const fit = fitOf(st), { W, H: h } = dims(fit), fl = fit.magH + 1.6, inn = outline(fit).offset(st.band.gap, 'Round', 2, 64), out = inn.offset(BAND_T, 'Round', 2, 64);
     const f = frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, -fl, h]), steps = [[1.5, 0, 0.4], [1.0, 0.4, 0.8], [0.6, 0.8, 1.2], [0.25, 1.2, 1.6]].map(([d, a, b]) => alongY(out.offset(-d, 'Round', 2, 64), a - fl, b - fl + 0.01));
     let m = Manifold.union([...steps, alongY(out, 1.6 - fl, CAP_D)]).subtract(alongY(inn, 0, CAP_D + 1));
+    if (st.insert.type === 'bucket') m = m.add(alongY(ridge(st), -0.1, 3.6)); // plugs the open end, keys into the closed one
     const [mx, mz] = SLIM.CAPMAG; m = m.subtract(Manifold.union([mx, 2 * W - mx].flatMap(x => [mz, 2 * h - mz].map(z => endMag(fit, x, z, -fit.magH - 0.1)))));
     const pr = art.filter(a => a.fil !== st.caps.color).map(a => ({ fil: a.fil, p: a.c.extrude(INK + 1).translate([0, 0, -INK]).transform(f) }));
     const parts = mergeFil(pr.map(a => ({ fil: a.fil, name: 'cap art', m: m.intersect(a.p) })).filter(a => !a.m.isEmpty()));

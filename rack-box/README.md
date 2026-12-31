@@ -3,7 +3,7 @@
 Design a 3D printed tile rummy game whose four tile racks close into a magnetic box.
 Live page: https://fantasy-showdown.github.io/rack-box/
 
-Two box styles: the Slim Case and the original Square (110 x 110 x 222 mm). The Slim Case defaults to a one-piece tile bucket with a hand opening on top and two end caps (165 x 89 x 231 mm overall). A bag cradle or tile tray makes it 20 mm narrower.
+Two box styles: the Slim Case and the original Square (110 x 110 x 222 mm). The Slim Case defaults to a six-sided tile bucket that slides out of the end and two end caps (165 x 89 x 231 mm overall). A bag cradle or tile tray makes it 20 mm narrower.
 
 Optional slide-on band: holds the box shut for travel and stands up as a draw bin for the tile bag.
 

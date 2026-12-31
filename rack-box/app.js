@@ -1,8 +1,8 @@
-import Module from './manifold.js?v=5';
-import wasmB64 from './manifold-wasm.js?v=5';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=5';
-import { parseSVG } from './svg.js?v=5';
-import { SYMBOLS } from './symbols.js?v=5';
+import Module from './manifold.js?v=6';
+import wasmB64 from './manifold-wasm.js?v=6';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=6';
+import { parseSVG } from './svg.js?v=6';
+import { SYMBOLS } from './symbols.js?v=6';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -83,7 +83,7 @@ let G = null, T = null;
 const mesh = m => { const g = m.getMesh(); return { v: new Float32Array(g.vertProperties), t: new Uint32Array(g.triVerts) }; };
 const SUITN = ['Suit 1', 'Suit 2', 'Suit 3', 'Suit 4'];
 const suitName = i => fil(st.suits[i]).name;
-const INS = { bucket: 'Tile bucket', bag: 'Bag cradle', tray: 'Tile tray' }, hasCaps = () => st.style === 'slim' && st.caps.on, needRing = () => st.band.on || hasCaps();
+const INS = { bucket: 'Tile bucket', bag: 'Bag cradle', tray: 'Tile tray' }, hasCaps = () => st.style === 'slim' && st.caps.on, tubeOn = () => st.style === 'slim' && st.insert.type === 'bucket', needRing = () => st.band.on || hasCaps();
 const slim = () => st.style === 'slim', perPlate = () => Math.min(st.perPlate, slim() ? 2 : 3); // leaves about 60 mm on the left for the slicer's purge tower
 function plateList() { // what goes on each print plate
   const out = [], by = new Map();
@@ -100,7 +100,7 @@ const move = (x, y, z = 0) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
 function buildPlate(p) { // -> [{name, parts:[{fil,name,g}], m}] resting on the bed
   if (p.type === 'test') return G.testParts(st).map((ps, i) => ({ name: ps[0].name, parts: ps.map(q => ({ fil: q.fil, name: q.name, g: mesh(q.m) })), m: move(BED / 2 - 62 + i * 68, BED / 2 - 16) }));
   const W = dims(fitOf(st)).W;
-  if (p.type === 'insert') { const m = G.insert(st), b = m.boundingBox(); return [{ name: p.name, parts: [{ fil: st.insert.color, name: 'insert', g: mesh(m) }], m: move(BED / 2 - (b.min[0] + b.max[0]) / 2, (BED - L) / 2, -b.min[2]) }]; }
+  if (p.type === 'insert') { const tube = st.insert.type === 'bucket', m = tube ? G.insert(st).transform(G.standM(st)) : G.insert(st), b = m.boundingBox(); return [{ name: p.name, parts: [{ fil: st.insert.color, name: 'insert', g: mesh(m) }], m: move(BED / 2 - (b.min[0] + b.max[0]) / 2, tube ? BED / 2 - (b.min[1] + b.max[1]) / 2 : (BED - L) / 2, -b.min[2]) }]; }
   if (p.type === 'caps') { // both on their art face, side by side
     const d = dims(fitOf(st)), ps = G.endCap(st, slotArt('cap')), up = G.standM(st), fl = st.fit.magH + 1.6, g = ps.map(q => ({ fil: q.fil, name: q.name, g: mesh(q.m.transform(up)) }));
     return [0, 1].map(i => ({ name: 'End cap ' + (i + 1), parts: g, m: move(BED / 2 - d.W, BED / 2 + (i ? 7 : -2 * d.H - 7), fl) }));
@@ -141,9 +141,10 @@ function scene() { // -> {items:[{parts,m}], bed}
       .forEach((r, a) => r.forEach((q, j) => { if (q) items.push({ parts: tile(...q), m: playM(st, a, j) }); }));
     return { items };
   }
-  if (v === 'bin' && !st.band.on) { // the bucket with loose tiles
-    const d = dims(fitOf(st)), items = [{ parts: [{ fil: st.insert.color, g: mesh(G.insert(st)) }], m: move(0, 0) }]; let q = 11; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
-    for (let i = 0; i < 106; i++) { const l = Math.floor(i / 17), a = rnd() * 6.283, b = (rnd() - .5) * .45, c = Math.cos, s = Math.sin, hw = [12, 14, 18, 24, 28, 22, 14][l], x = d.W + (rnd() - .5) * 2 * hw, y = 30 + rnd() * (L - 60), z = 15 + l * 5; items.push({ parts: tile(i % 13 + 1, i % 4), m: [c(a), s(a), 0, 0, -s(a) * c(b), c(a) * c(b), s(b), 0, s(a) * s(b), -c(a) * s(b), c(b), 0, x, y, z, 1] }); }
+  if (v === 'bin' && tubeOn()) { // the bucket standing in a cap, tiles inside
+    const d = dims(fitOf(st)), S = G.standM(st), items = [{ parts: [{ fil: st.insert.color, g: mesh(G.insert(st)) }], m: S }]; let q = 11; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    if (hasCaps()) items.push({ parts: ex(G.endCap(st, arts.cap)), m: S });
+    for (let i = 0; i < 40; i++) { const a = rnd() * 6.283, b = (rnd() - .5) * .5, c = Math.cos, s = Math.sin, x = d.W + (rnd() - .5) * 28, y = d.H + (rnd() - .5) * 8, z = 118 + Math.floor(i / 5) * 5; items.push({ parts: tile(i % 13 + 1, i % 4), m: [c(a), s(a), 0, 0, -s(a) * c(b), c(a) * c(b), s(b), 0, s(a) * s(b), -c(a) * s(b), c(b), 0, x, y, z, 1] }); }
     return { items };
   }
   if (v === 'bin') { // the band standing up with loose tiles in it
@@ -180,7 +181,7 @@ function render() {
   const r = Math.sin(cam.th), q = Math.cos(cam.th); T.key.position.set(p[0] + r * d * .5, p[1] - q * d * .5, p[2] + d * .5); T.fill.position.set(-r * d, q * d, d * .3);
   T.r.render(T.s, T.cam);
 }
-function aim(v) { [cam.th, cam.ph, cam.d] = CAM[v]; if (v === 'bin' && !st.band.on) [cam.th, cam.ph, cam.d] = [-2.3, .8, 500]; if (v === 'box' && hasCaps()) cam.d = 500; cam.base = cam.d; if (v === 'box' && /box|band/.test(ui.tab)) { if (ui.tab === 'box' && ui.side === 'bottom') cam.ph = Math.PI - .85; if (ui.tab === 'box' && ui.side === 'front') { cam.th = -Math.PI + .25; cam.ph = 1.35; } if (ui.tab === 'box' && ui.side === 'back') { cam.th = .25; cam.ph = 1.35; } if (ui.side === 'top' || ui.tab === 'band') { if (slim()) cam.d = cam.base = 500; cam.th = slim() ? -2.25 : -2.85; cam.ph = slim() ? .98 : .55; } } }
+function aim(v) { [cam.th, cam.ph, cam.d] = CAM[v]; if (v === 'bin' && tubeOn()) [cam.th, cam.ph, cam.d] = [-1.95, .62, 600]; if (v === 'box' && hasCaps()) cam.d = 500; cam.base = cam.d; if (v === 'box' && /box|band/.test(ui.tab)) { if (ui.tab === 'box' && ui.side === 'bottom') cam.ph = Math.PI - .85; if (ui.tab === 'box' && ui.side === 'front') { cam.th = -Math.PI + .25; cam.ph = 1.35; } if (ui.tab === 'box' && ui.side === 'back') { cam.th = .25; cam.ph = 1.35; } if (ui.side === 'top' || ui.tab === 'band') { if (slim()) cam.d = cam.base = 500; cam.th = slim() ? -2.25 : -2.85; cam.ph = slim() ? .98 : .55; } } }
 function shade(hex, k) { const c = new THREE.Color(hex); c.convertSRGBToLinear(); return k ? c.multiplyScalar(k) : c; }
 function show(sc) {
   if (!T) return; const X = THREE;
@@ -196,7 +197,7 @@ function show(sc) {
   });
   if (sc.bed) {
     const g = new X.PlaneGeometry(BED, BED); T.geos.add(g); const o = new X.Mesh(g, new X.MeshLambertMaterial({ color: 0x59606b })); o.position.set(BED / 2, BED / 2, -.3); T.g.add(o);
-    const gr = new X.GridHelper(BED, 8, 0x8a929e, 0x757d89); gr.rotation.x = Math.PI / 2; gr.position.set(BED / 2, BED / 2, -.1); T.geos.add(gr.geometry); T.g.add(gr); cam.c = new X.Vector3(BED / 2, BED / 2, 10);
+    const gr = new X.GridHelper(BED, 8, 0x8a929e, 0x757d89); gr.rotation.x = Math.PI / 2; gr.position.set(BED / 2, BED / 2, -.1); T.geos.add(gr.geometry); T.g.add(gr); cam.c = new X.Vector3(BED / 2, BED / 2, Math.max(10, box.max.z * .45)); if (box.max.z > 150) cam.d = Math.max(cam.d, 640);
   } else cam.c = box.getCenter(new X.Vector3());
   render();
 }
@@ -210,7 +211,7 @@ const hasBin = () => st.band.on || (slim() && st.insert.type === 'bucket');
 const HINT = { box: 'Drag to turn, scroll or pinch to zoom.', open: 'Keys line the racks up, magnets hold them.', play: 'One rack in use. Each holds 30 tiles.', tiles: 'All 52 number faces and both jokers. Each number prints twice.', backs: 'Every tile gets the same back.', bin: 'The band as a draw bin. Tuck your tile bag inside and fold it over the rim.', plates: 'Exactly what downloads, in print position.' };
 function hint() {
   if (!T) return msg('This browser cannot show 3D, but downloads still work.', 'warn');
-  msg(ui.view === 'bin' && !st.band.on ? 'Reach in through the top to draw. The tile pile is a rough picture.' : ui.view === 'plates' ? HINT.plates + ' Art prints face down: Turn over shows it.' : HINT[ui.view]);
+  msg(ui.view === 'bin' && tubeOn() ? 'Stand the bucket in an end cap and reach in to draw. The tile pile is a rough picture.' : ui.view === 'plates' ? HINT.plates + ' Art prints face down: Turn over shows it.' : HINT[ui.view]);
 }
 
 /* ================= controls ================= */
@@ -246,11 +247,11 @@ function panel() {
   $('#tabs').innerHTML = TABS.map(([v, n]) => `<button role="tab" data-tab="${v}" aria-selected="${ui.tab === v}">${n}</button>`).join('');
   let h = ''; const t = ui.tab;
   if (t === 'box') {
-    h = seg('style', [['slim', 'Slim Case'], ['classic', 'Square']], st.style) + `<p class="note">${slim() ? 'Low, rounded box. Tiles lean back so they are easier to read, and the insert shows through both ends.' : 'The original square box. Tiles go in bags.'}</p>` + (slim() ? `<div class="row"><span>Insert</span><div class="w">${seg('ins', [['bucket', 'Tile bucket'], ['bag', 'Bag cradle'], ['tray', 'Tile tray']], st.insert.type)}</div></div><div class="row"><span>Insert color</span><div class="w">${filBtn('data-c="insert.color"', st.insert.color)}</div></div><p class="note">${st.insert.type === 'bucket' ? 'Holds all the tiles loose, with an opening on top to reach in. Lift it out to play. It makes the box 20 mm wider.' : st.insert.type === 'bag' ? 'Open in the middle: drop your bag of tiles in, two small bags fit best.' : 'Holds all 106 tiles on edge in rows. An empty bag folds over the rack steps.'}</p>${st.insert.type === 'bucket' && st.caps.on ? '' : '<div class="acts"><button class="primary" data-a="newset">Use tile bucket and end caps</button></div>'}` : '') + '<h3>Art and engraving</h3>' +
+    h = seg('style', [['slim', 'Slim Case'], ['classic', 'Square']], st.style) + `<p class="note">${slim() ? 'Low, rounded box. Tiles lean back so they are easier to read, and the insert shows through both ends.' : 'The original square box. Tiles go in bags.'}</p>` + (slim() ? `<div class="row"><span>Insert</span><div class="w">${seg('ins', [['bucket', 'Tile bucket'], ['bag', 'Bag cradle'], ['tray', 'Tile tray']], st.insert.type)}</div></div><div class="row"><span>Insert color</span><div class="w">${filBtn('data-c="insert.color"', st.insert.color)}</div></div><p class="note">${st.insert.type === 'bucket' ? 'Holds all the tiles loose. Pull off a cap, slide it out, and stand it in the cap to draw from. It makes the box 20 mm wider and needs the end caps.' : st.insert.type === 'bag' ? 'Open in the middle: drop your bag of tiles in, two small bags fit best.' : 'Holds all 106 tiles on edge in rows. An empty bag folds over the rack steps.'}</p>${st.insert.type === 'bucket' && st.caps.on ? '' : '<div class="acts"><button class="primary" data-a="newset">Use tile bucket and end caps</button></div>'}` : '') + '<h3>Art and engraving</h3>' +
       seg('side', ['top', 'bottom', 'front', 'back'].map(k => [k, SLOTS[k].label]), ui.side) + `<p class="note">${SLOTS[ui.side].cut ? 'Front and back art is engraved, so it needs no color changes. Keep it off the middle seam if it is small.' : 'Printed flush in color, split across two racks. It prints flat on the plate, so color changes only happen in the first few layers.'}</p>` + slotEditor(ui.side);
     if (!SLOTS[ui.side].cut) h += `<h3>Border stripe, top and bottom</h3>` + check('trim.on', 'Show the stripe') + (st.trim.on ? range('trim.w', 'Width', 1.5, 12, .5, 'mm') + `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div>` : '');
   }
-  if (t === 'band' && slim() && ui.close === 'caps') h = seg('close', [['caps', 'End caps'], ['band', 'Band']], 'caps') + check('caps.on', 'Add end caps') + `<p class="note">They slide over both ends, brace all four racks and act as feet. They cover 30 mm at each end of the box.</p>` + (st.caps.on ? `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="caps.color"', st.caps.color)}</div></div>` + range('band.gap', 'Slip gap', .15, .8, .05, 'mm') + check('caps.joint', 'Also put magnets between the racks (64 more)') + '<p class="note">Print the test ring first and slide it over the closed box. Raise the slip gap if it is tight.</p><button data-a="ring">Download test ring (3MF)</button><h3>Art on both caps, in color</h3>' + slotEditor('cap') : '');
+  if (t === 'band' && slim() && ui.close === 'caps') h = seg('close', [['caps', 'End caps'], ['band', 'Band']], 'caps') + check('caps.on', 'Add end caps') + (tubeOn() && !st.caps.on ? '<p class="note" style="color:var(--warn)">The tile bucket needs the caps. Without them it can slide out and spill.</p>' : '') + `<p class="note">They slide over both ends, brace all four racks and act as feet. They cover 30 mm at each end of the box.</p>` + (st.caps.on ? `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="caps.color"', st.caps.color)}</div></div>` + range('band.gap', 'Slip gap', .15, .8, .05, 'mm') + check('caps.joint', 'Also put magnets between the racks (64 more)') + '<p class="note">Print the test ring first and slide it over the closed box. Raise the slip gap if it is tight.</p><button data-a="ring">Download test ring (3MF)</button><h3>Art on both caps, in color</h3>' + slotEditor('cap') : '');
   else if (t === 'band') h = (slim() ? seg('close', [['caps', 'End caps'], ['band', 'Band']], 'band') : '') + check('band.on', 'Add a slide-on band') + `<p class="note">It slides over one end and holds the box shut for travel. In play, stand it up and tuck your tile bag inside as a draw bin.</p>` + (st.band.on ? `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="band.color"', st.band.color)}</div></div>` + range('band.w', 'Width', 40, 80, 1, 'mm') + range('band.gap', 'Slip gap', .15, .8, .05, 'mm') + (bandHides() ? '<p class="note" style="color:var(--warn)">The band covers the middle of the box, so it hides some of your art.</p><div class="acts"><button data-a="clearBand">Move the top art beside it</button></div>' : '') + '<p class="note">Print the test ring first. Raise the slip gap if it is tight. PETG cracks less than PLA if dropped.</p><button data-a="ring">Download test ring (3MF)</button><h3>Engraving, both sides</h3>' + slotEditor('band') : '');
   if (t === 'jokers') h = seg('joker', [['j1', 'Joker 1'], ['j2', 'Joker 2']], ui.joker) + ` <button data-a="copyJ">Copy to ${ui.joker === 'j1' ? 'joker 2' : 'joker 1'}</button><p class="note">Keep it near the top of the tile so it still shows from the back rows of a rack.</p>` + slotEditor(ui.joker);
   if (t === 'backs') h = '<p class="note">The same art goes on the back of all 106 tiles.</p>' + slotEditor('tback');
@@ -324,7 +325,7 @@ P.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, k = curSlot();
   if (d.style) { if (d.style === st.style) return; st.style = d.style; ['front', 'back'].forEach(q => { const a = st.art[q]; if (slim() && a.dy < -14) a.dy = -14; else if (!slim() && a.dy === -14) a.dy = -26; }); commit(); panel(); return setView(ui.view === 'plates' ? 'plates' : 'box', true); }
   if (d.close) { ui.close = d.close; return panel(); }
-  if (d.ins) { st.insert.type = d.ins; commit(); panel(); return setView('open', ui.view !== 'open'); }
+  if (d.ins) { st.insert.type = d.ins; if (d.ins === 'bucket') st.caps.on = true; commit(); panel(); return setView('open', ui.view !== 'open'); }
   if (d.side) { ui.side = d.side; panel(); return setView('box', true); } if (d.joker) { ui.joker = d.joker; return panel(); }
   if (d.c || d.m) return openPop(b);
   if (d.sym) return useSVG(SYMBOLS[d.sym].svg, SYMBOLS[d.sym].name); if (d.lib) { const l = lib.logos.find(x => x.id === d.lib); return l && useSVG(l.svg, l.name); }
@@ -408,7 +409,7 @@ async function download(p) {
     else {
       const z = new JSZip(), l = [{ type: 'test', name: 'Test fit', file: 'test_fit' }, ...(needRing() ? [{ type: 'ring', name: 'Slip test ring', file: 'slip_test_ring' }] : []), ...plateList()], notes = [];
       for (let i = 0; i < l.length; i++) { const it = guard(() => buildPlate(l[i])), fn = `${i}_${l[i].file}.3mf`; z.file(fn, await make3MF(it, l[i].name)); notes.push(`${fn}\n   ${l[i].name}. Filament: ` + plateColors(it).map((c, j) => `${j + 1} ${fil(c).name}`).join(', ')); await new Promise(r => setTimeout(r)); }
-      z.file('README.txt', `${st.name}\n\nPLATES (print each once, start with the test pieces)\n${notes.join('\n')}\n\nSETTINGS\nPLA, 0.2 mm layers, no supports. Racks${slim() ? ' and insert' : ''}${st.band.on ? ', band' : ''}${hasCaps() ? ' and end caps' : ''}: 3 walls, 12% infill. Tiles: 30% infill.\nPieces are already in print position: box art and tile backs face the plate. Keep them that way up.\nEach color is its own part. Check that the filament numbers above match your AMS.\n\nMAGNETS\n${magCount()} discs, ${st.fit.magD} x ${st.fit.magH} mm, standard N35. ${magRule()}${jointNote()}\nGlue and pull-test every one. Swallowed magnets are a medical emergency; keep loose ones away from children.\n`);
+      z.file('README.txt', `${st.name}\n\nPLATES (print each once, start with the test pieces)\n${notes.join('\n')}\n\nSETTINGS\nPLA, 0.2 mm layers, no supports. Racks${slim() ? ' and insert' : ''}${st.band.on ? ', band' : ''}${hasCaps() ? ' and end caps' : ''}: 3 walls, 12% infill. Tiles: 30% infill.${tubeOn() ? ' Bucket: stands on end, add a brim.' : ''}\nPieces are already in print position: box art and tile backs face the plate. Keep them that way up.\nEach color is its own part. Check that the filament numbers above match your AMS.\n\nMAGNETS\n${magCount()} discs, ${st.fit.magD} x ${st.fit.magH} mm, standard N35. ${magRule()}${jointNote()}\nGlue and pull-test every one. Swallowed magnets are a medical emergency; keep loose ones away from children.\n`);
       z.file(base + '.json', JSON.stringify(st)); await deliver(base + '_all_plates.zip', await z.generateAsync({ type: 'blob' }));
     }
   } catch (e) { console.error(e); msg('Could not build the file: ' + e.message, 'bad'); } finally { busy = false; }
