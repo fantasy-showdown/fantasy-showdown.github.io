@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js';
+import FONTS from './fonts.js?v=3';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -124,6 +124,31 @@ export function makeGeo(wasm) {
     else shell = shell.subtract(box(x0 + t, y0 + t, zb + t, cw - 2 * t, len - 2 * t, tall)).subtract(box(x0 - 1, y0 + 8, zb + 7, cw + 2, len - 16, tall));
     return Manifold.union([shell, slab(1.6, CAP + 1), slab(L - CAP - 1, L - 1.6)]);
   }
+  // slide-on band: a tube around the closed box. Built around y=0, box coordinates.
+  const BAND_T = 3;
+  function outline(fit) { // outside shape of the closed box, x across and z up
+    const { W, H: h } = dims(fit), c = SLIM.R * (1 - Math.SQRT1_2);
+    const q = fit.style === 'slim' ? [...Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (1 + i / 48); return [SLIM.R * (1 + Math.cos(a)), SLIM.R * (1 + Math.sin(a))]; }), [2 * c, 0]] : [[0, 4], [4, 0]];
+    const low = [...q, ...q.slice().reverse().map(([x, z]) => [2 * W - x, z])];
+    return cs([[...low, ...low.slice().reverse().map(([x, z]) => [x, 2 * h - z])]], 'NonZero');
+  }
+  function band(st, art, width) {
+    const fit = fitOf(st), { W, H: h } = dims(fit), w = width || st.band.w, o = outline(fit), inn = o.offset(st.band.gap, 'Round', 2, 64), out = inn.offset(BAND_T, 'Round', 2, 64);
+    const tube = c => c.extrude(w).transform(frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, w / 2, 0]));
+    let m = tube(out.subtract(inn)); const ghosts = [];
+    // soften the four outside rims
+    if (w > 20) for (const s of [-1, 1]) { m = m.subtract(tube(out.offset(5, 'Miter').subtract(out.offset(-0.8, 'Miter'))).translate([0, s * (w - 0.8), 0])); }
+    if (art && art.length && w > 20) {
+      const c = sum(art).intersect(CrossSection.square([2 * W - 20, w - 5], true)), z = h + st.band.gap + BAND_T;
+      for (const f of [frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [W, 0, h + z]), frame([-1, 0, 0], [0, 1, 0], [0, 0, -1], [W, 0, h - z])]) {
+        m = m.subtract(c.extrude(3).translate([0, 0, -0.8]).transform(f));
+        const gh = c.extrude(0.05).translate([0, 0, -0.79]).transform(f); if (!gh.isEmpty()) ghosts.push(gh);
+      }
+    }
+    return { m, ghosts };
+  }
+  // standing on its edge: how it prints, and how it is used as a draw bin
+  const standM = st => frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, 2 * dims(fitOf(st)).H, 0]);
   function key(l, g, x, y, turned) {
     const h = KH + (g ? 0.35 : 0), p = [], w0 = 2.5 + g, w1 = 0.8 + g, l0 = l / 2 + g, l1 = l / 2 - 1.7 + g, y0 = -0.4;
     for (const [a, b, z] of [[w0, l0, y0], [w0, l0, 0], [w1, l1, h]]) for (const s of [-1, 1]) for (const t of [-1, 1]) {
@@ -297,7 +322,7 @@ export function makeGeo(wasm) {
       [{ fil: st.racks[0], name: 'slots side', m: r.intersect(box(H - 14, -1, -1, 20, 33, H + 0.98)).transform(frame([0, 0, 1], [0, 1, 0], [-1, 0, 0], [H, 0, 14 - H])) }]];
   }
 
-  return { begin, end, keep, art, rackParts, insert, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
+  return { begin, end, keep, art, rackParts, insert, band, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
 }
 
 export const playM = (st, tier, j) => { // tile standing in a rack

@@ -5,6 +5,8 @@ Live page: https://fantasy-showdown.github.io/rack-box/
 
 Two box styles: the Slim Case (138 x 82 x 222 mm, with a bag cradle or tile tray insert) and the original Square (110 x 110 x 222 mm).
 
+Optional slide-on band: holds the box shut for travel and stands up as a draw bin for the tile bag.
+
 Put SVGs or text on the box, jokers and tile backs, choose filament colors, and download one 3MF per print plate (256 mm bed).
 Designs save in the browser. Use Designs > Export / Import (.json) to back them up or move them.
 
@@ -28,3 +30,5 @@ Magnets: 64 discs per box, 6 x 3 mm N35 by default.
 - Square: raised-key faces north out, slot faces south out.
 
 Fill every other hole first; a full set can be hard to open. Glue in every magnet; swallowed magnets are dangerous.
+
+When you change any file, raise the `?v=` number in `index.html`, `app.js` and `geo.js` so browsers load the new version.

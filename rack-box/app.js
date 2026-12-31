@@ -1,8 +1,8 @@
-import Module from './manifold.js';
-import wasmB64 from './manifold-wasm.js';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js';
-import { parseSVG } from './svg.js';
-import { SYMBOLS } from './symbols.js';
+import Module from './manifold.js?v=3';
+import wasmB64 from './manifold-wasm.js?v=3';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=3';
+import { parseSVG } from './svg.js?v=3';
+import { SYMBOLS } from './symbols.js?v=3';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -13,15 +13,16 @@ const PALETTE = [['black', 'Black', '#1b1b1d'], ['white', 'White', '#f1f1ee'], [
 const slot = o => ({ kind: 'none', svg: '', name: '', text: '', font: 'college', color: 'orange', size: 40, dx: 0, dy: 0, rot: 0, flip: false, map: {}, ...o });
 const star = (a, b) => ({ kind: 'svg', svg: SYMBOLS.star.svg, name: 'Smiling star', size: 16, dy: 5, map: { '#f6d02c': a, '#1b1b1d': b } });
 const DEFAULT = {
-  v: 2, name: 'Weinberg Workshop 2027', style: 'slim', insert: { type: 'bag', color: 'orange' }, palette: PALETTE, racks: ['burg', 'burg', 'burg', 'burg'], tile: 'white', suits: ['black', 'red', 'blue', 'orange'],
+  v: 2, name: 'Weinberg Workshop 2027', style: 'slim', insert: { type: 'bag', color: 'orange' }, band: { on: false, color: 'orange', w: 65, gap: 0.35 }, palette: PALETTE, racks: ['burg', 'burg', 'burg', 'burg'], tile: 'white', suits: ['black', 'red', 'blue', 'orange'],
   trim: { on: true, color: 'orange', w: 4 }, num: { font: 'bold', size: 10, pips: true }, fit: { tileT: 5, magD: 6, magH: 3, gap: 0.25 }, perPlate: 2,
   art: {
-    top: slot({ kind: 'text', text: 'W', size: 58 }), bottom: slot({ size: 58 }), front: slot({ kind: 'text', text: 'WEINBERG WORKSHOP 2027', size: 9, dy: -14 }), back: slot({ size: 40, dy: 0 }),
+    top: slot({ kind: 'text', text: 'W', size: 58 }), bottom: slot({ size: 58 }), front: slot({ kind: 'text', text: 'WEINBERG WORKSHOP 2027', size: 9, dy: -14 }), back: slot({ size: 40, dy: 0 }), band: slot({ kind: 'text', text: 'WEINBERG', size: 14 }),
     j1: slot(star('black', 'none')), j2: slot(star('red', 'none')), tback: slot({ kind: 'text', text: 'W', size: 11, color: 'burg' }),
   },
 };
 const SLOTS = {
   top: { label: 'Top', max: 200, r: 100 }, bottom: { label: 'Bottom', max: 200, r: 100 }, front: { label: 'Front', max: 200, r: 100, cut: 1 }, back: { label: 'Back', max: 200, r: 100, cut: 1 },
+  band: { label: 'The band', max: 120, r: 60, cut: 1 },
   j1: { label: 'Joker 1', max: 30, r: 14 }, j2: { label: 'Joker 2', max: 30, r: 14 }, tback: { label: 'Tile backs', max: 30, r: 14 },
 };
 function normalize(s) { // fill gaps, drop unknown shapes, so older or hand-edited files still open
@@ -33,6 +34,7 @@ function normalize(s) { // fill gaps, drop unknown shapes, so older or hand-edit
   o.name = String(s.name || o.name).slice(0, 60); o.style = s.style === 'slim' ? 'slim' : 'classic'; // designs saved before styles existed were the square box
   o.insert = { type: s.insert && s.insert.type === 'tray' ? 'tray' : 'bag', color: ok(s.insert && s.insert.color, 'orange') };
   o.racks = o.racks.map((f, i) => ok(s.racks && s.racks[i], f)); o.suits = o.suits.map((f, i) => ok(s.suits && s.suits[i], f)); o.tile = ok(s.tile, o.tile);
+  if (s.band) o.band = { on: !!s.band.on, color: ok(s.band.color, 'orange'), w: num(s.band.w, 40, 80, 65), gap: num(s.band.gap, .15, .8, .35) }; else o.band.color = ok('orange');
   if (s.trim) o.trim = { on: !!s.trim.on, color: ok(s.trim.color, 'orange'), w: num(s.trim.w, 1.5, 12, 4) }; else o.trim.color = ok('orange');
   if (s.num) o.num = { font: FONT_LIST.some(f => f.id === s.num.font) ? s.num.font : 'bold', size: num(s.num.size, 7, 13, 10), pips: s.num.pips !== false };
   if (s.fit) o.fit = { tileT: num(s.fit.tileT, 4, 6, 5), magD: num(s.fit.magD, 4, 6, 6), magH: num(s.fit.magH, 1, 4, 3), gap: num(s.fit.gap, .1, .5, .25) };
@@ -85,6 +87,7 @@ function plateList() { // what goes on each print plate
   [1, 2, 3, 0].forEach(k => { const c = st.racks[k]; if (!by.has(c)) by.set(c, []); by.get(c).push(k); }); // 1+2 share the top art, 3+0 the bottom
   by.forEach(ks => { for (let i = 0; i < ks.length; i += perPlate()) { const g = ks.slice(i, i + perPlate()); out.push({ type: 'rack', racks: g, name: 'Rack' + (g.length > 1 ? 's ' : ' ') + g.map(k => k + 1).join(' and '), file: 'racks_' + g.map(k => k + 1).join('-') }); } });
   if (slim()) out.push({ type: 'insert', name: st.insert.type === 'tray' ? 'Tile tray' : 'Bag cradle', file: st.insert.type === 'tray' ? 'tile_tray' : 'bag_cradle' });
+  if (st.band.on) out.push({ type: 'band', name: 'Band', file: 'band' });
   st.suits.forEach((s, i) => out.push({ type: 'tile', suit: i, name: `${suitName(i)} tiles` + (i < 2 ? ' + joker ' + (i + 1) : ''), file: `tiles_${i + 1}_${suitName(i).toLowerCase().replace(/[^a-z0-9]+/g, '-')}` }));
   return out;
 }
@@ -94,6 +97,10 @@ function buildPlate(p) { // -> [{name, parts:[{fil,name,g}], m}] resting on the 
   if (p.type === 'test') return G.testParts(st).map((ps, i) => ({ name: ps[0].name, parts: ps.map(q => ({ fil: q.fil, name: q.name, g: mesh(q.m) })), m: move(BED / 2 - 62 + i * 68, BED / 2 - 16) }));
   const W = dims(fitOf(st)).W;
   if (p.type === 'insert') { const m = G.insert(st), b = m.boundingBox(); return [{ name: p.name, parts: [{ fil: st.insert.color, name: 'insert', g: mesh(m) }], m: move(BED / 2 - (b.min[0] + b.max[0]) / 2, (BED - L) / 2, -b.min[2]) }]; }
+  if (p.type === 'band' || p.type === 'ring') {
+    const ring = p.type === 'ring', w = ring ? 6 : st.band.w, B = G.band(st, slotArt('band'), w), d = dims(fitOf(st));
+    return [{ name: p.name, parts: [{ fil: st.band.color, name: 'band', g: mesh(B.m.transform(G.standM(st))) }], m: move(BED / 2 - d.W, BED / 2 - d.H, w / 2) }];
+  }
   const arts = allArts();
   if (p.type === 'rack') {
     const R = G.rackParts(st, arts), n = p.racks.length, w = W + 8;
@@ -110,9 +117,11 @@ function scene() { // -> {items:[{parts,m}], bed}
   const v = ui.view;
   if (v === 'plates') { const l = plateList(); ui.plate = Math.min(ui.plate, l.length - 1); return { items: buildPlate(l[ui.plate]), bed: true }; }
   const arts = allArts(), ex = q => q.map(p => ({ fil: p.fil, ghost: p.ghost, g: mesh(p.m) }));
+  const bandParts = () => { const B = G.band(st, arts.band); return [{ fil: st.band.color, g: mesh(B.m) }, ...B.ghosts.map(m => ({ fil: st.band.color, ghost: true, g: mesh(m) }))]; };
   if (v === 'box' || v === 'open') {
     const R = G.rackParts(st, arts), o = v === 'open', d = o ? 24 : 0, up = o && slim() ? 62 : d, dn = o && slim() ? 34 : d, off = [[-d, 0, -dn], [-d, 0, up], [d, 0, up], [d, 0, -dn]];
     const items = R.map((ps, k) => ({ parts: ex(ps), m: mul(move(...off[k]), G.placeM(st, k)) }));
+    if (st.band.on) items.push({ parts: bandParts(), m: move(0, o ? -80 : L / 2) });
     if (slim()) items.push({ parts: [{ fil: st.insert.color, g: mesh(G.insert(st)) }], m: move(0, 0) });
     return { items };
   }
@@ -121,6 +130,14 @@ function scene() { // -> {items:[{parts,m}], bed}
     const items = [{ parts: ex(G.rackParts(st, arts)[0]), m: move(0, 0) }];
     [[[5, 1], [5, 2], [5, 3], [5, 0], null, [10, 0], [11, 0], [12, 0], [13, 0]], [[3, 2], [4, 2], [5, 2], [6, 2], null, [1, 3], [1, 1]], [['j1', 0], [8, 3], [2, 0], [7, 1], [13, 2], ['j2', 1]]]
       .forEach((r, a) => r.forEach((q, j) => { if (q) items.push({ parts: tile(...q), m: playM(st, a, j) }); }));
+    return { items };
+  }
+  if (v === 'bin') { // the band standing up with loose tiles in it
+    const d = dims(fitOf(st)), items = [{ parts: bandParts(), m: mul(move(0, 0, st.band.w / 2), G.standM(st)) }]; let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 150; i++) {
+      const a = rnd() * 6.283, b = (rnd() - .5) * .6, x = 24 + rnd() * (2 * d.W - 48), y = 24 + rnd() * (2 * d.H - 48), z = st.band.w - 30 + Math.floor(i / 30) * 5.5, c = Math.cos, s = Math.sin;
+      items.push({ parts: tile(i % 13 + 1, i % 4), m: [c(a), s(a), 0, 0, -s(a) * c(b), c(a) * c(b), s(b), 0, s(a) * s(b), -c(a) * s(b), c(b), 0, x, y, z, 1] });
+    }
     return { items };
   }
   const items = [], flip = v === 'backs';
@@ -132,7 +149,7 @@ function scene() { // -> {items:[{parts,m}], bed}
 const guard = fn => { G.begin(); try { return fn(); } finally { G.end(); } };
 
 /* ================= 3D view ================= */
-const CAM = { box: [-2.35, .95, 420], open: [-2.35, 1.0, 600], play: [.32, 1.02, 380], tiles: [-1.5708, .12, 455], backs: [-1.5708, .15, 150], plates: [-1.5708, .75, 470] };
+const CAM = { box: [-2.35, .95, 420], open: [-2.35, 1.0, 600], play: [.32, 1.02, 380], tiles: [-1.5708, .12, 455], backs: [-1.5708, .15, 150], plates: [-1.5708, .75, 470], bin: [-1.85, .85, 330] };
 const cam = { th: 0, ph: 1, d: 400, base: 400, c: null }, geoCache = new WeakMap();
 function initGL() {
   if (!window.THREE) return; const TH3 = window.THREE;
@@ -149,7 +166,7 @@ function render() {
   const r = Math.sin(cam.th), q = Math.cos(cam.th); T.key.position.set(p[0] + r * d * .5, p[1] - q * d * .5, p[2] + d * .5); T.fill.position.set(-r * d, q * d, d * .3);
   T.r.render(T.s, T.cam);
 }
-function aim(v) { [cam.th, cam.ph, cam.d] = CAM[v]; cam.base = cam.d; if (v === 'box' && ui.tab === 'box') { if (ui.side === 'bottom') cam.ph = Math.PI - .85; if (ui.side === 'front') { cam.th = -Math.PI + .25; cam.ph = 1.35; } if (ui.side === 'back') { cam.th = .25; cam.ph = 1.35; } if (ui.side === 'top') { if (slim()) cam.d = cam.base = 500; cam.th = slim() ? -2.25 : -2.85; cam.ph = slim() ? .98 : .55; } } }
+function aim(v) { [cam.th, cam.ph, cam.d] = CAM[v]; cam.base = cam.d; if (v === 'box' && /box|band/.test(ui.tab)) { if (ui.tab === 'box' && ui.side === 'bottom') cam.ph = Math.PI - .85; if (ui.tab === 'box' && ui.side === 'front') { cam.th = -Math.PI + .25; cam.ph = 1.35; } if (ui.tab === 'box' && ui.side === 'back') { cam.th = .25; cam.ph = 1.35; } if (ui.side === 'top' || ui.tab === 'band') { if (slim()) cam.d = cam.base = 500; cam.th = slim() ? -2.25 : -2.85; cam.ph = slim() ? .98 : .55; } } }
 function shade(hex, k) { const c = new THREE.Color(hex); c.convertSRGBToLinear(); return k ? c.multiplyScalar(k) : c; }
 function show(sc) {
   if (!T) return; const X = THREE;
@@ -175,23 +192,23 @@ function drawNow() {
   if (!G) return; syncViews();
   try { show(guard(scene)); if (!/ok|warn|bad/.test($('#msg').className)) hint(); } catch (e) { console.error(e); msg('That design could not be built: ' + e.message, 'bad'); }
 }
-const HINT = { box: 'Drag to turn, scroll or pinch to zoom.', open: 'Keys line the racks up, magnets hold them.', play: 'One rack in use. Each holds 30 tiles.', tiles: 'All 52 number faces and both jokers. Each number prints twice.', backs: 'Every tile gets the same back.', plates: 'Exactly what downloads, in print position.' };
+const HINT = { box: 'Drag to turn, scroll or pinch to zoom.', open: 'Keys line the racks up, magnets hold them.', play: 'One rack in use. Each holds 30 tiles.', tiles: 'All 52 number faces and both jokers. Each number prints twice.', backs: 'Every tile gets the same back.', bin: 'The band as a draw bin. Tuck your tile bag inside and fold it over the rim.', plates: 'Exactly what downloads, in print position.' };
 function hint() {
   if (!T) return msg('This browser cannot show 3D, but downloads still work.', 'warn');
   msg(ui.view === 'plates' ? HINT.plates + ' Art prints face down: Turn over shows it.' : HINT[ui.view]);
 }
 
 /* ================= controls ================= */
-const TABS = [['box', 'Box art'], ['jokers', 'Jokers'], ['backs', 'Tile backs'], ['numbers', 'Numbers'], ['colors', 'Colors'], ['fit', 'Fit']];
-const VIEWS = [['box', 'Box'], ['open', 'Apart'], ['play', 'Rack'], ['tiles', 'Tiles'], ['backs', 'Backs'], ['plates', 'Plates']];
-const TABVIEW = { box: 'box', jokers: 'tiles', backs: 'backs', numbers: 'tiles', fit: 'open' };
+const TABS = [['box', 'Box art'], ['band', 'Band'], ['jokers', 'Jokers'], ['backs', 'Tile backs'], ['numbers', 'Numbers'], ['colors', 'Colors'], ['fit', 'Fit']];
+const VIEWS = [['box', 'Box'], ['open', 'Apart'], ['play', 'Rack'], ['tiles', 'Tiles'], ['backs', 'Backs'], ['bin', 'Bin'], ['plates', 'Plates']];
+const TABVIEW = { box: 'box', band: 'box', jokers: 'tiles', backs: 'backs', numbers: 'tiles', fit: 'open' };
 const seg = (attr, list, cur) => `<div class="seg" role="group">${list.map(([v, n]) => `<button data-${attr}="${v}" aria-pressed="${v === cur}">${n}</button>`).join('')}</div>`;
 const range = (p, label, a, b, s, u) => `<div class="row"><label for="${p}">${label}</label><input type="range" id="${p}" data-p="${p}" min="${a}" max="${b}" step="${s}" value="${at(p)}"><input type="number" aria-label="${label}${u ? ' in ' + u : ''}" data-p="${p}" min="${a}" max="${b}" step="${s}" value="${at(p)}"></div>`;
 const check = (p, label) => `<label class="check"><input type="checkbox" id="${p}" data-p="${p}" ${at(p) ? 'checked' : ''}>${label}</label>`;
 const sel = (p, label, list) => `<div class="row"><label for="${p}">${label}</label><select class="w" id="${p}" data-p="${p}">${list.map(([v, n]) => `<option value="${v}" ${String(at(p)) === String(v) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`;
 const filBtn = (attr, id, none) => `<button class="fil" ${attr} ${none ? 'data-none="1"' : ''} aria-haspopup="listbox"><i class="sw ${id === 'none' ? 'none' : ''}" ${id === 'none' ? '' : `style="background:${fil(id).hex}"`}></i><span>${id === 'none' ? 'Show what is under it' : esc(fil(id).name)}</span></button>`;
 const img = svg => `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">`;
-const curSlot = () => ui.tab === 'box' ? ui.side : ui.tab === 'jokers' ? ui.joker : ui.tab === 'backs' ? 'tback' : null;
+const curSlot = () => ui.tab === 'box' ? ui.side : ui.tab === 'jokers' ? ui.joker : ui.tab === 'backs' ? 'tback' : ui.tab === 'band' ? 'band' : null;
 
 function slotEditor(k) {
   const s = st.art[k], m = SLOTS[k], p = 'art.' + k + '.', r = s.kind === 'svg' ? parse(s.svg) : null;
@@ -218,6 +235,7 @@ function panel() {
       seg('side', ['top', 'bottom', 'front', 'back'].map(k => [k, SLOTS[k].label]), ui.side) + `<p class="note">${SLOTS[ui.side].cut ? 'Front and back art is engraved, so it needs no color changes. Keep it off the middle seam if it is small.' : 'Printed flush in color, split across two racks. It prints flat on the plate, so color changes only happen in the first few layers.'}</p>` + slotEditor(ui.side);
     if (!SLOTS[ui.side].cut) h += `<h3>Border stripe, top and bottom</h3>` + check('trim.on', 'Show the stripe') + (st.trim.on ? range('trim.w', 'Width', 1.5, 12, .5, 'mm') + `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div>` : '');
   }
+  if (t === 'band') h = check('band.on', 'Add a slide-on band') + `<p class="note">It slides over one end and holds the box shut for travel. In play, stand it up and tuck your tile bag inside as a draw bin.</p>` + (st.band.on ? `<div class="row"><span>Color</span><div class="w">${filBtn('data-c="band.color"', st.band.color)}</div></div>` + range('band.w', 'Width', 40, 80, 1, 'mm') + range('band.gap', 'Slip gap', .15, .8, .05, 'mm') + (bandHides() ? '<p class="note" style="color:var(--warn)">The band covers the middle of the box, so it hides some of your art.</p><div class="acts"><button data-a="clearBand">Move the top art beside it</button></div>' : '') + '<p class="note">Print the test ring first. Raise the slip gap if it is tight. PETG cracks less than PLA if dropped.</p><button data-a="ring">Download test ring (3MF)</button><h3>Engraving, both sides</h3>' + slotEditor('band') : '');
   if (t === 'jokers') h = seg('joker', [['j1', 'Joker 1'], ['j2', 'Joker 2']], ui.joker) + ` <button data-a="copyJ">Copy to ${ui.joker === 'j1' ? 'joker 2' : 'joker 1'}</button><p class="note">Keep it near the top of the tile so it still shows from the back rows of a rack.</p>` + slotEditor(ui.joker);
   if (t === 'backs') h = '<p class="note">The same art goes on the back of all 106 tiles.</p>' + slotEditor('tback');
   if (t === 'numbers') h = '<h2>Numbers</h2>' + sel('num.font', 'Font', FONT_LIST.map(f => [f.id, f.name])) + range('num.size', 'Height', 7, 13, .5, 'mm') + check('num.pips', 'Shape under each number') + '<p class="note">The shapes (circle, diamond, triangle, square) let color-blind players tell the four suits apart.</p>' + colorsSuits();
@@ -225,10 +243,12 @@ function panel() {
   if (t === 'fit') h = '<h2>Magnets</h2>' + sel('fit.magD', 'Diameter', [[4, '4 mm'], [5, '5 mm'], [6, '6 mm']]) + sel('fit.magH', 'Thickness', [[1, '1 mm'], [1.5, '1.5 mm'], [2, '2 mm'], [3, '3 mm'], [4, '4 mm']]) + '<p class="note">64 magnets per box. ' + magRule() + ' Use standard N35 magnets, not N52. Glue in every other one first and try it: a full set can be hard to open. Swallowed magnets are dangerous, so glue and pull-test each one.</p><h3>Fit</h3>' + range('fit.gap', 'Key gap', .1, .5, .05, 'mm') + range('fit.tileT', 'Tile thickness', 4, 6, .2, 'mm') + '<p class="note">Print the test fit before a full set. If the keys bind, raise the gap by 0.05.</p><button data-a="test">Download test fit (3MF)</button><h3>Printing</h3>' + sel('perPlate', 'Racks per plate', slim() ? [[1, 'One (safest)'], [2, 'Two']] : [[1, 'One (safest)'], [2, 'Two'], [4, 'Four (fills the plate)']]) + '<p class="note">Racks in different colors always go on separate plates.</p>';
   const f = document.activeElement && document.activeElement.id; $('#panel').innerHTML = h; if (f && $('#panel').querySelector('#' + CSS.escape(f))) $('#panel').querySelector('#' + CSS.escape(f)).focus();
 }
+const bandHides = () => ['top', 'bottom', 'front', 'back'].some(k => { const a = st.art[k]; return a.kind !== 'none' && Math.abs(a.dx) < st.band.w / 2 + 4; });
 const magRule = () => slim() ? 'On every joint, the half with the raised key gets north out and the half with the slot gets south out.' : 'Raised-key faces get north out, slot faces get south out.';
 const colorsSuits = () => `<h3>Tiles</h3><div class="row"><span>Tile body</span><div class="w">${filBtn('data-c="tile"', st.tile)}</div></div><div class="cols">${st.suits.map((c, i) => `<div><small>${SUITN[i]}</small>${filBtn(`data-c="suits.${i}"`, c)}</div>`).join('')}</div>`;
 function syncViews() {
-  $('#views').innerHTML = VIEWS.map(([v, n]) => `<button data-view="${v}" aria-pressed="${ui.view === v}">${n}</button>`).join('');
+  if (ui.view === 'bin' && !st.band.on) { ui.view = 'box'; aim('box'); }
+  $('#views').innerHTML = VIEWS.filter(([v]) => v !== 'bin' || st.band.on).map(([v, n]) => `<button data-view="${v}" aria-pressed="${ui.view === v}">${n}</button>`).join('');
   const s = $('#plateSel'); s.hidden = ui.view !== 'plates'; if (!s.hidden) s.innerHTML = plateList().map((p, i) => `<option value="${i}" ${i === ui.plate ? 'selected' : ''}>${i + 1}. ${esc(p.name)}</option>`).join('');
 }
 function setView(v, re) { if (ui.view !== v || re) { ui.view = v; aim(v); } draw(); }
@@ -236,7 +256,7 @@ function setSlot(k, o) { Object.assign(st.art[k], o); commit(); panel(); draw();
 function useSVG(text, name, save) {
   const k = curSlot() || 'top', r = parse(text); if (r.err) return msg(r.err, 'bad');
   const s = st.art[k], was = s.kind, d = DEFAULT.art[k];
-  setSlot(k, { kind: 'svg', svg: text, name, map: {}, ...(was === 'text' || was === 'none' ? { size: SLOTS[k].max > 100 ? 70 : 16, dx: 0, dy: k === 'tback' || !SLOTS[k].cut && SLOTS[k].max > 100 ? 0 : k[0] === 'j' ? 5 : d.dy } : {}) });
+  setSlot(k, { kind: 'svg', svg: text, name, map: {}, ...(was === 'text' || was === 'none' ? { size: k === 'band' ? 45 : SLOTS[k].max > 100 ? 70 : 16, dx: 0, dy: k === 'band' || k === 'tback' || !SLOTS[k].cut && SLOTS[k].max > 100 ? 0 : k[0] === 'j' ? 5 : d.dy } : {}) });
   if (save) saveLogo(name, text); const n = slotColors(s).length;
   msg(`${name} is on ${SLOTS[k].label.toLowerCase()}. ` + (SLOTS[k].cut ? 'It is engraved here.' : `${n} color${n === 1 ? '' : 's'} matched to filament.`) + (r.warn.length ? ' ' + r.warn.join(' ') : ''), r.warn.length ? 'warn' : 'ok');
 }
@@ -293,11 +313,13 @@ P.addEventListener('click', e => {
     case 'up': return $('#fSvg').click();
     case 'paste': $('#pasteBox').hidden = !$('#pasteBox').hidden; if (!$('#pasteBox').hidden) $('#pasteTx').focus(); return;
     case 'usePaste': return useSVG($('#pasteTx').value.trim(), 'Pasted SVG', true);
-    case 'text': { const s = st.art[k]; if (s.kind === 'text') return; const def = DEFAULT.art[k]; return setSlot(k, { kind: 'text', text: s.text || 'W', size: SLOTS[k].cut ? 9 : SLOTS[k].max > 100 ? 58 : 11, dx: 0, dy: SLOTS[k].cut ? (slim() ? -14 : -26) : k[0] === 'j' ? 5 : 0, rot: 0 }); }
+    case 'text': { const s = st.art[k]; if (s.kind === 'text') return; const def = DEFAULT.art[k]; return setSlot(k, { kind: 'text', text: s.text || 'W', size: k === 'band' ? 14 : SLOTS[k].cut ? 9 : SLOTS[k].max > 100 ? 58 : 11, dx: 0, dy: k === 'band' ? 0 : SLOTS[k].cut ? (slim() ? -14 : -26) : k[0] === 'j' ? 5 : 0, rot: 0 }); }
     case 'none': return setSlot(k, { kind: 'none' });
     case 'center': return setSlot(k, { dx: 0, dy: 0 });
     case 'copyJ': { const o = ui.joker === 'j1' ? 'j2' : 'j1'; st.art[o] = clone(st.art[ui.joker]); commit(); draw(); return msg('Copied.', 'ok'); }
     case 'addFil': st.palette.push({ id: 'c' + Date.now().toString(36), name: 'New filament', hex: '#808080' }); commit(); panel(); return $('#pn' + (st.palette.length - 1)).focus();
+    case 'ring': return download({ type: 'ring', name: 'Band test ring', file: 'band_test_ring' });
+    case 'clearBand': { const a = st.art.top, room = L / 2 - st.band.w / 2 - (st.trim.on ? 13 + st.trim.w : 8); a.size = Math.min(a.size, a.kind === 'text' ? 40 : room - 6); a.dx = (st.band.w / 2 + 3 + room / 2) | 0; commit(); panel(); draw(); return msg('The top art now sits beside the band.', 'ok'); }
     case 'test': return download({ type: 'test', name: 'Test fit', file: 'test_fit' });
   }
 });
@@ -363,9 +385,9 @@ async function download(p) {
     msg('Building ' + (p === 'all' ? 'every plate' : p.name.toLowerCase()) + '…'); await new Promise(r => setTimeout(r, 30)); const base = slug(st.name);
     if (p !== 'all') await deliver(`${base}_${p.file}.3mf`, await make3MF(guard(() => buildPlate(p)), `${st.name}, ${p.name}`));
     else {
-      const z = new JSZip(), l = [{ type: 'test', name: 'Test fit', file: 'test_fit' }, ...plateList()], notes = [];
+      const z = new JSZip(), l = [{ type: 'test', name: 'Test fit', file: 'test_fit' }, ...(st.band.on ? [{ type: 'ring', name: 'Band test ring', file: 'band_test_ring' }] : []), ...plateList()], notes = [];
       for (let i = 0; i < l.length; i++) { const it = guard(() => buildPlate(l[i])), fn = `${i}_${l[i].file}.3mf`; z.file(fn, await make3MF(it, l[i].name)); notes.push(`${fn}\n   ${l[i].name}. Filament: ` + plateColors(it).map((c, j) => `${j + 1} ${fil(c).name}`).join(', ')); await new Promise(r => setTimeout(r)); }
-      z.file('README.txt', `${st.name}\n\nPLATES (print each once, start with 0)\n${notes.join('\n')}\n\nSETTINGS\nPLA, 0.2 mm layers, no supports. Racks${slim() ? ' and insert' : ''}: 3 walls, 12% infill. Tiles: 30% infill.\nPieces are already in print position: box art and tile backs face the plate. Keep them that way up.\nEach color is its own part. Check that the filament numbers above match your AMS.\n\nMAGNETS\n64 discs, ${st.fit.magD} x ${st.fit.magH} mm, standard N35. ${magRule()}\nTry every other hole first; a full set can be hard to open.\nGlue and pull-test every one. Swallowed magnets are a medical emergency; keep loose ones away from children.\n`);
+      z.file('README.txt', `${st.name}\n\nPLATES (print each once, start with the test pieces)\n${notes.join('\n')}\n\nSETTINGS\nPLA, 0.2 mm layers, no supports. Racks${slim() ? ' and insert' : ''}${st.band.on ? ' and band' : ''}: 3 walls, 12% infill. Tiles: 30% infill.\nPieces are already in print position: box art and tile backs face the plate. Keep them that way up.\nEach color is its own part. Check that the filament numbers above match your AMS.\n\nMAGNETS\n64 discs, ${st.fit.magD} x ${st.fit.magH} mm, standard N35. ${magRule()}\nTry every other hole first; a full set can be hard to open.\nGlue and pull-test every one. Swallowed magnets are a medical emergency; keep loose ones away from children.\n`);
       z.file(base + '.json', JSON.stringify(st)); await deliver(base + '_all_plates.zip', await z.generateAsync({ type: 'blob' }));
     }
   } catch (e) { console.error(e); msg('Could not build the file: ' + e.message, 'bad'); } finally { busy = false; }
@@ -374,7 +396,7 @@ function openModal(t, h) { $('#mttl').textContent = t; $('#mbody').innerHTML = h
 $('#mx').addEventListener('click', () => { $('#modal').hidden = true; }); $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.hidden = true; });
 let shown = [];
 $('#dl').addEventListener('click', () => {
-  if (!G) return; shown = [{ type: 'test', name: 'Test fit (print first)', file: 'test_fit' }, ...plateList()];
+  if (!G) return; shown = [{ type: 'test', name: 'Test fit (print first)', file: 'test_fit' }, ...(st.band.on ? [{ type: 'ring', name: 'Band test ring (print before the band)', file: 'band_test_ring' }] : []), ...plateList()];
   const rows = shown.map((p, i) => { const c = guard(() => plateColors(buildPlate(p))); return `<div class="plate"><b>${esc(p.name)}</b><button data-dl="${i}">3MF</button><span class="cs">${c.map((q, j) => `<i class="sw" style="background:${fil(q).hex}"></i>${j + 1} ${esc(fil(q).name)}`).join(' ')}${c.length > 4 ? `<b style="color:var(--warn)">${c.length} colors: more than one 4-slot AMS holds</b>` : ''}</span></div>`; }).join('');
   openModal('Download for Bambu Studio', `<p class="note">One 3MF per print plate, already in position for a 256 mm bed. Each color is its own part.</p><button class="primary" data-dl="all" style="width:100%;margin:6px 0 12px">All plates (.zip)</button>${rows}<h3>In Bambu Studio</h3><ol class="steps"><li>Open the 3MF. If it asks about a file from another program, choose to load it.</li><li>Check that each part's filament number matches the list above.</li><li>Racks: 3 walls, 12% infill. Tiles: 30% infill. No supports.</li><li>Do not use auto-orient. The art side belongs on the plate.</li></ol>`);
 });
