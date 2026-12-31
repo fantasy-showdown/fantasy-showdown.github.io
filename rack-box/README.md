@@ -3,6 +3,8 @@
 Design a 3D printed tile rummy game whose four tile racks close into a magnetic box.
 Live page: https://fantasy-showdown.github.io/rack-box/
 
+Two box styles: the Slim Case (138 x 82 x 222 mm, with a bag cradle or tile tray insert) and the original Square (110 x 110 x 222 mm).
+
 Put SVGs or text on the box, jokers and tile backs, choose filament colors, and download one 3MF per print plate (256 mm bed).
 Designs save in the browser. Use Designs > Export / Import (.json) to back them up or move them.
 
@@ -20,4 +22,9 @@ Because it is split into modules, open it from the site or a local web server (`
 
 three.js and JSZip load from cdnjs.
 
-Racks and magnets: 64 discs, 6 x 3 mm by default. Raised-key faces north out, slot faces south out. Glue in every magnet; swallowed magnets are dangerous.
+Magnets: 64 discs per box, 6 x 3 mm N35 by default.
+
+- Slim Case: on every joint, the half with the raised key gets north out and the half with the slot gets south out.
+- Square: raised-key faces north out, slot faces south out.
+
+Fill every other hole first; a full set can be hard to open. Glue in every magnet; swallowed magnets are dangerous.

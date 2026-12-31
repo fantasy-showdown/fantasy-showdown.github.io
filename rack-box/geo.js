@@ -6,6 +6,22 @@ const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos
 const ZB = [38, 24, 10], LIPH = 2.5, LIPW = 1;
 const MAG_Y = [26, 82, 140, 196], KEY_Y = [54, 168], KEY_L = 16, MAG_X = [20, 48], KEY_X = 34, KEY_LX = 12;
 
+/* ---- the two box styles. fit = {...st.fit, style} ---- */
+export const fitOf = st => ({ ...st.fit, style: st.style === 'slim' ? 'slim' : 'classic' });
+const SLIM = { H: 41, WALL: 8.6, ZB: [27, 18.5, 10.2], LEAN: 35, LIP: 2.6, LIPW: 1.3, R: 15, SWEEP: 28.5, MAG_Y: [18, 32, 76], MAG_YF: [18, 32, 76, 100], KEY: 54, INS: 33.8 };
+export function slimTiers(tileT) {
+  const a = SLIM.LEAN * Math.PI / 180, S = Math.sin(a), C = Math.cos(a), T = S / C, slot = tileT + 0.6, out = [];
+  let x = SLIM.WALL + (SLIM.H - SLIM.ZB[0]) * T;
+  SLIM.ZB.forEach((z, i) => {
+    const ex = x + slot * C, ez = z + slot * S, rx = ex - SLIM.LIP * S, rz = ez + SLIM.LIP * C;
+    out.push({ x, z, ex, ez, rx, rz, fx: rx + SLIM.LIPW });
+    if (i < 2) x = rx + SLIM.LIPW + (rz - SLIM.ZB[i + 1]) * T;
+  });
+  return out;
+}
+// quarter size: the closed box is 2W wide, 2H tall, L long
+export const dims = fit => fit.style === 'slim' ? { W: Math.ceil((slimTiers(fit.tileT)[2].fx + SLIM.INS / 2 + 1.2) * 2) / 2, H: SLIM.H, wall: SLIM.WALL } : { W: H, H, wall: WALL };
+
 /* ---- tier positions ---- */
 export function tiers(tileT) {
   const slot = tileT + 0.6, out = [];
@@ -69,6 +85,45 @@ export function makeGeo(wasm) {
   const frame = (U, V, N, O) => [...U, 0, ...V, 0, ...N, 0, ...O, 1];
 
   /* ---- racks ---- */
+  function slimRack(fit) {
+    // One part, used four times: each joint face mates with its own mirror image end for end.
+    // The half nearer y=0 has the keys (north), the far half the slots (south).
+    const { W } = dims(fit), Q = SLIM, w = Q.WALL, h = Q.H, ts = slimTiers(fit.tileT), u = w / 2 + 0.1;
+    // outside corner: 45 degrees off the bed, then a curve, so it prints clean without supports
+    const c45 = Q.R * (1 - Math.SQRT1_2), corner = [[2 * c45, 0]];
+    const low = Array.from({ length: 13 }, (_, i) => { const a = Math.PI * (1 + i / 48); return [Q.R + Q.R * Math.cos(a), Q.R + Q.R * Math.sin(a)]; }); // from the side wall down
+    const pts = [[W, 0], [W, w], [ts[2].fx, w]];
+    for (let i = 2; i >= 0; i--) { const t = ts[i]; pts.push([t.fx, t.rz], [t.rx, t.rz], [t.ex, t.ez], [t.x, t.z]); }
+    pts.push([w, h], [0, h]);
+    const prof = cs([[...pts, ...low, ...corner]], 'NonZero');
+    const pr = (c, l) => c.extrude(l).transform(frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, l, 0]));
+    const sw = Q.SWEEP + h - w; // the end wall runs down at 45 degrees to the floor
+    const end = cs([[[W, 0], [W, w], [sw, w], [Q.SWEEP, h], [0, h], ...low, ...corner]], 'NonZero').offset(5, 'Round', 2, 48).offset(-5, 'Round', 2, 48).add(prof);
+    const zKey = [key(KEY_L, 0, u, Q.KEY, false)], zSlot = [key(KEY_L, fit.gap, u, L - Q.KEY, false)];
+    const d = fit.magD + 0.2, mz = fit.magH + 0.1, hole = (x, y) => Manifold.cylinder(mz + 1, d / 2, d / 2, 40).translate([x, y, -mz]);
+    const both = a => [...a, ...a.map(y => L - y)];
+    const zMag = [...both(Q.MAG_Y).map(y => hole(u, y)), ...[CAP / 2, L - CAP / 2].map(y => hole(20, y))], xMag = both(Q.MAG_YF).map(y => hole(u, y));
+    const flipZ = m => m.transform(frame([1, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, 0]));
+    const top = m => m.translate([0, 0, h]), front = m => toFront(m.translate([0, 0, W]));
+    const solid = Manifold.union([pr(prof, L), pr(end, CAP), pr(end, CAP).translate([0, L - CAP, 0]), ...zKey.map(top), ...zKey.map(front)]);
+    const cut = [...zMag.map(top), ...xMag.map(front), ...zSlot.map(m => top(flipZ(m))), ...zSlot.map(m => front(flipZ(m))),
+      edge(0.7, 'y', [W, L / 2, 0]), edge(0.7, 'y', [0, L / 2, h]), Manifold.sphere(1, 64).scale([3.2, 24, 6]).translate([0, L / 2, h])];
+    [0, L].forEach(y => cut.push(edge(2, 'z', [0, y, 0]), edge(2, 'x', [0, y, 0])));
+    return solid.subtract(Manifold.union(cut));
+  }
+  // what sits between the racks: a bag cradle or a tile tray, with end panels that fill the swept ends
+  function insert(st) {
+    const fit = fitOf(st), { W } = dims(fit), Q = SLIM, w = Q.WALL, h = Q.H, zb = w + 0.3, tall = 2 * h - 2 * w - 0.6, cw = Q.INS, x0 = W - cw / 2, y0 = CAP + 0.4, len = L - 2 * CAP - 0.8, t = 1.5;
+    const g = 0.4, sw = Q.SWEEP + h - w, k = g * Math.SQRT2, a = Q.SWEEP + k, b = sw + k, zt = zb + tall;
+    const half = [[b + zb - w, zb], [a, h], [b + zb - w, zt]];
+    let pan = cs([[...half, ...half.map(([x, z]) => [2 * W - x, z]).reverse()]], 'NonZero'); if (pan.area() < 0) pan = pan.mirror([1, 0]);
+    pan = pan.offset(-4.5, 'Round', 2, 48).offset(4.5, 'Round', 2, 48).add(cs([[...half, ...half.map(([x, z]) => [2 * W - x, z]).reverse()]], 'NonZero').intersect(cs([[[0, h - 9], [2 * W, h - 9], [2 * W, h + 9], [0, h + 9]]], 'NonZero')));
+    const slab = (ya, yb) => pan.extrude(yb - ya).transform(frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [0, yb, 0]));
+    let shell = box(x0, y0, zb, cw, len, tall);
+    if (st.insert.type === 'tray') shell = shell.subtract(box(x0 + t, y0 + t, zb + t, cw - 2 * t, len - 2 * t, tall)).subtract(Manifold.sphere(1, 64).scale([cw, 32, 24]).translate([W, L / 2, zt]));
+    else shell = shell.subtract(box(x0 + t, y0 + t, zb + t, cw - 2 * t, len - 2 * t, tall)).subtract(box(x0 - 1, y0 + 8, zb + 7, cw + 2, len - 16, tall));
+    return Manifold.union([shell, slab(1.6, CAP + 1), slab(L - CAP - 1, L - 1.6)]);
+  }
   function key(l, g, x, y, turned) {
     const h = KH + (g ? 0.35 : 0), p = [], w0 = 2.5 + g, w1 = 0.8 + g, l0 = l / 2 + g, l1 = l / 2 - 1.7 + g, y0 = -0.4;
     for (const [a, b, z] of [[w0, l0, y0], [w0, l0, 0], [w1, l1, h]]) for (const s of [-1, 1]) for (const t of [-1, 1]) {
@@ -104,15 +159,15 @@ export function makeGeo(wasm) {
       toFront(keySet(fit.gap).transform(frame([1, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, 0])).translate([0, 0, H])),
       edge(4, 'y', [0, L / 2, 0]), edge(0.5, 'y', [H, L / 2, 0]), edge(0.5, 'y', [0, L / 2, H])];
     [0, L].forEach(y => cut.push(edge(2.5, 'z', [0, y, 0]), edge(2.5, 'x', [0, y, 0])));
-    // fingernail notch on the front and back seams only, so it never cuts the top or bottom art
-    cut.push(odd ? Manifold.sphere(1, 48).scale([2.2, 14, 1.8]).translate([H, L / 2, 0]) : Manifold.sphere(1, 48).scale([1.8, 14, 2.2]).translate([0, L / 2, H]));
+    // finger scoop on the front and back seams only, so it never cuts the top or bottom art
+    cut.push(odd ? Manifold.sphere(1, 48).scale([6, 20, 3.2]).translate([H, L / 2, 0]) : Manifold.sphere(1, 48).scale([3.2, 20, 6]).translate([0, L / 2, H]));
     return solid.subtract(Manifold.union(cut));
   }
   let rackCache = { k: '', r: [] };
   function racks(fit) {
     const k = JSON.stringify(fit);
-    if (rackCache.k !== k) { rackCache.r.forEach(drop); rackCache = { k, r: [keep(buildRack(fit, false)), keep(buildRack(fit, true))] }; }
-    return i => rackCache.r[i % 2];
+    if (rackCache.k !== k) { rackCache.r.forEach(drop); rackCache = { k, r: fit.style === 'slim' ? [keep(slimRack(fit))] : [keep(buildRack(fit, false)), keep(buildRack(fit, true))] }; }
+    return i => rackCache.r[i % rackCache.r.length];
   }
 
   // rack k -> closed box: (x,z) -> (z, 2H-x), k times
@@ -126,13 +181,19 @@ export function makeGeo(wasm) {
     const R = [[m[0], m[1], m[2]], [m[4], m[5], m[6]], [m[8], m[9], m[10]]], t = [m[12], m[13], m[14]];
     return frame([R[0][0], R[1][0], R[2][0]], [R[0][1], R[1][1], R[2][1]], [R[0][2], R[1][2], R[2][2]], R.map(r => -(r[0] * t[0] + r[1] * t[1] + r[2] * t[2])));
   }
+  // rack k -> closed box. 0 front bottom, 1 front top, 2 back top, 3 back bottom
+  function placeM(st, k) {
+    const fit = fitOf(st); if (fit.style !== 'slim') return spinM(k);
+    const { W, H: h } = dims(fit);
+    return [frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]), frame([1, 0, 0], [0, -1, 0], [0, 0, -1], [0, L, 2 * h]), frame([-1, 0, 0], [0, 1, 0], [0, 0, -1], [2 * W, 0, 2 * h]), frame([-1, 0, 0], [0, -1, 0], [0, 0, 1], [2 * W, L, 0])][k];
+  }
   // side of the closed box: which racks it covers and its drawing frame (u right, v up, n outward)
-  const SIDES = {
-    front: { racks: [0, 1], f: frame([0, -1, 0], [0, 0, 1], [-1, 0, 0], [0, L / 2, H]) },
-    top: { racks: [1, 2], f: frame([0, -1, 0], [1, 0, 0], [0, 0, 1], [H, L / 2, 2 * H]) },
-    back: { racks: [2, 3], f: frame([0, 1, 0], [0, 0, 1], [1, 0, 0], [2 * H, L / 2, H]) },
-    bottom: { racks: [3, 0], f: frame([0, -1, 0], [-1, 0, 0], [0, 0, -1], [H, L / 2, 0]) },
-  };
+  const sidesOf = ({ W, H: h }) => ({
+    front: { racks: [0, 1], f: frame([0, -1, 0], [0, 0, 1], [-1, 0, 0], [0, L / 2, h]) },
+    top: { racks: [1, 2], f: frame([0, -1, 0], [1, 0, 0], [0, 0, 1], [W, L / 2, 2 * h]) },
+    back: { racks: [2, 3], f: frame([0, 1, 0], [0, 0, 1], [1, 0, 0], [2 * W, L / 2, h]) },
+    bottom: { racks: [3, 0], f: frame([0, -1, 0], [-1, 0, 0], [0, 0, -1], [W, L / 2, 0]) },
+  });
 
   /* ---- art: slot + parsed layers -> [{fil, c}] with c a 2D section in mm ---- */
   // layers: [{hex, contours, rule}] in paint order, y up
@@ -160,18 +221,18 @@ export function makeGeo(wasm) {
 
   /* ---- decorated racks: parts in rack frame ---- */
   function rackParts(st, arts) {
-    const base = racks(st.fit), res = [];
+    const fit = fitOf(st), slim = fit.style === 'slim', { W } = dims(fit), SIDES = sidesOf(dims(fit)), base = racks(fit), res = [];
     const layers = {};
     for (const side of ['top', 'bottom']) {
       const a = arts[side].slice();
       if (st.trim.on) {
-        const o = 6, w = st.trim.w, ring = CrossSection.square([L - 2 * o, 2 * H - 2 * o], true).subtract(CrossSection.square([L - 2 * o - 2 * w, 2 * H - 2 * o - 2 * w], true)).subtract(sum(a));
+        const o = slim ? 11 : 6, w = st.trim.w, ring = CrossSection.square([L - 2 * o, 2 * W - 2 * o], true).subtract(CrossSection.square([L - 2 * o - 2 * w, 2 * W - 2 * o - 2 * w], true)).subtract(sum(a));
         a.push({ fil: st.trim.color, c: ring });
       }
       layers[side] = a;
     }
     for (let k = 0; k < 4; k++) {
-      const inv = invM(spinM(k)), b = base(k), parts = [], cuts = [], ghosts = [];
+      const inv = invM(placeM(st, k)), b = base(k), parts = [], cuts = [], ghosts = [];
       for (const [side, d] of Object.entries(SIDES)) {
         if (!d.racks.includes(k)) continue;
         const place = c => c.extrude(INK + 1).translate([0, 0, -INK]).transform(d.f).transform(inv);
@@ -195,7 +256,8 @@ export function makeGeo(wasm) {
     return [...by.values()].map(p => ({ fil: p.fil, name: p.name, m: p.list.length > 1 ? Manifold.union(p.list) : p.list[0] }));
   }
   // racks 0 and 2 print on their floor, 1 and 3 on their back wall: the art side is always on the bed
-  const printM = k => k % 2 ? frame([0, 0, 1], [0, 1, 0], [-1, 0, 0], [H, 0, 0]) : frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]);
+  // (every slim rack prints on its floor)
+  const printM = (k, st) => k % 2 && !(st && st.style === 'slim') ? frame([0, 0, 1], [0, 1, 0], [-1, 0, 0], [H, 0, 0]) : frame([1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0]);
 
   /* ---- tiles: parts with z=0 at the back ---- */
   const rrect = (w, h, r) => CrossSection.square([w - 2 * r, h - 2 * r], true).offset(r, 'Round', 2, 24);
@@ -229,15 +291,16 @@ export function makeGeo(wasm) {
 
   /* ---- small test print: one strip from each kind of joint ---- */
   function testParts(st) {
-    const r = racks(st.fit)(0);
+    const fit = fitOf(st), r = racks(fit)(0);
+    if (fit.style === 'slim') { const cut = (y, n) => [{ fil: st.racks[0], name: n, m: r.intersect(box(-1, y, SLIM.H - 14, 27, 42, 30)).translate([0, -y, 14 - SLIM.H]) }]; return [cut(43, 'key half'), cut(L - 85, 'slot half')]; }
     return [[{ fil: st.racks[0], name: 'keys side', m: r.intersect(box(-1, -1, H - 14, H + 9, 33, 30)).translate([0, 0, 14 - H]) }],
       [{ fil: st.racks[0], name: 'slots side', m: r.intersect(box(H - 14, -1, -1, 20, 33, H + 0.98)).transform(frame([0, 0, 1], [0, 1, 0], [-1, 0, 0], [H, 0, 14 - H])) }]];
   }
 
-  return { begin, end, keep, art, rackParts, tileMaker, testParts, spinM, printM, frame, racks, Manifold, CrossSection, cs };
+  return { begin, end, keep, art, rackParts, insert, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
 }
 
-export const playM = (tileT, tier, j) => { // tile standing in a rack
-  const t = tiers(tileT)[tier];
-  return [0, 1, 0, 0, -SIN, 0, COS, 0, COS, 0, SIN, 0, t.x + 0.25 * COS - SIN * TH / 2, CAP + 0.9 + TW / 2 + j * 20.25, t.z + 0.25 * SIN + COS * TH / 2, 1];
+export const playM = (st, tier, j) => { // tile standing in a rack
+  const fit = fitOf(st), slim = fit.style === 'slim', t = (slim ? slimTiers : tiers)(fit.tileT)[tier], S = slim ? Math.sin(SLIM.LEAN * Math.PI / 180) : SIN, C = Math.sqrt(1 - S * S);
+  return [0, 1, 0, 0, -S, 0, C, 0, C, 0, S, 0, t.x + 0.25 * C - S * TH / 2, CAP + 0.9 + TW / 2 + j * 20.25, t.z + 0.25 * S + C * TH / 2, 1];
 };
