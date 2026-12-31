@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=13';
+import FONTS from './fonts.js?v=14';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -361,6 +361,9 @@ export function makeGeo(wasm) {
     const h = 19, out = [];
     if (pat.type === 'checker') { const cy = h / 2, nx = 2 * Math.round(w / cy / 2), cx = w / nx; for (let i = 0; i < nx; i++) out.push(CrossSection.square([cx - .1, cy], true).translate([-w / 2 + cx * (i + .5), (i % 2 ? .5 : -.5) * cy])); }
     else if (pat.type === 'diag') { const t = 9, n = Math.ceil((w + h) / t / 2) + 1; for (let i = -n; i <= n; i++) { const x = i * t * 2 - t / 2; out.push(new CrossSection([[[x - h / 2, -h / 2], [x - h / 2 + t, -h / 2], [x + h / 2 + t, h / 2], [x + h / 2, h / 2]]], 'NonZero')); } }
+    else if (pat.type === 'chevron') { // points run outward from the middle, which is what keeps the half turn true
+      const t = 8, k = h / 2; for (let x = w / 2 - t; x - k > (w > 180 ? 22 : 0); x -= 2 * t) out.push(...[1, -1].map(q => { const v = [[x - k, -k], [x + t - k, -k], [x + t, 0], [x + t - k, k], [x - k, k], [x, 0]].map(([a, b]) => [q * a, b]); return new CrossSection([q > 0 ? v : v.reverse()], 'NonZero'); }));
+    }
     else { const R = 6.5, n = 2 * Math.floor((w - 4) / 17 / 2) + 1, d = (w - 4) / n; for (let i = 0; i < n; i++) out.push(CrossSection.circle(R, 6).translate([(i - (n - 1) / 2) * d, 0])); }
     return CrossSection.union(out).intersect(CrossSection.square([w, h], true));
   }
