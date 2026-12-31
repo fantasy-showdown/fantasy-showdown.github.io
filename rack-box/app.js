@@ -1,8 +1,9 @@
-import Module from './manifold.js?v=8';
-import wasmB64 from './manifold-wasm.js?v=8';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=8';
-import { parseSVG } from './svg.js?v=8';
-import { SYMBOLS } from './symbols.js?v=8';
+import Module from './manifold.js?v=9';
+import wasmB64 from './manifold-wasm.js?v=9';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=9';
+import { parseSVG } from './svg.js?v=9';
+import { SYMBOLS } from './symbols.js?v=9';
+import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=9';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -26,8 +27,13 @@ const SLOTS = {
   cap: { label: 'the end caps', max: 140, r: 50 },
   j1: { label: 'Joker 1', max: 30, r: 14 }, j2: { label: 'Joker 2', max: 30, r: 14 }, tback: { label: 'Tile backs', max: 30, r: 14 },
 };
+function normTw(t, ok) {
+  t = t && typeof t === 'object' ? t : {}; const text = typeof t.text === 'string' ? t.text.slice(0, 40) : TW0.text, ov = {}, g = Number(t.gap);
+  Object.entries(t.ov && typeof t.ov === 'object' ? t.ov : {}).forEach(([i, v]) => { if (!/^\d{1,2}$/.test(i) || !v || typeof v !== 'object') return; const o = {}; if (v.c) o.c = ok(v.c, 'white'); if (v.l) o.l = ok(v.l, 'orange'); if (typeof v.sym === 'string' && v.sym) o.sym = v.sym; if (Object.keys(o).length) ov[i] = o; });
+  return { text, font: FONT_LIST.some(f => f.id === t.font) ? t.font : TW0.font, shape: SHAPES[t.shape] ? t.shape : TW0.shape, lay: LAYS[t.lay] ? t.lay : TW0.lay, color: ok(t.color, TW0.color), cols: (Array.isArray(t.cols) && t.cols.length ? t.cols : TW0.cols).slice(0, 4).map(c => ok(c, 'orange')), edge: !!t.edge, edgeColor: ok(t.edgeColor, TW0.edgeColor), dots: t.dots === undefined ? TW0.dots : !!t.dots, gap: Number.isFinite(g) ? Math.min(30, Math.max(2, g)) : TW0.gap, ov };
+}
 function normalize(s) { // fill gaps, drop unknown shapes, so older or hand-edited files still open
-  const d = clone(DEFAULT); if (!s || typeof s !== 'object') return d;
+  const d = clone(DEFAULT); if (!s || typeof s !== 'object') s = DEFAULT;
   const num = (v, a, b, f) => { v = Number(v); return Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : f; }, o = d;
   if (Array.isArray(s.palette) && s.palette.length) o.palette = s.palette.filter(p => p && /^[\w-]+$/.test(p.id) && /^#[0-9a-f]{6}$/i.test(p.hex)).map(p => ({ id: p.id, name: String(p.name || p.id).slice(0, 30), hex: p.hex.toLowerCase() }));
   if (!o.palette.length) o.palette = clone(PALETTE);
@@ -45,12 +51,12 @@ function normalize(s) { // fill gaps, drop unknown shapes, so older or hand-edit
   for (const k in SLOTS) {
     const a = (s.art && s.art[k]) || o.art[k], m = SLOTS[k], q = o.art[k];
     const map = {}; Object.entries(a.map || {}).forEach(([h, f]) => { if (/^#[0-9a-f]{6}$/i.test(h)) map[h] = f === 'none' ? 'none' : ok(f); });
-    o.art[k] = { kind: ['none', 'svg', 'text'].includes(a.kind) ? a.kind : 'none', svg: String(a.svg || ''), name: String(a.name || '').slice(0, 60), text: String(a.text || '').slice(0, 120), font: FONT_LIST.some(f => f.id === a.font) ? a.font : 'college', color: ok(a.color, q.color), size: num(a.size, 3, m.max, q.size), dx: num(a.dx, -m.r, m.r, 0), dy: num(a.dy, -m.r, m.r, 0), rot: num(a.rot, -180, 180, 0), flip: !!a.flip, map };
+    o.art[k] = { kind: ['none', 'svg', 'text', 'tiles'].includes(a.kind) ? a.kind : 'none', svg: String(a.svg || ''), name: String(a.name || '').slice(0, 60), text: String(a.text || '').slice(0, 120), font: FONT_LIST.some(f => f.id === a.font) ? a.font : 'college', color: ok(a.color, q.color), size: num(a.size, 3, m.max, q.size), dx: num(a.dx, -m.r, m.r, 0), dy: num(a.dy, -m.r, m.r, 0), rot: num(a.rot, -180, 180, 0), flip: !!a.flip, map, tw: normTw(a.tw, ok) };
   }
   return o;
 }
 let st = normalize((() => { try { return JSON.parse(localStorage.getItem(KEY)); } catch (e) { return null; } })());
-const ui = { close: 'caps', tab: 'box', side: 'top', joker: 'j1', view: 'box', plate: 0 };
+const ui = { close: 'caps', tab: 'box', side: 'top', joker: 'j1', chip: -1, view: 'box', plate: 0 };
 let undo = [], redo = [], last = JSON.stringify(st);
 function commit() { // call after every finished change
   const now = JSON.stringify(st); if (now === last) return;
@@ -74,9 +80,18 @@ const slotColors = s => s.kind === 'svg' ? [...new Set(parse(s.svg).layers.map(l
 function slotArt(k) {
   const s = st.art[k];
   if (s.kind === 'text' && s.text.trim()) return G.art(s, [{ contours: textContours(s.text, s.font), rule: 'NonZero', fil: s.color }], 'cap');
+  if (s.kind === 'tiles') return tilesArt(k);
   if (s.kind === 'svg') return G.art(s, parse(s.svg).layers.map(l => ({ ...l, fil: mapped(s, l.hex) })));
   return [];
 }
+const symArt = key => { const svg = SYMBOLS[key] ? SYMBOLS[key].svg : key[0] === '<' ? key : ''; return svg ? parse(svg).layers.map(l => ({ ...l, fil: nearest(l.hex) })) : []; };
+const TALL = k => SLOTS[k].cut ? .2 : SLOTS[k].max > 100 ? .6 : 1.3; // words stay inside this share of their width, so extra lines shrink to fit
+function tilesFit(k) { // layers plus the scale that makes them fit
+  const s = st.art[k], ls = tileLayers(s.tw, symArt, SLOTS[k].cut); if (!ls.length) return null; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  ls.forEach(l => l.contours.forEach(c => c.forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); })));
+  const w = x1 - x0, h = y1 - y0, q = Math.min(s.size / w, s.size * TALL(k) / h); return { ls, q, size: Math.max(w, h) * q };
+}
+function tilesArt(k) { if (!G) return []; const f = tilesFit(k); return f ? G.art({ ...st.art[k], size: f.size }, f.ls) : []; }
 const allArts = () => Object.fromEntries(Object.keys(SLOTS).map(k => [k, slotArt(k)]));
 
 /* ================= engine and scenes ================= */
@@ -251,7 +266,7 @@ const curSlot = () => ui.tab === 'box' ? ui.side : ui.tab === 'jokers' ? ui.joke
 
 function slotEditor(k) {
   const s = st.art[k], m = SLOTS[k], p = 'art.' + k + '.', r = s.kind === 'svg' ? parse(s.svg) : null;
-  let h = `<div class="acts"><button data-a="up" class="${s.kind === 'svg' ? '' : 'primary'}">Upload SVG</button><button data-a="paste">Paste SVG code</button><button data-a="text" aria-pressed="${s.kind === 'text'}">Text</button><button data-a="none" ${s.kind === 'none' ? 'disabled' : ''}>Clear</button></div><div id="pasteBox" hidden><textarea id="pasteTx" aria-label="SVG code" placeholder="&lt;svg …&gt;"></textarea><button data-a="usePaste">Use this SVG</button></div>`;
+  const acts = `<div class="acts"><button data-a="up" aria-pressed="${s.kind === 'svg'}">Upload SVG</button><button data-a="paste">Paste SVG code</button><button data-a="tiles" aria-pressed="${s.kind === 'tiles'}">Word tiles</button><button data-a="text" aria-pressed="${s.kind === 'text'}">Plain text</button><button data-a="none" ${s.kind === 'none' ? 'disabled' : ''}>Clear</button></div><div id="pasteBox" hidden><textarea id="pasteTx" aria-label="SVG code" placeholder="&lt;svg …&gt;"></textarea><button data-a="usePaste">Use this SVG</button></div>`; if (s.kind === 'tiles') return acts + tilesEditor(k, p); let h = acts;
   if (lib.logos.length) h += `<h3>My SVGs</h3><div class="syms">${lib.logos.map(l => `<button data-lib="${esc(l.id)}" title="${esc(l.name)}" aria-label="${esc(l.name)}" aria-pressed="${s.kind === 'svg' && s.svg === l.svg}">${img(l.svg)}</button>`).join('')}</div>`;
   h += `<h3>Symbols</h3><div class="syms">${Object.entries(SYMBOLS).map(([id, y]) => `<button data-sym="${id}" title="${y.name}" aria-label="${y.name}" aria-pressed="${s.kind === 'svg' && s.svg === y.svg}">${img(y.svg)}</button>`).join('')}</div>`;
   if (s.kind === 'none') return h;
@@ -266,6 +281,29 @@ function slotEditor(k) {
   }
   return h;
 }
+const chipsHtml = k => { const t = st.art[k].tw, cs = chars(t.text); let n = 0, line = 0; return cs.map(c => { const br = c.line !== line ? '<i class="br"></i>' : ''; line = c.line; if (c.blank) return br + '<i class="sp"></i>'; const o = t.ov[c.i] || {}, ink = o.l || t.cols[n++ % t.cols.length], bg = t.shape === 'none' || SLOTS[k].cut ? '' : `background:${fil(o.c || t.color).hex};color:${fil(ink).hex}`; return br + `<button class="chip" data-chip="${c.i}" aria-label="Tile ${esc(c.ch)}" aria-pressed="${ui.chip === c.i}" style="${bg}">${o.sym ? img(SYMBOLS[o.sym] ? SYMBOLS[o.sym].svg : o.sym) : esc(c.ch)}</button>`; }).join(''); };
+const under = k => SLOTS[k].cut ? null : k === 'top' ? st.racks[1] : k === 'bottom' ? st.racks[0] : k === 'cap' ? (isHid() ? st.hidden.color : st.caps.color) : st.tile;
+const tilesNote = k => { // print warnings that depend on the words
+  const f = tilesFit(k), t = st.art[k].tw, out = []; if (!f) return 'Type something to see it.'; const tall = f.q * (t.shape === 'none' ? 46 : 32); if (tall < (SLOTS[k].cut ? 4 : 3.5)) out.push(`Letters are only ${tall.toFixed(1)} mm tall and may print rough. Use fewer letters or a bigger size.`);
+  if (!SLOTS[k].cut) { const bg = under(k), solo = t.shape === 'none', bad = chars(t.text).filter(c => !c.blank).filter(c => { const o = t.ov[c.i] || {}, ink = o.l || inkOf(t, c.i), body = solo ? bg : o.c || t.color; return (!o.sym && ink === body) || (!solo && !t.edge && /top|bottom/.test(k) && body === bg); }); if (bad.length) out.push(`${bad.map(c => c.ch).join(', ')}: the color matches what is behind it, so it will not show.`); }
+  if (/top|bottom/.test(k)) { const set = new Set([...(k === 'top' ? [st.racks[1], st.racks[2]] : [st.racks[0], st.racks[3]]), ...(st.trim.on ? [st.trim.color] : []), ...slotArt(k).map(a => a.fil)]); if (set.size > 4) out.push(`This side uses ${set.size} filaments. One AMS holds 4, so reuse a color or two.`); }
+  return out.join(' ');
+};
+function tilesEditor(k, p) {
+  const s = st.art[k], t = s.tw, m = SLOTS[k], q = p + 'tw.', cut = m.cut, c = ui.chip, ch = c >= 0 && [...t.text][c], o = t.ov[c] || {};
+  let h = `<h3>Your words</h3><textarea id="${q}text" data-p="${q}text" aria-label="Your words" maxlength="40" style="min-height:58px">${esc(t.text)}</textarea><p class="note">Press Enter for a second line. Words shrink to fit.</p>`;
+  h += '<h3>Tiles</h3>' + seg('tws', Object.entries(SHAPES), t.shape) + '<div style="height:6px"></div>' + seg('twl', Object.entries(LAYS), t.lay) + sel(q + 'font', 'Font', FONT_LIST.map(f => [f.id, f.name]));
+  if (!cut) h += (t.shape !== 'none' ? `<div class="row"><span>Tile color</span><div class="w">${filBtn(`data-c="${q}color"`, t.color)}</div></div>` : '') + `<div class="row"><span>Letter colors</span><div class="w">${t.cols.map((x, i) => `<div class="lc">${filBtn(`data-c="${q}cols.${i}"`, x)}${t.cols.length > 1 ? `<button data-lcx="${i}" aria-label="Remove letter color ${i + 1}">✕</button>` : ''}</div>`).join('')}${t.cols.length < 4 ? '<button data-a="lcAdd">Add a color</button>' : ''}</div></div>`;
+  if (t.shape !== 'none') { if (t.shape !== 'round') h += check(q + 'dots', 'Dot under each letter'); if (!cut) h += check(q + 'edge', 'Outline around each tile') + (t.edge ? `<div class="row"><span>Outline</span><div class="w">${filBtn(`data-c="${q}edgeColor"`, t.edgeColor)}</div></div>` : ''); }
+  h += `<h3>Change one tile</h3><div class="chips" id="chips">${chipsHtml(k)}</div>`;
+  if (ch && ch.trim()) { h += `<div class="one"><b>${o.sym ? 'Picture tile' : 'Tile "' + esc(ch) + '"'}</b>`; if (!cut) h += (t.shape !== 'none' ? `<div class="row"><span>Tile</span><div class="w">${filBtn(`data-c="${q}ov.${c}.c"`, o.c || t.color)}</div></div>` : '') + (o.sym ? '' : `<div class="row"><span>Letter</span><div class="w">${filBtn(`data-c="${q}ov.${c}.l"`, o.l || inkOf(t, c))}</div></div>`);
+    h += `<p class="note">Swap the letter for a picture:</p><div class="syms">${Object.entries(SYMBOLS).filter(([id]) => id !== 'rummy').map(([id, y]) => `<button data-tsym="${id}" title="${y.name}" aria-label="${y.name}" aria-pressed="${o.sym === id}">${img(y.svg)}</button>`).join('')}${lib.logos.map(l => `<button data-tlib="${esc(l.id)}" title="${esc(l.name)}" aria-label="${esc(l.name)}" aria-pressed="${o.sym === l.svg}">${img(l.svg)}</button>`).join('')}</div><div class="acts"><button data-a="chipReset" ${Object.keys(o).length ? '' : 'disabled'}>Reset this tile</button></div></div>`; } else h += '<p class="note">Tap a tile to change its color or swap the letter for a picture.</p>';
+  h += '<h3>Size and place</h3>' + range(p + 'size', 'Width', 3, m.max, .5, 'mm') + range(q + 'gap', 'Spacing', 2, 30, 1, '') + range(p + 'dx', 'Left / right', -m.r, m.r, .5, 'mm') + range(p + 'dy', 'Down / up', -m.r, m.r, .5, 'mm') + range(p + 'rot', 'Turn', -180, 180, 1, 'degrees') + `<div class="acts"><button data-a="center">Center it</button>${k === 'top' || k === 'bottom' ? `<button data-a="copyTB">Copy to the ${k === 'top' ? 'bottom' : 'top'}</button>` : ''}</div><p class="note" id="twNote" style="color:var(--warn)">${tilesNote(k)}</p>`;
+  return h;
+}
+const inkOf = (t, i) => { let n = 0; for (const c of chars(t.text)) { if (c.i === i) break; if (!c.blank) n++; } return t.cols[n % t.cols.length]; };
+const pruneOv = t => Object.keys(t.ov).forEach(i => { if (!Object.keys(t.ov[i]).length) delete t.ov[i]; });
+function setTw(k, o) { Object.assign(st.art[k].tw, o); commit(); panel(); draw(); }
 function panel() {
   $('#tabs').innerHTML = TABS.map(([v, n]) => `<button role="tab" data-tab="${v}" aria-selected="${ui.tab === v}">${n}</button>`).join('');
   let h = ''; const t = ui.tab;
@@ -302,7 +340,7 @@ function setSlot(k, o) { Object.assign(st.art[k], o); commit(); panel(); draw();
 function useSVG(text, name, save) {
   const k = curSlot() || 'top', r = parse(text); if (r.err) return msg(r.err, 'bad');
   const s = st.art[k], was = s.kind, d = DEFAULT.art[k];
-  setSlot(k, { kind: 'svg', svg: text, name, map: {}, ...(was === 'text' || was === 'none' ? { size: k === 'band' ? 45 : SLOTS[k].max > 100 ? 70 : 16, dx: 0, dy: k === 'band' || k === 'tback' || !SLOTS[k].cut && SLOTS[k].max > 100 ? 0 : k[0] === 'j' ? 5 : d.dy } : {}) });
+  setSlot(k, { kind: 'svg', svg: text, name, map: {}, ...(was !== 'svg' ? { size: k === 'band' ? 45 : SLOTS[k].max > 100 ? 70 : 16, dx: 0, dy: k === 'band' || k === 'tback' || !SLOTS[k].cut && SLOTS[k].max > 100 ? 0 : k[0] === 'j' ? 5 : d.dy } : {}) });
   if (save) saveLogo(name, text); const n = slotColors(s).length;
   msg(`${name} is on ${SLOTS[k].label.toLowerCase()}. ` + (SLOTS[k].cut ? 'It is engraved here.' : `${n} color${n === 1 ? '' : 's'} matched to filament.`) + (r.warn.length ? ' ' + r.warn.join(' ') : ''), r.warn.length ? 'warn' : 'ok');
 }
@@ -314,20 +352,21 @@ async function readSvg(f) {
 
 /* color popover */
 let popFor = null;
+function ovColor(path) { const [, k, , , i, f] = path.split('.'), t = st.art[k].tw, o = t.ov[i] || {}; return o[f] || (f === 'c' ? t.color : inkOf(t, +i)); }
 function openPop(b) {
-  popFor = b; const p = $('#pop'), cur = b.dataset.c ? at(b.dataset.c.replace('*', '0')) : mapped(st.art[b.dataset.k], b.dataset.m);
+  popFor = b; const p = $('#pop'), cur = b.dataset.c ? (/\.ov\.\d+\./.test(b.dataset.c) ? ovColor(b.dataset.c) : at(b.dataset.c.replace('*', '0'))) : mapped(st.art[b.dataset.k], b.dataset.m);
   p.innerHTML = (b.dataset.none ? `<button class="fil wide" data-f="none" role="option" aria-selected="${cur === 'none'}"><i class="sw none"></i><span>Show what is under it</span></button>` : '') + st.palette.map(q => `<button class="fil" data-f="${q.id}" role="option" aria-selected="${cur === q.id}"><i class="sw" style="background:${q.hex}"></i><span>${esc(q.name)}</span></button>`).join('');
   p.hidden = false; const r = b.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight; p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px'; p.style.top = (r.bottom + h + 8 < innerHeight ? r.bottom + 4 : Math.max(8, r.top - h - 4)) + 'px';
   (p.querySelector('[aria-selected=true]') || p.firstChild).focus();
 }
 $('#pop').addEventListener('click', e => {
   const b = e.target.closest('[data-f]'); if (!b || !popFor) return; const v = b.dataset.f, d = popFor.dataset;
-  if (d.c === 'racks.*') st.racks = st.racks.map(() => v); else if (d.c) at(d.c, v); else st.art[d.k].map[d.m] = v;
+  if (d.c === 'racks.*') st.racks = st.racks.map(() => v); else if (d.c) { const o = d.c.match(/^art\.(\w+)\.tw\.ov\.(\d+)\./); if (o) { const w = st.art[o[1]].tw; w.ov[o[2]] = w.ov[o[2]] || {}; } at(d.c, v); } else st.art[d.k].map[d.m] = v;
   $('#pop').hidden = true; commit(); panel(); draw();
 });
 
 /* events */
-$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; ui.tab = b.dataset.tab; panel(); if (TABVIEW[ui.tab]) setView(TABVIEW[ui.tab], ui.tab === 'box'); });
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (!b) return; ui.tab = b.dataset.tab; ui.chip = -1; panel(); if (TABVIEW[ui.tab]) setView(TABVIEW[ui.tab], ui.tab === 'box'); });
 $('#views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) { msg(''); setView(b.dataset.view); } });
 $('#plateSel').addEventListener('change', e => { ui.plate = +e.target.value; draw(); });
 $('#flipv').addEventListener('click', () => { if (/tiles|backs/.test(ui.view)) return setView(ui.view === 'tiles' ? 'backs' : 'tiles'); if (ui.view === 'plates' || ui.view === 'box' || ui.view === 'open') cam.ph = Math.PI - cam.ph; else cam.th += Math.PI; render(); });
@@ -336,15 +375,18 @@ const P = $('#panel');
 P.addEventListener('input', e => {
   const p = e.target.dataset.p; if (e.target.dataset.ph) { st.palette[+e.target.dataset.ph].hex = e.target.value; return draw(1); }
   if (!p || e.target.type === 'checkbox' || e.target.tagName === 'SELECT') return;
-  if (e.target.tagName === 'TEXTAREA') { at(p, e.target.value); return draw(1); }
+  if (e.target.tagName === 'TEXTAREA') {
+    if (/tw\.text$/.test(p)) { const k = p.split('.')[1], t = st.art[k].tw; t.ov = shiftOv(t.ov, t.text, e.target.value); ui.chip = -1; const one = P.querySelector('.one'); if (one) one.remove(); at(p, e.target.value); $('#chips').innerHTML = chipsHtml(k); $('#twNote').textContent = tilesNote(k); return draw(1); }
+    at(p, e.target.value); return draw(1);
+  }
   const v = parseFloat(e.target.value); if (!Number.isFinite(v)) return; const c = Math.min(+e.target.max, Math.max(+e.target.min, v)); at(p, c);
-  P.querySelectorAll(`[data-p="${p}"]`).forEach(x => { if (x !== e.target) x.value = c; }); draw(1);
+  P.querySelectorAll(`[data-p="${p}"]`).forEach(x => { if (x !== e.target) x.value = c; }); if ($('#twNote') && /^art/.test(p)) $('#twNote').textContent = tilesNote(p.split('.')[1]); draw(1);
 });
 P.addEventListener('change', e => {
   const d = e.target.dataset, p = d.p; if (d.pn) { st.palette[+d.pn].name = e.target.value.trim() || 'Filament'; commit(); return panel(); }
   if (d.ph) { commit(); return panel(); } if (!p) return;
   if (e.target.type === 'checkbox') { at(p, e.target.checked); commit(); panel(); return draw(); }
-  if (e.target.tagName === 'SELECT') { at(p, /font$/.test(p) ? e.target.value : +e.target.value); commit(); return draw(); }
+  if (e.target.tagName === 'SELECT') { at(p, /font$/.test(p) ? e.target.value : +e.target.value); commit(); if ($('#twNote')) panel(); return draw(); }
   if (e.target.type === 'number') e.target.value = at(p); commit();
 });
 P.addEventListener('click', e => {
@@ -354,8 +396,12 @@ P.addEventListener('click', e => {
   if (d.hs) { st.hidden.style = d.hs; commit(); panel(); return ui.view === 'box' || ui.view === 'plates' ? draw() : setView('box', true); }
   if (d.close) { ui.close = d.close; return panel(); }
   if (d.ins) { st.insert.type = d.ins; if (d.ins === 'bucket') st.caps.on = true; commit(); panel(); return setView('open', ui.view !== 'open'); }
-  if (d.side) { ui.side = d.side; panel(); return setView('box', true); } if (d.joker) { ui.joker = d.joker; return panel(); }
+  if (d.side) { ui.side = d.side; ui.chip = -1; panel(); return setView('box', true); } if (d.joker) { ui.joker = d.joker; ui.chip = -1; return panel(); }
   if (d.c || d.m) return openPop(b);
+  if (d.tws) { const t = st.art[k].tw, o = { shape: d.tws }, bg = under(k); if (d.tws === 'none' && bg) { o.cols = t.cols.filter(c => c !== bg); if (o.cols.length < t.cols.length && !o.cols.includes(t.color) && t.color !== bg) o.cols.push(t.color); if (!o.cols.length) o.cols = [st.palette.find(q => q.id !== bg).id]; } return setTw(k, o); } if (d.twl) return setTw(k, { lay: d.twl });
+  if (d.chip) { ui.chip = ui.chip === +d.chip ? -1 : +d.chip; panel(); const f = P.querySelector(`[data-chip="${d.chip}"]`); return f && f.focus({ preventScroll: true }); }
+  if (d.lcx) return setTw(k, { cols: st.art[k].tw.cols.filter((_, i) => i !== +d.lcx) });
+  if (d.tsym || d.tlib) { const t = st.art[k].tw, l = d.tlib && lib.logos.find(x => x.id === d.tlib), v = d.tsym || (l && l.svg); if (!v) return; const o = t.ov[ui.chip] = t.ov[ui.chip] || {}; if (o.sym === v) delete o.sym; else o.sym = v; pruneOv(t); return setTw(k, {}); }
   if (d.sym) { useSVG(SYMBOLS[d.sym].svg, SYMBOLS[d.sym].name); if (SYMBOLS[d.sym].size && /top|bottom/.test(k)) setSlot(k, { size: SYMBOLS[d.sym].size, dx: 0, dy: 0 }); return; } if (d.lib) { const l = lib.logos.find(x => x.id === d.lib); return l && useSVG(l.svg, l.name); }
   if (d.px) { const id = st.palette[+d.px].id; st.palette.splice(+d.px, 1); st = normalize(st); commit(); panel(); return draw(); }
   switch (d.a) {
@@ -363,6 +409,10 @@ P.addEventListener('click', e => {
     case 'paste': $('#pasteBox').hidden = !$('#pasteBox').hidden; if (!$('#pasteBox').hidden) $('#pasteTx').focus(); return;
     case 'usePaste': return useSVG($('#pasteTx').value.trim(), 'Pasted SVG', true);
     case 'text': { const s = st.art[k]; if (s.kind === 'text') return; const def = DEFAULT.art[k]; return setSlot(k, { kind: 'text', text: s.text || 'W', size: k === 'band' ? 14 : SLOTS[k].cut ? 9 : SLOTS[k].max > 100 ? 58 : 11, dx: 0, dy: k === 'band' ? 0 : SLOTS[k].cut ? (slim() ? -14 : -26) : k[0] === 'j' ? 5 : 0, rot: 0 }); }
+    case 'tiles': { if (st.art[k].kind === 'tiles') return; ui.chip = -1; const big = SLOTS[k].max > 100, cut = SLOTS[k].cut; setSlot(k, { kind: 'tiles', size: k === 'band' ? 58 : cut ? 110 : k === 'cap' ? 60 : big ? 165 : 16, dx: 0, dy: cut && k !== 'band' ? (slim() ? -14 : -26) : k[0] === 'j' ? 5 : 0, rot: 0, flip: false }); const tx = $(`[id="art.${k}.tw.text"]`); if (innerWidth <= 900) { const y = tx.getBoundingClientRect().top - $('.stagebox').offsetHeight - 40; scrollBy({ top: y }); } return msg('Type your words, then tap a tile to change just that one.', 'ok'); }
+    case 'lcAdd': { const t = st.art[k].tw, next = st.palette.find(q => !t.cols.includes(q.id) && q.id !== t.color) || st.palette[0]; return setTw(k, { cols: [...t.cols, next.id] }); }
+    case 'chipReset': delete st.art[k].tw.ov[ui.chip]; return setTw(k, {});
+    case 'copyTB': { const o = k === 'top' ? 'bottom' : 'top'; st.art[o] = clone(st.art[k]); commit(); draw(); return msg(`Copied to the ${o}.`, 'ok'); }
     case 'none': return setSlot(k, { kind: 'none' });
     case 'center': return setSlot(k, { dx: 0, dy: 0 });
     case 'copyJ': { const o = ui.joker === 'j1' ? 'j2' : 'j1'; st.art[o] = clone(st.art[ui.joker]); commit(); draw(); return msg('Copied.', 'ok'); }
