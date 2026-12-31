@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=17';
+import FONTS from './fonts.js?v=18';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -7,7 +7,7 @@ const ZB = [38, 24, 10], LIPH = 2.5, LIPW = 1;
 const MAG_Y = [26, 82, 140, 196], KEY_Y = [54, 168], KEY_L = 16, MAG_X = [20, 48], KEY_X = 34, KEY_LX = 12;
 
 /* ---- the two box styles. fit = {...st.fit, style} ---- */
-export const fitOf = st => { const slim = st.style === 'slim'; if (slim && st.hidden && st.hidden.on) return { ...st.fit, magH: Math.min(3, st.fit.magH), style: 'slim', wide: false, caps: false, joint: false, hide: st.hidden.style, flutes: !!st.hidden.flutes }; const caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
+export const fitOf = st => { const slim = st.style === 'slim'; if (slim && st.hidden && st.hidden.on) return { ...st.fit, magH: Math.min(3, st.fit.magH), style: 'slim', wide: false, caps: false, joint: false, hide: st.hidden.style, tall: st.hidden.style === 'panel' && !!st.sidePat && st.sidePat.type === 'edge', flutes: !!st.hidden.flutes }; const caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
 export const CAP_D = 30; // how far an end cap reaches over the racks
 const SLIM = { H: 41, WALL: 8.6, ZB: [27, 18.5, 10.2], LEAN: 35, LIP: 2.6, LIPW: 1.3, R: 15, SWEEP: 28.5, MAG_Y: [18, 32, 76], MAG_YF: [18, 32, 76, 100], KEY: 54, INS: 33.8, WIDE: 53.8, CAPMAG: [20, 27] };
 export function slimTiers(tileT) {
@@ -121,7 +121,7 @@ export function makeGeo(wasm) {
   }
   /* ---- hidden magnets: pockets loaded from a surface, then covered by a glued-in piece ----
      Everything here is in the rack frame and mirrors end for end, so all four racks stay identical. */
-  const ENDT = 2, SIDET = 1.6, BACKT = 1.2, SKIN = 0.5, SIDEY = [55, L - 55], PEGY = [46, 64, L - 64, L - 46], mirY = m => m.transform(frame([1, 0, 0], [0, -1, 0], [0, 0, 1], [0, L, 0]));
+  const EDGE = 5, ENDT = 2, SIDET = 1.6, BACKT = 1.2, SKIN = 0.5, SIDEY = [55, L - 55], PEGY = [46, 64, L - 64, L - 46], mirY = m => m.transform(frame([1, 0, 0], [0, -1, 0], [0, 0, 1], [0, L, 0]));
   const rectc = (x0, x1, y0, y1) => cs([[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]], 'NonZero');
   const bandish = fit => fit.hide === 'stripe' || fit.hide === 'panel', BH = fit => fit.hide === 'panel' ? 12 : 9.5; // half height of the side strip
   function endFace(fit) { // full end shape in box coordinates (x, z)
@@ -134,7 +134,7 @@ export function makeGeo(wasm) {
   }
   function sideFace(fit) { // half shapes on the back wall, as (y, z)
     const h = SLIM.H;
-    if (fit.hide === 'panel') return rectc(ENDT + 0.1, L - ENDT - 0.1, h - 12, h);
+    if (fit.hide === 'panel') return rectc(ENDT + 0.1, L - ENDT - 0.1, fit.tall ? SLIM.R : h - 12, h); // tall: covers the whole flat side
     if (fit.hide === 'stripe') return rectc(0.6, L - 0.6, h - 9.5, h);
     const one = y => fit.hide === 'bars' ? CrossSection.square([60, 24], true).offset(6, 'Round', 2, 48).translate([y, h]).intersect(rectc(0, L, 0, h)) : cs([[[y - 28, h], [y - 8, h - 20], [y + 8, h - 20], [y + 28, h]]], 'NonZero');
     return one(SIDEY[0]).add(one(SIDEY[1]));
@@ -166,13 +166,16 @@ export function makeGeo(wasm) {
     if (fit.hide === 'inside') { out.back = Manifold.cube([11.4, L - 2 * CAP - 1, BACKT]).translate([0, CAP + 0.5, 0]).transform(backShift()); return out; }
     out.side = Manifold.union([alongX(sideFace(fit).intersect(rectc(0, L, 0, h - g)), 0, SIDET), ...sidePegs(1.4, 1.7)]).subtract(scoop());
     const panel = fit.hide === 'panel', scol = out.sideFil = panel ? st.hidden.side : col; out.sideInk = [];
-    const sp = bandish(fit) && st.sidePat && st.sidePat.type !== 'none' ? st.sidePat : null, clean = c => c.offset(-0.35, 'Miter').offset(0.35, 'Miter');
+    const sp = bandish(fit) && st.sidePat && st.sidePat.type !== 'none' && (panel || st.sidePat.type !== 'edge') ? st.sidePat : null, edgeW = Math.min(3, Math.max(1.5, st.trim ? st.trim.w : 2.5)), clean = c => c.offset(-0.35, 'Miter').offset(0.35, 'Miter');
     if (sp || panel) {
-      const el = d => CrossSection.circle(1, 96).scale([24 + d * 1.5, 6 + d]), fr2 = frame([0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, L / 2, h]), ls = [], flow = panel && st.hidden.ring !== 'double'; // flow: the lines run straight into a ring at the lip of the notch
+      const el = d => CrossSection.circle(1, 96).scale([24 + d * 1.5, 6 + d]), fr2 = frame([0, 1, 0], [0, 0, 1], [-1, 0, 0], [0, L / 2, h]), ls = [], flow = panel && /flow|deep/.test(st.hidden.ring), bare = panel && st.hidden.ring === 'none'; // flow: the lines run straight into a ring at the lip of the notch
       if (flow) ls.push([st.sidePat.color, el(2.8)]);
-      else if (panel) ls.push([st.sidePat.color, el(3.4).subtract(el(1.3))], [col, el(5.2).subtract(el(3.4)).add(el(1.3))]); // ring around the finger notch
+      else if (panel && !bare) ls.push([st.sidePat.color, el(3.4).subtract(el(1.3))], [col, el(5.2).subtract(el(3.4)).add(el(1.3))]); // ring around the finger notch
       else if (sp.type === 'pin') ls.push([sp.color, el(3.2)]);
-      if (sp) ls.push([sp.color, stripePat(sp, L + 2).subtract(flow ? el(sp.type === 'pin' ? 2.8 : 5) : panel ? el(sp.type === 'pin' ? 5.2 : 7) : sp.type === 'pin' ? el(3.2) : notch())]);
+      if (sp && sp.type === 'edge') { // a frame line that follows the edges of the long side
+        const w = L - 2 * (ENDT + 0.1) - 2 * EDGE, t = 2 * (h - SLIM.R) - 5, rr = d => CrossSection.square([w - 2 * d - 8, t - 2 * d - 8], true).offset(4, 'Round', 2, 48);
+        ls.push([sp.color, rr(0).subtract(rr(edgeW))]);
+      } else if (sp) ls.push([sp.color, stripePat(sp, L + 2).subtract(bare ? empty() : flow ? el(sp.type === 'pin' ? 2.8 : 5) : panel ? el(sp.type === 'pin' ? 5.2 : 7) : sp.type === 'pin' ? el(3.2) : notch())]);
       const by = new Map(); ls.forEach(([fil, c]) => { if (fil !== scol) by.set(fil, by.has(fil) ? by.get(fil).add(c) : c); });
       const cut = [...by].map(([fil, c]) => ({ fil, p: clean(c).extrude(INK + 1).translate([0, 0, -INK]).transform(fr2) }));
       if (flow && st.hidden.ring === 'deep') cut.forEach(a => { if (a.fil === st.sidePat.color) a.p = a.p.add(el(2.8).extrude(SIDET + 1).translate([0, 0, -SIDET]).transform(fr2)); }); // solid through the strip
@@ -180,7 +183,7 @@ export function makeGeo(wasm) {
     }
     const f = endFace(fit), one = Manifold.union([alongY(f.intersect(rectc(0, W - g, 0, h - g)), 0, ENDT), ...endPegs(fit, 1.5, 1.8)]).subtract(Manifold.union(panel ? [edge(1.2, 'z', [0, 0, 0]), edge(1.2, 'x', [0, 0, 0])] : [box(-9, -9, -9, 1, 1, 1)]));
     if (sp && sp.color !== col) { // the logo keeps a plain panel around it
-      let c = stripePat(sp, panel ? 2 * W + 2 : 2 * W - 1.2); const framed = panel && st.hidden.ring !== 'double' && st.art.cap.kind === 'mono' && (st.art.cap.mono.frame !== 'none' || st.art.cap.mono.style === 'seal'); if (art.length && framed) c = c.subtract(sum(art).hull()); else if (art.length) { const b = sum(art).bounds(); c = c.subtract(CrossSection.square([b.max[0] - b.min[0] + 7, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); }
+      const O = outline(fit).translate([-W, -h]); let c = sp.type === 'edge' ? O.offset(-EDGE - 1, 'Round', 2, 64).subtract(O.offset(-EDGE - 1 - edgeW, 'Round', 2, 64)) : stripePat(sp, panel ? 2 * W + 2 : 2 * W - 1.2); const framed = panel && st.hidden.ring !== 'double' && st.art.cap.kind === 'mono' && (st.art.cap.mono.frame !== 'none' || st.art.cap.mono.style === 'seal'); if (sp.type === 'edge') { if (art.length) c = c.subtract(sum(art).offset(2, 'Round', 2, 24)); } else if (art.length && framed) c = c.subtract(sum(art).hull()); else if (art.length) { const b = sum(art).bounds(); c = c.subtract(CrossSection.square([b.max[0] - b.min[0] + 7, 30], true).translate([(b.min[0] + b.max[0]) / 2, 0])); }
       c = c.offset(-0.35, 'Miter').offset(0.35, 'Miter'); if (!c.isEmpty()) art = [...art, { fil: sp.color, c }];
     }
     const fr = frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, 0, h]), pr = art.filter(a => a.fil !== col).map(a => ({ fil: a.fil, p: a.c.extrude(INK + 1).translate([0, 0, -INK]).transform(fr) }));
