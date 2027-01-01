@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=30';
+import FONTS from './fonts.js?v=31';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -592,7 +592,11 @@ export function makeGeo(wasm) {
       const cv = ins ? cov.back.intersect(box(-5, 9.5, 20, 30, 21.6, 30)).transform(invM(backShift())) : cov.ends[0][0].m.intersect(box(W - 39.9, -1, low + 0.1, 41, 15, 30)).transform(standM(st));
       const near = r.intersect(b).translate([ins ? 1 : 40 - W, 1, -low]), far = mirY(r).intersect(b).translate([ins ? 1 : 40 - W, 1, -low]), zero = m => { const q = m.boundingBox(); return m.translate([-q.min[0], -q.min[1], -q.min[2]]); };
       const mir = m => zero(m.transform(frame([-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0])));
-      return [[{ fil: st.racks[0], name: 'key half corner', m: zero(near) }], [{ fil: st.racks[0], name: 'slot half corner', m: mir(far) }], [{ fil: st.hidden.color, name: 'cover', m: zero(cv) }], [{ fil: st.hidden.color, name: 'cover, mirrored', m: ins ? zero(cv) : mir(cv) }]];
+      const seam = []; if (ins && seamOf(st) && st.seam.up === 'insert') { // the two end corners that meet at the upright seam, each with a short strip. All one color, so the test needs no swaps
+        const R = r.subtract(seamInserts(st, true)), c = box(W - 13, -1, SLIM.H - 20, 14, 10.5, 30), flat = frame([0, 0, -1], [0, 1, 0], [1, 0, 0], [0, 0, 0]), [s1, s2] = seamInserts(st).map(m => m.intersect(box(0, -1, SLIM.H - 20, 200, L + 2, 30)).transform(flat)), one = (name, m) => [{ fil: st.racks[0], name, m }];
+        seam.push(one('end seam corner', zero(R.intersect(c))), one('end seam corner, mirrored', mir(mirY(R).intersect(c))), one('end seam strip', zero(s1)), one('end seam strip, mirrored', zero(s2)));
+      }
+      return [[{ fil: st.racks[0], name: 'key half corner', m: zero(near) }], [{ fil: st.racks[0], name: 'slot half corner', m: mir(far) }], [{ fil: st.hidden.color, name: 'cover', m: zero(cv) }], [{ fil: st.hidden.color, name: 'cover, mirrored', m: ins ? zero(cv) : mir(cv) }], ...seam];
     }
     if (fit.style === 'slim') { const cut = (y, n) => [{ fil: st.racks[0], name: n, m: r.intersect(box(-1, y, SLIM.H - 14, 27, 42, 30)).translate([0, -y, 14 - SLIM.H]) }]; const list = [cut(43, 'key half'), cut(L - 85, 'slot half')]; if (fit.caps) list.push([{ fil: st.racks[0], name: 'cap magnet hole', m: r.intersect(box(10, -1, 15, 20, 9.9, 24)).transform(frame([1, 0, 0], [0, 0, -1], [0, 1, 0], [-10, -15, 8.9])) }]); return list; }
     return [[{ fil: st.racks[0], name: 'keys side', m: r.intersect(box(-1, -1, H - 14, H + 9, 33, 30)).translate([0, 0, 14 - H]) }],

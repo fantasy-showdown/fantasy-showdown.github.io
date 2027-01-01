@@ -1,10 +1,10 @@
-import Module from './manifold.js?v=30';
-import wasmB64 from './manifold-wasm.js?v=30';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=30';
-import { parseSVG } from './svg.js?v=30';
-import { SYMBOLS } from './symbols.js?v=30';
-import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=30';
-import { MSTYLES, MFRAMES, MWHO, MONO0, monoLayers, letters } from './mono.js?v=30';
+import Module from './manifold.js?v=31';
+import wasmB64 from './manifold-wasm.js?v=31';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=31';
+import { parseSVG } from './svg.js?v=31';
+import { SYMBOLS } from './symbols.js?v=31';
+import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=31';
+import { MSTYLES, MFRAMES, MWHO, MONO0, monoLayers, letters } from './mono.js?v=31';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -24,7 +24,7 @@ const PATS = { none: 'None', chevron: 'Chevrons', checker: 'Checkerboard', diag:
 const TOPS = { none: 'Border only', chevron: 'Chevrons', herring: 'Herringbone', points: 'Game board', diamond: 'Diamonds', sun: 'Sunburst', deco: 'Deco fans', checker: 'Checkers', hex: 'Hexagons', stripes: 'Club stripes', frames: 'Frames', diag: 'Diagonal' };
 const BORDERS = { line: 'Line', double: 'Double line', notch: 'Notched corners', round: 'Round corners' }, EDGEN = { crisp: 'Crisp', soft: 'Soft', round: 'Round' };
 const thumbs = {}, thumb = (t, bg0, c0, bd0) => { if (!G) return ''; if (thumbs[t] === undefined) { G.begin(); try { thumbs[t] = G.patThumb(t); } catch (e) { thumbs[t] = ''; } G.end(); } const bg = fil(bg0 || (st.face.on ? st.face.color : st.racks[1])).hex, c = fil(c0 || st.pat.color).hex; return `<svg viewBox="0 0 200 116" aria-hidden="true"><rect width="200" height="116" rx="5" fill="${bg}"/><rect x="3" y="3" width="194" height="110" fill="none" stroke="${c0 ? (bd0 ? c : bg) : st.trim.on ? fil(st.trim.color).hex : bg}" stroke-width="2"/><path fill="${c}" fill-rule="evenodd" d="${thumbs[t]}"/></svg>`; };
-const UPS = { color: 'Printed in color', insert: 'Slide-in strip', press: 'Pressed in' };
+const UPS = { insert: 'Slide-in strip', color: 'Printed in color', press: 'Pressed in' };
 const ENDS = { same: 'Match the sides', edge: 'Frame', pin: 'Pinstripes', both: 'Frame + pinstripes', rim: 'Tray border', chevron: 'Chevrons', herring: 'Herringbone', diamond: 'Diamonds', checker: 'Checkerboard', diag: 'Diagonal', hex: 'Hexagons', none: 'No lines' };
 const SPLITS = { tb: 'Top and bottom', diag: 'Checkered trays' };
 const LAYT = { classic: 'Classic', frame: 'Framed', card: 'Playing card', badge: 'Cut-out', band: 'Color band' }, TEDGE = { soft: 'Soft', round: 'Round', clip: 'Clipped' }, SUIT0 = ['circle', 'diamond', 'triangle', 'square'];
@@ -34,7 +34,7 @@ const slot = o => ({ kind: 'none', svg: '', name: '', text: '', font: 'college',
 const star = (a, b) => ({ kind: 'svg', svg: SYMBOLS.star.svg, name: 'Smiling star', size: 16, dy: 5, map: { '#f6d02c': a, '#1b1b1d': b } });
 const DEFAULT = {
   v: 5, name: 'Weinberg Workshop 2027', style: 'slim', hidden: { on: true, style: 'hex', color: 'orange', flutes: false, side: 'burg' }, insert: { type: 'bucket', color: 'orange' }, caps: { on: true, color: 'orange', joint: false }, band: { on: false, color: 'orange', w: 65, gap: 0.35 }, palette: PALETTE, racks: ['burg', 'burg', 'burg', 'burg'], tile: 'white', suits: ['black', 'red', 'blue', 'orange'],
-  trim: { on: true, color: 'orange', w: 4, mid: false, midW: 14 }, pat: { type: 'none', color: 'white', size: 14 }, sidePat: { type: 'none', color: 'black', size: 12 }, seam: { on: false, w: 2, up: 'color' }, duo: { on: false, color: 'cream', split: 'tb' }, endPat: { type: 'same' }, tileBack: { on: false, color: 'purple', mm: 2 }, backPat: { type: 'none', color: 'white', size: 5, border: true }, paint: 'none', face: { on: false, color: 'burg' }, num: { font: 'bold', size: 10, pips: true }, fit: { tileT: 5, magD: 6, magH: 3, gap: 0.25 }, perPlate: 2,
+  trim: { on: true, color: 'orange', w: 4, mid: false, midW: 14 }, pat: { type: 'none', color: 'white', size: 14 }, sidePat: { type: 'none', color: 'black', size: 12 }, seam: { on: false, w: 2, up: 'insert' }, duo: { on: false, color: 'cream', split: 'tb' }, endPat: { type: 'same' }, tileBack: { on: false, color: 'purple', mm: 2 }, backPat: { type: 'none', color: 'white', size: 5, border: true }, paint: 'none', face: { on: false, color: 'burg' }, num: { font: 'bold', size: 10, pips: true }, fit: { tileT: 5, magD: 6, magH: 3, gap: 0.25 }, perPlate: 2,
   art: {
     top: slot({ kind: 'text', text: 'W', size: 58 }), bottom: slot({ size: 58 }), front: slot({ kind: 'text', text: 'WEINBERG WORKSHOP 2027', size: 9, dy: -14 }), back: slot({ size: 40, dy: 0 }), band: slot({ kind: 'text', text: 'WEINBERG', size: 14 }), cap: slot({ kind: 'text', text: 'W', size: 38, color: 'white' }),
     j1: slot(star('black', 'none')), j2: slot(star('red', 'none')), tback: slot({ kind: 'text', text: 'W', size: 11, color: 'burg' }),
@@ -75,7 +75,7 @@ function normalize(s) { // fill gaps, drop unknown shapes, so older or hand-edit
   o.endPat = { type: s.endPat && (ENDS[s.endPat.type]) ? s.endPat.type : 'same' };
   if (s.sidePat) o.sidePat = { type: PATS[s.sidePat.type] || /^(pin|edge|both|eye|rim|loop)$/.test(s.sidePat.type) ? s.sidePat.type : 'none', color: ok(s.sidePat.color, 'black'), size: num(s.sidePat.size, 6, 30, 12) }; else o.sidePat.color = ok('black');
   if (s.num) o.num = { font: FONT_LIST.some(f => f.id === s.num.font) ? s.num.font : 'bold', size: num(s.num.size, 7, 13, 10), pips: s.num.pips !== false, lay: LAYT[s.num.lay] ? s.num.lay : 'classic', pipSize: num(s.num.pipSize, 3.5, 8, 4.6), shapes: [0, 1, 2, 3].map(i => { const v = (s.num.shapes || [])[i]; return typeof v === 'string' && (SUITS[v] || v[0] === '<') ? v : SUIT0[i]; }) };
-  if (s.seam) o.seam = { on: !!s.seam.on && o.style === 'slim' && o.hidden.on && /panel|inside/.test(o.hidden.style), w: num(s.seam.w, 1, 4, 2), up: UPS[s.seam.up] ? s.seam.up : 'color' };
+  if (s.seam) o.seam = { on: !!s.seam.on && o.style === 'slim' && o.hidden.on && /panel|inside/.test(o.hidden.style), w: num(s.seam.w, 1, 4, 2), up: UPS[s.seam.up] ? s.seam.up : 'insert' };
   if (s.duo) o.duo = { on: !!s.duo.on, color: ok(s.duo.color, 'cream'), split: SPLITS[s.duo.split] ? s.duo.split : 'tb' };
   if (s.tileBack) o.tileBack = { on: !!s.tileBack.on, color: ok(s.tileBack.color, 'purple'), mm: num(s.tileBack.mm, 1, 3.6, 2) };
   if (s.backPat) o.backPat = { type: TOPS[s.backPat.type] ? s.backPat.type : 'none', color: ok(s.backPat.color, 'white'), size: num(s.backPat.size, 3, 12, 5), border: s.backPat.border !== false };
