@@ -1,5 +1,5 @@
 // Monogram maker. Everything is drawn around (0,0) inside a circle of radius 50, y up; the caller scales it.
-import { textContours, bounds } from './geo.js?v=26';
+import { textContours, bounds } from './geo.js?v=27';
 export const MSTYLES = { classic: 'Classic', block: 'Even', round: 'Circle', split: 'Split name', seal: 'Seal' };
 export const MFRAMES = { ring: 'Ring', double: 'Double ring', diamond: 'Diamond', none: 'None' };
 export const MWHO = { family: 'Family', couple: 'Couple', person: 'One person' };
