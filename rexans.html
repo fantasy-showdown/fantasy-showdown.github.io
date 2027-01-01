@@ -1793,9 +1793,9 @@ async function renderBets(fromCache){
 /* ============================== boot ============================== */
 
 /* ---- the real ESPN league matchup: Week 17 starters, matched to ESPN players by last name + NFL team ---- */
-const LINEUPS = { A:{name:'The Rexans', players:[['Herbert','LAC','QB'],['Cook','BUF','RB'],['Pollard','TEN','RB'],['Flowers','BAL','WR'],['Moore','BUF','WR'],['Barner','SEA','TE'],['Estime','NO','RB'],['D/ST','JAX','D/ST'],['McLaughlin','TB','K']]},
+const LINEUPS = { A:{name:'The Rexans', players:[['Herbert','LAC','QB'],['Cook','BUF','RB'],['Pollard','TEN','RB'],['Flowers','BAL','WR'],['Moore','BUF','WR'],['Barner','SEA','TE'],['Diggs','WSH','WR'],['D/ST','JAX','D/ST'],['McLaughlin','TB','K']]},
                   B:{name:'3rd and Lang', players:[['Lawrence','JAX','QB'],['Williams','DAL','RB'],['Hubbard','CAR','RB'],['Odunze','CHI','WR'],['Washington','JAX','WR'],['Henry','NE','TE'],['Lamb','DAL','WR'],['D/ST','CLE','D/ST'],['Sanders','NYJ','K']]} };
-function findPlayer([last,team,pos]){ const all=Object.values(PL).filter(p=>p.team===team);
+function findPlayer([last,team,pos]){ const alias={WSH:['WSH','WAS'],WAS:['WSH','WAS']}[team]||[team], all=Object.values(PL).filter(p=>alias.includes(p.team));
   if(pos==='D/ST') return all.find(p=>/D\/?ST|DEF/i.test(p.pos) || /D\/ST/.test(p.name));
   const byName=all.filter(p=>p.name.split(' ').some(w=>w.replace(/\W/g,'').toLowerCase()===last.toLowerCase()));
   return byName.find(p=>p.pos===pos) || byName[0]; }
