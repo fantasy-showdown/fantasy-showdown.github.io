@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=29';
+import FONTS from './fonts.js?v=30';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -478,17 +478,20 @@ export function makeGeo(wasm) {
       if (st.face && st.face.on) a.push({ fil: st.face.color, c: CrossSection.square([L + 4, 2 * W + 4], true).subtract(sum(a)) }); // a colored skin under everything else
       layers[side] = a;
     }
+    const UP = fit.hide === 'inside' && seamOf(st) ? st.seam.up || 'color' : '', DEEP = 0.9; let endHole = null;
     const engr = {}, tidy = c => c.offset(-0.35, 'Miter').offset(0.35, 'Miter'); if (fit.lines) { // pressed in, so no color changes
       for (const side of ['front', 'back']) {
         if (LINES.test(st.sidePat.type)) arts = { ...arts, [side]: [] }; // lines and lettering would run into each other
         let t = empty(); if (arts[side].length) { const b = sum(arts[side]).bounds(), mid = (b.min[1] + b.max[1]) / 2, plain = !/^(pin|rim|edge|loop|both|eye)$/.test(st.sidePat.type), lo = plain && mid < -6 ? -60 : b.min[1] - 4, hi = plain && mid > 6 ? 60 : b.max[1] + 4, wide = plain ? L : b.max[0] - b.min[0] + 8; t = CrossSection.square([wide, hi - lo], true).translate([plain ? 0 : (b.min[0] + b.max[0]) / 2, (lo + hi) / 2]); } // lettering keeps its own clear space
         const c = tidy(wallArt(st, fit, 'side', empty()).subtract(t)); if (!c.isEmpty()) engr[side] = c;
       }
-      const { W, H: h } = dims(fit), logo = arts.cap && arts.cap.length ? sum(arts.cap) : empty(), VS = seamOf(st), e = logo.add(tidy(wallArt(st, fit, 'end', logo))).add(VS ? rectc(-VS, VS, -h - 1, h + 1).subtract(logo.isEmpty() ? logo : logo.hull().offset(1.5, 'Round', 2, 48)) : empty()); // the upright seam is a pressed channel
+      const framedCap = st.art.cap.kind === 'mono' && (st.art.cap.mono.frame !== 'none' || st.art.cap.mono.style === 'seal');
+      const { W, H: h } = dims(fit), logo = arts.cap && arts.cap.length ? sum(arts.cap) : empty(), VS = seamOf(st), e = logo.add(tidy(wallArt(st, fit, 'end', logo))).add(VS ? UP === 'insert' ? empty() : rectc(-VS, VS, -h - 1, h + 1).subtract(logo.isEmpty() ? logo : logo.hull().offset(framedCap ? 0.01 : 1.5, 'Round', 2, 48)) : empty()); // the upright seam is a pressed channel
+      if (UP === 'color' && !logo.isEmpty()) endHole = framedCap ? logo.hull() : logo.hull().offset(1.5, 'Round', 2, 48); // the seam line stops at the letter
       if (!e.isEmpty()) { SIDES.end0 = { racks: [0, 1, 2, 3], f: frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, 0, h]) }; SIDES.end1 = { racks: [0, 1, 2, 3], f: frame([-1, 0, 0], [0, 0, 1], [0, 1, 0], [W, L, h]) }; engr.end0 = engr.end1 = e; }
     }
     for (let k = 0; k < 4; k++) {
-      const inv = invM(placeM(st, k)), b = base(k), parts = [], cuts = [], ghosts = [];
+      const inv = invM(placeM(st, k)), slots = UP === 'insert' ? seamInserts(st, true) : null, b = slots ? base(k).subtract(slots) : base(k), parts = [], cuts = [], ghosts = []; let calm = null; b.volume();
       for (const [side, d] of Object.entries(SIDES)) {
         if (!d.racks.includes(k)) continue;
         const place = c => c.extrude(INK + 1).translate([0, 0, -INK]).transform(d.f).transform(inv);
@@ -497,19 +500,30 @@ export function makeGeo(wasm) {
           if (a.fil !== st.racks[k]) { const q = b.intersect(p); if (!q.isEmpty()) parts.push({ fil: a.fil, m: q, name: side + ' art' }); } else cuts.pop();
         });
         else if (((arts[side] && arts[side].length) || engr[side]) && !(fit.hide && fit.hide !== 'inside')) {
-          const own = arts[side] && arts[side].length ? sum(arts[side]) : empty(), c = engr[side] ? own.add(engr[side]) : own; cuts.push(place(c));
+          const own = arts[side] && arts[side].length ? sum(arts[side]) : empty(), c = engr[side] ? own.add(engr[side]) : own;
+          if (UP === 'color' && /^end/.test(side)) { // real color on the upright ends
+            const put = (q, a, z) => q.extrude(a + 1).translate([0, 0, -a]).transform(d.f).transform(inv), p = put(tidy(c), DEEP), q = b.intersect(p); cuts.push(p); if (!q.isEmpty()) parts.push({ fil: st.trim.color, m: q, name: 'end art' });
+            if (endHole) { const n = put(endHole, DEEP); calm = calm ? calm.add(n) : n; }
+          } else {
+          cuts.push(place(c));
           const g = b.intersect(c.extrude(0.05).translate([0, 0, -INK - 0.04]).transform(d.f).transform(inv));
-          if (!g.isEmpty()) ghosts.push(st.paint && st.paint !== 'none' ? { fil: st.paint, m: g, ghost: true, paint: true } : { fil: st.racks[k], m: g, ghost: true });
+          if (!g.isEmpty()) ghosts.push(st.paint && st.paint !== 'none' ? { fil: st.paint, m: g, ghost: true, paint: true } : { fil: st.racks[k], m: g, ghost: true }); }
         }
       }
       const body = cuts.length ? b.subtract(Manifold.union(cuts)) : b;
       const BW = fit.hide === 'inside' ? seamOf(st) : 0; if (BW && st.trim.color !== st.racks[k]) { // the last layers of the tray are the seam line: one color change
-        body.volume(); /* settle the shape before it is cut twice, or the second draw comes out empty */ const z = SLIM.H - BW, slab = (a, b) => box(-50, -50, a, 400, 600, b - a);
-        res.push([{ fil: st.racks[k], m: body.intersect(slab(-50, z)), name: 'rack' }, ...mergeFil([...parts, { fil: st.trim.color, m: body.intersect(slab(z, 200)), name: 'seam line' }]), ...ghosts.flatMap(q => { if (q.paint) return [q]; q.m.volume(); return [{ ...q, m: q.m.intersect(slab(-50, z)) }, { ...q, fil: st.trim.color, m: q.m.intersect(slab(z, 200)) }].filter(x => !x.m.isEmpty()); })]); continue;
+        body.volume(); /* settle the shape before it is cut twice, or the second draw comes out empty */ const z = SLIM.H - BW, slab = (a, b) => box(-50, -50, a, 400, 600, b - a), line = calm ? slab(z, 200).subtract(calm) : slab(z, 200);
+        res.push([{ fil: st.racks[k], m: body.subtract(line), name: 'rack' }, ...mergeFil([...parts, { fil: st.trim.color, m: body.intersect(line), name: 'seam line' }]), ...ghosts.flatMap(q => { if (q.paint) return [q]; q.m.volume(); return [{ ...q, m: q.m.intersect(slab(-50, z)) }, { ...q, fil: st.trim.color, m: q.m.intersect(slab(z, 200)) }].filter(x => !x.m.isEmpty()); })]); continue;
       }
       res.push([{ fil: st.racks[k], m: body, name: 'rack' }, ...mergeFil(parts), ...ghosts]);
     }
     return res;
+  }
+  // slim line-colored strips that slide into the upright seam corners of a tray. cut: the slots, else the strips themselves
+  function seamInserts(st, cut) {
+    const fit = fitOf(st), { W } = dims(fit), h = SLIM.H, w = seamOf(st), g = cut ? 0 : 0.1, up = c => c.extrude(h + 20).translate([0, 0, -10]);
+    const one = up(cs([[[W - w + g, -5], [W + 5, -5], [W + 5, 3.4 - g], [W - w - 2.2 + g, 3.4 - g], [W - w - 2.2 + g, 2.2 + g], [W - w + g, 1.2 + g]]], 'NonZero')), two = Manifold.union([one, mirY(one)]);
+    if (cut) return two; const b = racks(fit)(0); return [b.intersect(one), b.intersect(mirY(one))];
   }
   function mergeFil(parts) {
     const by = new Map(); parts.forEach(p => { if (by.has(p.fil)) by.get(p.fil).list.push(p.m); else by.set(p.fil, { ...p, list: [p.m] }); });
@@ -587,7 +601,7 @@ export function makeGeo(wasm) {
 
   // flat picture of a top design, for the picker: SVG path data in a 200 x 116 box
   const patThumb = type => { const c = type === 'none' ? empty() : pattern({ type, size: 16 }, 188, 104); return c.toPolygons().map(q => 'M' + q.map(([x, y]) => (x + 100).toFixed(1) + ' ' + (58 - y).toFixed(1)).join('L') + 'Z').join(''); };
-  return { patThumb, shapePath, SHAPES: Object.keys(SHAPE), begin, end, keep, art, rackParts, insert, hideCovers, magGuide, FAR, backInv: () => invM(backShift()), band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
+  return { patThumb, shapePath, SHAPES: Object.keys(SHAPE), begin, end, keep, art, rackParts, seamInserts, insert, hideCovers, magGuide, FAR, backInv: () => invM(backShift()), band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
 }
 
 export const playM = (st, tier, j) => { // tile standing in a rack
