@@ -1,10 +1,10 @@
-import Module from './manifold.js?v=25';
-import wasmB64 from './manifold-wasm.js?v=25';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=25';
-import { parseSVG } from './svg.js?v=25';
-import { SYMBOLS } from './symbols.js?v=25';
-import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=25';
-import { MSTYLES, MFRAMES, MWHO, MONO0, monoLayers, letters } from './mono.js?v=25';
+import Module from './manifold.js?v=26';
+import wasmB64 from './manifold-wasm.js?v=26';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=26';
+import { parseSVG } from './svg.js?v=26';
+import { SYMBOLS } from './symbols.js?v=26';
+import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=26';
+import { MSTYLES, MFRAMES, MWHO, MONO0, monoLayers, letters } from './mono.js?v=26';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -145,7 +145,11 @@ function plateList() { // what goes on each print plate
 }
 const mul = (a, b) => { const o = Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
 const move = (x, y, z = 0) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
+const tileTest = () => ({ type: 'tiletest', name: 'Tile test (4 tiles)', file: 'tile_test' });
 function buildPlate(p) { // -> [{name, parts:[{fil,name,g}], m}] resting on the bed
+  if (p.type === 'tiletest') { // 8 and 12 as they come, 9 and 13 with the top face ironed
+    const mk = G.tileMaker(st, allArts()), su = ui.suit || 0; return [8, 12, 9, 13].map((n, i) => ({ name: `Tile ${n}` + (i > 1 ? ', ironed' : ''), set: i > 1 ? { ironing_type: 'top' } : null, parts: mk(n, su).map(q => ({ fil: q.fil, name: q.name, g: mesh(q.m) })), m: move(BED / 2 - 34.5 + i * 23, BED / 2) }));
+  }
   if (p.type === 'test') return G.testParts(st).map((ps, i) => ({ name: ps[0].name, parts: ps.map(q => ({ fil: q.fil, name: q.name, g: mesh(q.m) })), m: isHid() ? move(BED / 2 - 48 + (i % 2) * 52, BED / 2 - 34 + (i >> 1) * 38) : move(BED / 2 - 62 + i * 68, BED / 2 - 16) }));
   const W = dims(fitOf(st)).W;
   if (p.type === 'insert') { const tube = st.insert.type === 'bucket', m = tube ? G.insert(st).transform(G.standM(st)) : G.insert(st), b = m.boundingBox(); return [{ name: p.name, parts: [{ fil: st.insert.color, name: 'insert', g: mesh(m) }], m: move(BED / 2 - (b.min[0] + b.max[0]) / 2, tube ? BED / 2 - (b.min[1] + b.max[1]) / 2 : (BED - L) / 2, -b.min[2]) }]; }
@@ -428,7 +432,11 @@ const jointNote = () => isHid() ? '' : hasCaps() && !st.caps.joint ? '' : ' Try 
 const capRule = () => hasCaps() ? 'Rack ends get north out. Caps get south facing in. ' : '';
 const magRule = () => isHid() ? capRule0() : hasCaps() && !st.caps.joint ? capRule() : capRule() + (slim() ? 'On every joint, the half with the raised key gets north out and the half with the slot gets south out.' : 'Raised-key faces get north out, slot faces get south out.');
 const shapeImg = (v, c) => v[0] === '<' ? img(v) : G ? `<svg viewBox="0 0 14 14" aria-hidden="true"><path fill="${c}" d="${G.shapeMemo[v]}"/></svg>` : '';
-const twoTone = () => `<h2>Two-tone tiles</h2>` + check('tileBack.on', 'Make the back half a different color') + (st.tileBack.on ? `<div class="row"><span>Back color</span><div class="w">${filBtn('data-c="tileBack.color"', st.tileBack.color)}</div></div><div class="row"><span>Front color</span><div class="w">${filBtn('data-c="tile"', st.tile)}</div></div>` + range('tileBack.mm', 'Back thickness', 1, 3.6, .2, 'mm') + `<p class="note">Out of ${st.fit.tileT} mm total. Printed as one solid tile, so there is nothing to glue.</p>` : '');
+function backInk() { // keep the back letter readable on the new back color, in a filament the tile already uses
+  const a = st.art.tback, far = id => { const x = rgb(fil(id).hex), y = rgb(fil(st.tileBack.color).hex); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) > 150; };
+  if (a.kind === 'text' && !far(a.color)) a.color = st.tile; if (a.kind === 'mono') ['ink', 'frameColor'].forEach(k => { if (!far(a.mono[k])) a.mono[k] = st.tile; });
+}
+const twoTone = () => `<h2>Two-tone tiles</h2>` + check('tileBack.on', 'Make the back half a different color') + (st.tileBack.on ? `<div class="row"><span>Back color</span><div class="w">${filBtn('data-c="tileBack.color"', st.tileBack.color)}</div></div><div class="row"><span>Front color</span><div class="w">${filBtn('data-c="tile"', st.tile)}</div></div>` + range('tileBack.mm', 'Back thickness', 1, 3.6, .2, 'mm') + `<p class="note">Out of ${st.fit.tileT} mm total. Printed as one solid tile, so there is nothing to glue.</p>` : '') + '<h3>Try before you print 106</h3><div class="acts"><button data-a="tiletest">Download a 4-tile test</button></div><p class="note">8 and 12 print as normal. 9 and 13 get their top face ironed, so you can compare. Ironing is set in the file. Uses the suit picked under Tile fronts.</p>';
 const colorsSuits = () => `<h3>Tiles</h3><div class="row"><span>Tile body</span><div class="w">${filBtn('data-c="tile"', st.tile)}</div></div><div class="cols">${st.suits.map((c, i) => `<div><small>${SUITN[i]}</small>${filBtn(`data-c="suits.${i}"`, c)}</div>`).join('')}</div>`;
 function syncViews() {
   if ((ui.view === 'bin' && !hasBin()) || (ui.view === 'mag' && !isHid())) { ui.view = 'box'; aim('box'); }
@@ -486,7 +494,7 @@ P.addEventListener('input', e => {
 P.addEventListener('change', e => {
   const d = e.target.dataset, p = d.p; if (d.pn) { st.palette[+d.pn].name = e.target.value.trim() || 'Filament'; commit(); return panel(); }
   if (d.ph || d.ph2) { commit(); return panel(); } if (d.tx) return commit(); if (!p) return;
-  if (e.target.type === 'checkbox') { at(p, e.target.checked); commit(); panel(); return draw(); }
+  if (e.target.type === 'checkbox') { at(p, e.target.checked); if (p === 'tileBack.on' && e.target.checked) backInk(); commit(); panel(); return draw(); }
   if (e.target.tagName === 'SELECT') { at(p, /font$/.test(p) ? e.target.value : +e.target.value); commit(); if ($('#twNote') || $('#mNote')) panel(); return draw(); }
   if (e.target.type === 'number') e.target.value = at(p); commit();
 });
@@ -539,6 +547,7 @@ P.addEventListener('click', e => {
     case 'mag': return setView('mag', true);
     case 'ring': return download({ type: 'ring', name: 'Slip test ring', file: 'slip_test_ring' });
     case 'clearBand': { const a = st.art.top, room = L / 2 - st.band.w / 2 - (st.trim.on ? 13 + st.trim.w : 8); a.size = Math.min(a.size, a.kind === 'text' ? 40 : room - 6); a.dx = (st.band.w / 2 + 3 + room / 2) | 0; commit(); panel(); draw(); return msg('The top art now sits beside the band.', 'ok'); }
+    case 'tiletest': return download(tileTest());
     case 'test': return download({ type: 'test', name: 'Test fit', file: 'test_fit' });
   }
 });
@@ -580,7 +589,7 @@ async function make3MF(items, title) {
     });
     objs.push(`<object id="${id}" type="model" name="${esc(it.name)}"><components>${comps.join('')}</components></object>`);
     const m = it.m; build.push(`<item objectid="${id}" transform="${[0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14].map(i => f4(m[i])).join(' ')}"/>`);
-    cfg.push(`<object id="${id}"><metadata key="name" value="${esc(it.name)}"/><metadata key="extruder" value="1"/>${parts.join('')}</object>`); id++;
+    cfg.push(`<object id="${id}"><metadata key="name" value="${esc(it.name)}"/><metadata key="extruder" value="1"/>${Object.entries(it.set || {}).map(([k, v]) => `<metadata key="${k}" value="${v}"/>`).join('')}${parts.join('')}</object>`); id++;
   });
   const z = new JSZip(), X = '<?xml version="1.0" encoding="UTF-8"?>\n';
   z.file('[Content_Types].xml', X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="text/xml"/></Types>');
@@ -604,7 +613,7 @@ async function download(p) {
     msg('Building ' + (p === 'all' ? 'every plate' : p.name.toLowerCase()) + '…'); await new Promise(r => setTimeout(r, 30)); const base = slug(st.name);
     if (p !== 'all') await deliver(`${base}_${p.file}.3mf`, await make3MF(guard(() => buildPlate(p)), `${st.name}, ${p.name}`));
     else {
-      const z = new JSZip(), l = [{ type: 'test', name: 'Test fit', file: 'test_fit' }, ...(needRing() ? [{ type: 'ring', name: 'Slip test ring', file: 'slip_test_ring' }] : []), ...plateList()], notes = [];
+      const z = new JSZip(), l = [{ type: 'test', name: 'Test fit', file: 'test_fit' }, tileTest(), ...(needRing() ? [{ type: 'ring', name: 'Slip test ring', file: 'slip_test_ring' }] : []), ...plateList()], notes = [];
       for (let i = 0; i < l.length; i++) { const it = guard(() => buildPlate(l[i])), fn = `${i}_${l[i].file}.3mf`; z.file(fn, await make3MF(it, l[i].name)); notes.push(`${fn}\n   ${l[i].name}. Filament: ` + plateColors(it).map((c, j) => `${j + 1} ${fil(c).name}`).join(', ')); await new Promise(r => setTimeout(r)); }
       z.file('README.txt', `${st.name}\n\nPLATES (print each once, start with the test pieces)\n${notes.join('\n')}\n\nSETTINGS\nPLA, 0.2 mm layers, no supports. Racks${isHid() ? ' and covers' : slim() ? ' and insert' : ''}${bandOn() ? ', band' : ''}${hasCaps() ? ' and end caps' : ''}: 3 walls, 12% infill. Tiles: 30% infill.${tubeOn() ? ' Bucket: stands on end, add a brim.' : ''}\nPieces are already in print position: box art and tile backs face the plate. Keep them that way up.\nEach color is its own part. Check that the filament numbers above match your AMS.\n\nMAGNETS\n${magCount()} discs, ${st.fit.magD} x ${st.fit.magH} mm, ${isHid() ? 'N52' : 'standard N35'}. ${magRule()}${jointNote()}\nGlue and pull-test every one. Swallowed magnets are a medical emergency; keep loose ones away from children.\n`);
       z.file(base + '.json', JSON.stringify(st)); await deliver(base + '_all_plates.zip', await z.generateAsync({ type: 'blob' }));
@@ -615,7 +624,7 @@ function openModal(t, h) { $('#mttl').textContent = t; $('#mbody').innerHTML = h
 $('#mx').addEventListener('click', () => { $('#modal').hidden = true; }); $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.hidden = true; });
 let shown = [];
 $('#dl').addEventListener('click', () => {
-  if (!G) return; shown = [{ type: 'test', name: 'Test fit (print first)', file: 'test_fit' }, ...(needRing() ? [{ type: 'ring', name: 'Slip test ring (print before caps or band)', file: 'slip_test_ring' }] : []), ...plateList()];
+  if (!G) return; shown = [{ type: 'test', name: 'Test fit (print first)', file: 'test_fit' }, tileTest(), ...(needRing() ? [{ type: 'ring', name: 'Slip test ring (print before caps or band)', file: 'slip_test_ring' }] : []), ...plateList()];
   const rows = shown.map((p, i) => { const c = guard(() => plateColors(buildPlate(p))); return `<div class="plate"><b>${esc(p.name)}</b><button data-dl="${i}">3MF</button><span class="cs">${c.map((q, j) => `<i class="sw" style="background:${paint(fil(q))}"></i>${j + 1} ${esc(fil(q).name)}`).join(' ')}${c.length > 4 ? `<b style="color:var(--warn)">${c.length} colors: more than one 4-slot AMS holds</b>` : ''}</span></div>`; }).join('');
   openModal('Download for Bambu Studio', `<p class="note">One 3MF per print plate, already in position for a 256 mm bed. Each color is its own part.</p><button class="primary" data-dl="all" style="width:100%;margin:6px 0 12px">All plates (.zip)</button>${rows}<h3>In Bambu Studio</h3><ol class="steps"><li>Open the 3MF. If it asks about a file from another program, choose to load it.</li><li>Check that each part's filament number matches the list above.</li><li>Racks: 3 walls, 12% infill. Tiles: 30% infill. No supports.</li><li>Do not use auto-orient. The art side belongs on the plate.</li></ol>`);
 });
