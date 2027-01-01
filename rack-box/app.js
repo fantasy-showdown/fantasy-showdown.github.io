@@ -1,10 +1,10 @@
-import Module from './manifold.js?v=28';
-import wasmB64 from './manifold-wasm.js?v=28';
-import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=28';
-import { parseSVG } from './svg.js?v=28';
-import { SYMBOLS } from './symbols.js?v=28';
-import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=28';
-import { MSTYLES, MFRAMES, MWHO, MONO0, monoLayers, letters } from './mono.js?v=28';
+import Module from './manifold.js?v=29';
+import wasmB64 from './manifold-wasm.js?v=29';
+import { makeGeo, playM, textContours, FONT_LIST, fitOf, dims, L } from './geo.js?v=29';
+import { parseSVG } from './svg.js?v=29';
+import { SYMBOLS } from './symbols.js?v=29';
+import { SHAPES, LAYS, TW0, chars, shiftOv, tileLayers } from './tiles.js?v=29';
+import { MSTYLES, MFRAMES, MWHO, MONO0, monoLayers, letters } from './mono.js?v=29';
 
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const KEY = 'rack-box-designer-v1', BED = 256;
@@ -74,7 +74,7 @@ function normalize(s) { // fill gaps, drop unknown shapes, so older or hand-edit
   o.endPat = { type: s.endPat && (ENDS[s.endPat.type]) ? s.endPat.type : 'same' };
   if (s.sidePat) o.sidePat = { type: PATS[s.sidePat.type] || /^(pin|edge|both|eye|rim|loop)$/.test(s.sidePat.type) ? s.sidePat.type : 'none', color: ok(s.sidePat.color, 'black'), size: num(s.sidePat.size, 6, 30, 12) }; else o.sidePat.color = ok('black');
   if (s.num) o.num = { font: FONT_LIST.some(f => f.id === s.num.font) ? s.num.font : 'bold', size: num(s.num.size, 7, 13, 10), pips: s.num.pips !== false, lay: LAYT[s.num.lay] ? s.num.lay : 'classic', pipSize: num(s.num.pipSize, 3.5, 8, 4.6), shapes: [0, 1, 2, 3].map(i => { const v = (s.num.shapes || [])[i]; return typeof v === 'string' && (SUITS[v] || v[0] === '<') ? v : SUIT0[i]; }) };
-  if (s.seam) o.seam = { on: !!s.seam.on && o.style === 'slim' && o.hidden.on && o.hidden.style === 'panel', w: num(s.seam.w, 1, 4, 2) };
+  if (s.seam) o.seam = { on: !!s.seam.on && o.style === 'slim' && o.hidden.on && /panel|inside/.test(o.hidden.style), w: num(s.seam.w, 1, 4, 2) };
   if (s.duo) o.duo = { on: !!s.duo.on, color: ok(s.duo.color, 'cream'), split: SPLITS[s.duo.split] ? s.duo.split : 'tb' };
   if (s.tileBack) o.tileBack = { on: !!s.tileBack.on, color: ok(s.tileBack.color, 'purple'), mm: num(s.tileBack.mm, 1, 3.6, 2) };
   if (s.backPat) o.backPat = { type: TOPS[s.backPat.type] ? s.backPat.type : 'none', color: ok(s.backPat.color, 'white'), size: num(s.backPat.size, 3, 12, 5), border: s.backPat.border !== false };
@@ -396,6 +396,7 @@ const LOOKS = [
   { name: 'Purple and cream, two-tone', rack: 'purple', cover: 'purple', trim: 'cream', ink: 'cream', mid: false, bw: 2.5, pat: 'chevron', size: 15, hs: 'panel', ring: 'none', side: 'loop', end: 'edge', mono: 'ring', duo: 'cream' },
   { name: 'Gold-purple silk', rack: 'd-silk-gold-purple', cover: 'd-silk-gold-purple', trim: 'black', ink: 'black', mid: false, bw: 2.5, pat: 'chevron', size: 15, hs: 'panel', ring: 'none', side: 'loop', end: 'edge', mono: 'ring', seam: true },
   { name: 'Blue-green silk', rack: 'd-silk-blue-green', cover: 'd-silk-blue-green', trim: 'cream', ink: 'cream', mid: false, bw: 2.5, pat: 'chevron', size: 15, hs: 'panel', ring: 'none', side: 'loop', end: 'edge', mono: 'ring', seam: true },
+  { name: 'Blue-green silk, all inside', rack: 'd-silk-blue-green', cover: 'd-silk-blue-green', trim: 'cream', ink: 'cream', mid: false, bw: 2.5, pat: 'none', hs: 'inside', ring: 'none', mono: 'ring', seam: true },
   { name: 'Burgundy club, tray boxes', rack: 'burg', cover: 'burg', trim: 'cream', ink: 'cream', mid: false, bw: 2.5, pat: 'chevron', size: 15, hs: 'panel', ring: 'none', side: 'loop', end: 'edge', mono: 'ring' },
   { name: 'Burgundy club, box + thumb ring', rack: 'burg', cover: 'burg', trim: 'cream', ink: 'cream', mid: false, bw: 2.5, pat: 'chevron', size: 15, hs: 'panel', ring: 'none', side: 'eye', end: 'edge', mono: 'ring' },
   { name: 'Burgundy club, framed sides', rack: 'burg', cover: 'burg', trim: 'cream', ink: 'cream', mid: false, bw: 2.5, pat: 'chevron', size: 15, hs: 'panel', ring: 'none', side: 'edge', mono: 'ring' },
@@ -411,7 +412,7 @@ const LOOKS = [
 ];
 function useLook(l) {
   const has = id => st.palette.some(q => q.id === id); [l.rack, l.cover, l.trim, l.ink, l.face || l.rack].forEach(id => { if (!has(id)) { const q = PALETTE.find(x => (x.id || x[0]) === id); if (q) st.palette.push(Array.isArray(q) ? { id: q[0], name: q[1], hex: q[2] } : { ...q }); } });
-  st.style = 'slim'; st.racks = st.racks.map(() => l.rack); st.hidden = { ...st.hidden, on: true, style: l.hs || 'stripe', color: l.cover, flutes: false, side: l.rack, ring: l.ring || 'double', lip: true }; st.face = { on: !!l.face, color: l.face || 'burg' }; if (st.art.cap.kind === 'mono') { st.art.cap.mono.ink = st.art.cap.mono.frameColor = l.ink; st.art.cap.mono.fill = 'none'; } st.art.cap = st.art.cap.kind === 'mono' ? { ...st.art.cap, size: /panel|inside/.test(l.hs) ? (l.mono === 'none' ? 30 : 50) : 13 } : { ...st.art.cap, kind: 'text', text: st.art.cap.kind === 'text' && st.art.cap.text ? st.art.cap.text : 'W', size: l.hs === 'panel' ? 15 : 38, dx: 0, dy: 0, rot: 0, flip: false }; st.trim = { ...st.trim, on: true, color: l.trim, w: l.bw || 4, mid: l.mid, style: l.bs || 'line' }; st.fit.round = 'soft'; st.pat = { type: l.pat || 'none', color: l.trim, size: l.size || 14 }; st.endPat = { type: l.end || 'same' }; st.duo.on = !!l.duo; if (l.duo) { st.duo.color = l.duo; st.duo.split = l.split || 'tb'; } st.paint = l.paint || 'none'; st.sidePat = { type: l.side || 'none', color: l.ink === 'white' ? 'white' : l.ink, size: 14 }; st.art.top.kind = st.art.bottom.kind = 'none'; if (l.mono) { const t = st.art.cap.kind === 'text' ? st.art.cap.text : ''; if (st.art.cap.kind !== 'mono') { monoTo('cap'); if (t) st.art.cap.mono.c = t; } Object.assign(st.art.cap.mono, { frame: l.mono, ink: l.ink, frameColor: l.ink, fill: 'none' }); st.art.cap.size = l.mono === 'none' ? 30 : 50; } if (l.side && l.hs === 'inside') st.art.front.kind = st.art.back.kind = 'none'; st.art.cap.color = l.ink; st.seam.on = false; if (l.seam) seamTo(true); st = normalize(st);
+  st.style = 'slim'; st.racks = st.racks.map(() => l.rack); st.hidden = { ...st.hidden, on: true, style: l.hs || 'stripe', color: l.cover, flutes: false, side: l.rack, ring: l.ring || 'double', lip: true }; st.face = { on: !!l.face, color: l.face || 'burg' }; if (st.art.cap.kind === 'mono') { st.art.cap.mono.ink = st.art.cap.mono.frameColor = l.ink; st.art.cap.mono.fill = 'none'; } st.art.cap = st.art.cap.kind === 'mono' ? { ...st.art.cap, size: /panel|inside/.test(l.hs) ? (l.mono === 'none' ? 30 : 50) : 13 } : { ...st.art.cap, kind: 'text', text: st.art.cap.kind === 'text' && st.art.cap.text ? st.art.cap.text : 'W', size: l.hs === 'panel' ? 15 : 38, dx: 0, dy: 0, rot: 0, flip: false }; st.trim = { ...st.trim, on: true, color: l.trim, w: l.bw || 4, mid: l.mid, style: l.bs || 'line' }; st.fit.round = 'soft'; st.pat = { type: l.pat || 'none', color: l.trim, size: l.size || 14 }; st.endPat = { type: l.end || 'same' }; st.duo.on = !!l.duo; if (l.duo) { st.duo.color = l.duo; st.duo.split = l.split || 'tb'; } st.paint = l.paint || 'none'; st.sidePat = { type: l.side || 'none', color: l.ink === 'white' ? 'white' : l.ink, size: 14 }; st.art.top.kind = st.art.bottom.kind = 'none'; if (l.mono) { const t = st.art.cap.kind === 'text' ? st.art.cap.text : ''; if (st.art.cap.kind !== 'mono') { monoTo('cap'); if (t) st.art.cap.mono.c = t; } Object.assign(st.art.cap.mono, { frame: l.mono, ink: l.ink, frameColor: l.ink, fill: 'none' }); st.art.cap.size = l.mono === 'none' ? 30 : 50; } if ((l.side || l.seam) && l.hs === 'inside') st.art.front.kind = st.art.back.kind = 'none'; st.art.cap.color = l.ink; st.seam.on = false; if (l.seam) seamTo(true); st = normalize(st);
   commit(); panel(); ui.view = 'box'; aim('box'); draw(); msg(l.name + ' is on. Turn the box to see the colors shift.', 'ok');
 }
 function panel() {
@@ -459,12 +460,12 @@ function setBox(v) { // one color for everything that is box: racks, covers, sid
 let seamWas = null; // the lines to bring back when it is switched off
 function seamTo(on) {
   const m = st.art.cap.kind === 'mono' ? st.art.cap.mono : null; st.seam.on = on;
-  if (on) { seamWas = [st.sidePat.type, st.endPat.type]; st.style = 'slim'; st.hidden.on = true; st.hidden.style = 'panel'; if (close2(st.trim.color, st.racks[1])) setBox(st.racks[1]); if (/^(rim|loop|edge|eye|both|pin)$/.test(st.sidePat.type)) st.sidePat.type = 'none'; if (/^(rim|loop|edge|both|pin|same)$/.test(st.endPat.type)) st.endPat.type = 'none'; if (m && m.frame !== 'none') { m.fill = m.frameColor = st.trim.color; m.ink = st.racks[1]; } }
+  if (on) { seamWas = [st.sidePat.type, st.endPat.type]; st.style = 'slim'; st.hidden.on = true; if (st.hidden.style !== 'inside') st.hidden.style = 'panel'; if (close2(st.trim.color, st.racks[1])) setBox(st.racks[1]); if (/^(rim|loop|edge|eye|both|pin)$/.test(st.sidePat.type)) st.sidePat.type = 'none'; if (/^(rim|loop|edge|both|pin|same)$/.test(st.endPat.type)) st.endPat.type = 'none'; if (m && m.frame !== 'none' && st.hidden.style !== 'inside') { m.fill = m.frameColor = st.trim.color; m.ink = st.racks[1]; } }
   else { if (seamWas && st.sidePat.type === 'none' && st.endPat.type === 'none') [st.sidePat.type, st.endPat.type] = seamWas; }
   if (!on && m && m.fill === st.trim.color) { m.fill = 'none'; m.ink = st.trim.color; }
   if (!/box|open/.test(ui.view)) setView('box', true);
 }
-const seamUi = () => check('seam.on', 'Border every tray edge') + (st.seam.on ? range('seam.w', 'Line on each edge', 1, 4, .5, 'mm') + `<div class="row"><span>Line color</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div><p class="note">Every tray and cover gets its own outline. Where two meet, the lines join into one band ${+(st.seam.w * 2).toFixed(1)} mm wide, so colors that do not match never touch.</p>` : '');
+const seamUi = () => check('seam.on', 'Border every tray edge') + (st.seam.on ? range('seam.w', 'Line on each edge', 1, 4, .5, 'mm') + `<div class="row"><span>Line color</span><div class="w">${filBtn('data-c="trim.color"', st.trim.color)}</div></div>` + seg('sb', [['panel', 'Glued covers'], ['inside', 'Printed in']], st.hidden.style) + `<p class="note">${st.hidden.style === 'inside' ? `Nothing is glued outside. The seam line is the last ${st.seam.w} mm of each tray, printed in the line color. The upright seam on the ends and the letter are pressed in, ready for a paint pen.` : `Every tray and cover gets its own outline.`} Where two meet, the lines join into one band ${+(st.seam.w * 2).toFixed(1)} mm wide, so colors that do not match never touch.</p>` : '');
 const INKW = { white: .88, navy: .5, burg: .5 };
 const silkUi = () => [['silk', 'Two-color silk'], ['matte', 'Two-color matte']].map(([f, n]) => { const l = st.palette.filter(q => q.hex2 && q.fin === f); return l.length ? `<small class="silkh">${n}</small><div class="silks">${l.map(q => `<button data-boxc="${q.id}" aria-pressed="${st.racks[1] === q.id}"><i style="background:${paint(q)}"></i><span>${esc(q.name)}</span></button>`).join('')}</div>` : ''; }).join('') + (fil(st.racks[1]).hex2 ? '<p class="note">Two-color filament shifts as you turn the box. Neighboring trays can show different halves, and covers can look different from the racks because they print lying flat. The preview is an estimate, so print the test pieces first.</p>' : '');
 const boxUi = () => `<h2>Box color</h2><div class="row"><span>Main color</span><div class="w">${filBtn('data-c="box"', st.racks[1])}</div></div>` + silkUi() + check('duo.on', 'Two-tone box') + (st.duo.on ? `<div class="row"><span>Second color</span><div class="w">${filBtn('data-c="duo.color"', st.duo.color)}</div></div>` + seg('spl', Object.entries(SPLITS), st.duo.split) + '<p class="note">Lines and patterns switch to the main color where they would disappear. Each color prints on its own plates.</p>' : '<p class="note">Changes the racks, covers and face together. Single parts are under Colors.</p>') + (slim() ? seamUi() : '');
@@ -537,6 +538,7 @@ P.addEventListener('click', e => {
   if (d.bpat) { st.backPat.type = d.bpat; if (st.backPat.color === under('tback')) st.backPat.color = (solids().find(q => q.id === (st.tileBack.on ? st.tile : st.racks[0])) || solids()[0]).id; commit(); panel(); return draw(); }
   if (d.suit) { ui.suit = +d.suit; return panel(); }
   if (d.shp || d.shl) { const l = d.shl && lib.logos.find(x => x.id === d.shl), v = d.shp || (l && l.svg); if (v) st.num.shapes[ui.suit || 0] = v; commit(); panel(); return draw(); }
+  if (d.sb) { st.hidden.style = d.sb; seamTo(true); commit(); panel(); return draw(); }
   if (d.boxc) { setBox(d.boxc); commit(); panel(); return ui.view === 'box' ? draw() : setView('box', true); }
   if (d.spl) { st.duo.split = d.spl; commit(); panel(); return draw(); }
   if (d.epat) { st.endPat.type = d.epat; if (d.epat !== 'none' && d.epat !== 'same' && st.sidePat.color === st.hidden.color) st.sidePat.color = st.trim.color; commit(); panel(); return draw(); }

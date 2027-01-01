@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=28';
+import FONTS from './fonts.js?v=29';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -12,8 +12,8 @@ export const RR = fit => EDGES[fit.round] || 15; // radius of the long outside e
 // All inside has no covers, so its side and end designs are pressed into the rack walls
 export const wallOn = st => (!!st.sidePat && st.sidePat.type !== 'none') || (!!st.endPat && st.endPat.type !== 'same');
 // a line along every edge where two pieces meet, so neighboring lines join into one band
-export const seamOf = st => st.style === 'slim' && st.hidden && st.hidden.on && st.hidden.style === 'panel' && st.seam && st.seam.on ? st.seam.w : 0;
-export const fitOf = st => { const slim = st.style === 'slim'; if (slim && st.hidden && st.hidden.on) return { ...st.fit, magH: Math.min(3, st.fit.magH), style: 'slim', wide: false, caps: false, joint: false, hide: st.hidden.style, tall: seamOf(st) > 0 || st.hidden.style === 'panel' && !!st.sidePat && /^(edge|both|eye|rim|loop)$/.test(st.sidePat.type), low: seamOf(st) > 0 || !!st.sidePat && /^(edge|both|eye|loop)$/.test(st.sidePat.type), flutes: !!st.hidden.flutes, lines: st.hidden.style === 'inside' && wallOn(st) }; const caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
+export const seamOf = st => st.style === 'slim' && st.hidden && st.hidden.on && /^(panel|inside)$/.test(st.hidden.style) && st.seam && st.seam.on ? st.seam.w : 0;
+export const fitOf = st => { const slim = st.style === 'slim'; if (slim && st.hidden && st.hidden.on) return { ...st.fit, magH: Math.min(3, st.fit.magH), style: 'slim', wide: false, caps: false, joint: false, hide: st.hidden.style, tall: seamOf(st) > 0 || st.hidden.style === 'panel' && !!st.sidePat && /^(edge|both|eye|rim|loop)$/.test(st.sidePat.type), low: seamOf(st) > 0 || !!st.sidePat && /^(edge|both|eye|loop)$/.test(st.sidePat.type), flutes: !!st.hidden.flutes, lines: st.hidden.style === 'inside' && (wallOn(st) || seamOf(st) > 0) }; const caps = slim && !!(st.caps && st.caps.on); return { ...st.fit, style: slim ? 'slim' : 'classic', wide: slim && st.insert.type === 'bucket', caps, joint: !caps || !!st.caps.joint }; };
 export const CAP_D = 30; // how far an end cap reaches over the racks
 const SLIM = { H: 41, WALL: 8.6, ZB: [27, 18.5, 10.2], LEAN: 35, LIP: 2.6, LIPW: 1.3, R: 15, SWEEP: 28.5, MAG_Y: [18, 32, 76], MAG_YF: [18, 32, 76, 100], KEY: 54, INS: 33.8, WIDE: 53.8, CAPMAG: [20, 27] };
 export function slimTiers(tileT) {
@@ -466,8 +466,8 @@ export function makeGeo(wasm) {
       const a = arts[side].slice();
       const o = slim ? Math.max(6, 2.2 + 2 * RR(fit) * (1 - Math.SQRT1_2)) : 6, e = fit.caps ? CAP_D + 4 : o, w = st.trim.w, bs = st.trim.style || 'line';
       const shape = d => borderShape(bs, L - 2 * e, 2 * W - 2 * o, d);
-      const TW = seamOf(st), hw = L / 2 - 2, half = TW ? rectc(-hw + TW, hw - TW, TW, W - o - TW) : null, inner = TW ? half.add(half.mirror([0, 1])) : null;
-      if (TW) { const keep = a.length ? sum(a).offset(2.5, 'Round', 2, 24) : empty(); a.push({ fil: st.trim.color, c: rectc(-hw - 1, hw + 1, o - W, W - o).subtract(inner).subtract(keep) }); } // edge lines on both racks meet down the middle
+      const TW = seamOf(st), solid = fit.hide === 'inside', hw = solid ? L / 2 - o : L / 2 - 2, half = TW ? rectc(-hw + TW, hw - TW, TW, W - o - TW) : null, inner = TW ? half.add(half.mirror([0, 1])) : null;
+      if (TW) { const keep = a.length ? sum(a).offset(2.5, 'Round', 2, 24) : empty(); a.push({ fil: st.trim.color, c: (solid ? rectc(-hw, hw, o - W, W - o).add(rectc(-L / 2 - 1, L / 2 + 1, -TW, TW)) : rectc(-hw - 1, hw + 1, o - W, W - o)).subtract(inner).subtract(keep) }); } // edge lines on both racks meet down the middle
       if (st.trim.on && !TW) { let ring = shape(0).subtract(shape(w)); if (bs === 'double') ring = ring.add(shape(w + 2).subtract(shape(w + 3.2))); a.push({ fil: st.trim.color, c: ring.subtract(sum(a)) }); }
       if (st.trim.mid && !TW) { const c = CrossSection.square([L - 2 * e, st.trim.midW || 14], true).subtract(sum(a)); a.push({ fil: st.trim.color, c }); } // covers the split between the two racks
       if (st.pat && st.pat.type !== 'none') { // all-over pattern inside the border, kept clear of the art and center stripe
@@ -484,7 +484,7 @@ export function makeGeo(wasm) {
         let t = empty(); if (arts[side].length) { const b = sum(arts[side]).bounds(), mid = (b.min[1] + b.max[1]) / 2, plain = !/^(pin|rim|edge|loop|both|eye)$/.test(st.sidePat.type), lo = plain && mid < -6 ? -60 : b.min[1] - 4, hi = plain && mid > 6 ? 60 : b.max[1] + 4, wide = plain ? L : b.max[0] - b.min[0] + 8; t = CrossSection.square([wide, hi - lo], true).translate([plain ? 0 : (b.min[0] + b.max[0]) / 2, (lo + hi) / 2]); } // lettering keeps its own clear space
         const c = tidy(wallArt(st, fit, 'side', empty()).subtract(t)); if (!c.isEmpty()) engr[side] = c;
       }
-      const { W, H: h } = dims(fit), logo = arts.cap && arts.cap.length ? sum(arts.cap) : empty(), e = logo.add(tidy(wallArt(st, fit, 'end', logo)));
+      const { W, H: h } = dims(fit), logo = arts.cap && arts.cap.length ? sum(arts.cap) : empty(), VS = seamOf(st), e = logo.add(tidy(wallArt(st, fit, 'end', logo))).add(VS ? rectc(-VS, VS, -h - 1, h + 1).subtract(logo.isEmpty() ? logo : logo.hull().offset(1.5, 'Round', 2, 48)) : empty()); // the upright seam is a pressed channel
       if (!e.isEmpty()) { SIDES.end0 = { racks: [0, 1, 2, 3], f: frame([1, 0, 0], [0, 0, 1], [0, -1, 0], [W, 0, h]) }; SIDES.end1 = { racks: [0, 1, 2, 3], f: frame([-1, 0, 0], [0, 0, 1], [0, 1, 0], [W, L, h]) }; engr.end0 = engr.end1 = e; }
     }
     for (let k = 0; k < 4; k++) {
@@ -503,6 +503,10 @@ export function makeGeo(wasm) {
         }
       }
       const body = cuts.length ? b.subtract(Manifold.union(cuts)) : b;
+      const BW = fit.hide === 'inside' ? seamOf(st) : 0; if (BW && st.trim.color !== st.racks[k]) { // the last layers of the tray are the seam line: one color change
+        body.volume(); /* settle the shape before it is cut twice, or the second draw comes out empty */ const z = SLIM.H - BW, slab = (a, b) => box(-50, -50, a, 400, 600, b - a);
+        res.push([{ fil: st.racks[k], m: body.intersect(slab(-50, z)), name: 'rack' }, ...mergeFil([...parts, { fil: st.trim.color, m: body.intersect(slab(z, 200)), name: 'seam line' }]), ...ghosts.flatMap(q => { if (q.paint) return [q]; q.m.volume(); return [{ ...q, m: q.m.intersect(slab(-50, z)) }, { ...q, fil: st.trim.color, m: q.m.intersect(slab(z, 200)) }].filter(x => !x.m.isEmpty()); })]); continue;
+      }
       res.push([{ fil: st.racks[k], m: body, name: 'rack' }, ...mergeFil(parts), ...ghosts]);
     }
     return res;
