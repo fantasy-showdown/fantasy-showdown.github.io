@@ -10,6 +10,7 @@ The Slim Case defaults to hidden magnets with a tile bag inside. Magnets drop in
 Optional slide-on band: holds the box shut for travel and stands up as a draw bin for the tile bag.
 
 Put SVGs or text on the box, jokers and tile backs, choose filament colors, and download one 3MF per print plate (256 mm bed).
+Two-tone tiles, five front layouts, 16 suit shapes (or your own SVGs) and patterned backs.
 Monogram makes family, couple or personal monograms for the box ends, top, tile backs and jokers.
 Word tiles turns typed words into lettered tiles (game tile, square, hexagon, circle or letters only), with per-tile colors and pictures.
 Designs save in the browser. Use Designs > Export / Import (.json) to back them up or move them.

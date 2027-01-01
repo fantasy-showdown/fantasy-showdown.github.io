@@ -52,6 +52,7 @@ input[type=range]{width:100%;accent-color:var(--accent)}input[type=checkbox]{wid
 .row>label,.row>span{color:var(--muted)}.row input[type=number]{padding:4px 6px;text-align:right;width:62px}.row .w{grid-column:2/4}
 .check{display:flex;gap:9px;align-items:center;margin:9px 0;cursor:pointer}
 .note{color:var(--muted);font-size:13px;margin:6px 0}
+.suits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:6px}.suits button{display:grid;gap:3px;justify-items:center;padding:8px 4px;height:auto}.suits svg,.suits img{width:30px;height:30px}.suits span{font-size:13px}.suits button[aria-pressed=true]{outline:3px solid var(--accent)}
 .tops{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px}.tops button{padding:5px;display:grid;gap:4px;height:auto}.tops svg{width:100%;display:block;border-radius:4px}.tops span{font-size:13px}.tops button[aria-pressed=true]{outline:3px solid var(--accent);outline-offset:0}
 .syms{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:6px}
 .syms button{padding:5px;aspect-ratio:1;display:grid;place-items:center;background:#fbfaf6;position:relative}.syms img{width:100%;height:100%;object-fit:contain}
@@ -89,5 +90,5 @@ textarea{width:100%;min-height:74px;resize:vertical}
 <input type="file" id="fSvg" accept=".svg,image/svg+xml" hidden><input type="file" id="fJson" accept=".json,application/json" hidden>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="app.js?v=24"></script>
+<script type="module" src="app.js?v=25"></script>
 </body></html>

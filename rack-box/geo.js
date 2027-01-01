@@ -1,5 +1,5 @@
 // Geometry for the rack-box tile game. Units: mm. No DOM in here, so it can be tested in Node.
-import FONTS from './fonts.js?v=24';
+import FONTS from './fonts.js?v=25';
 
 export const H = 55, L = 222, WALL = 8, CAP = 9, INK = 0.6, TW = 20, TH = 30, KH = 2;
 const TAN = Math.tan(Math.PI / 12), SIN = Math.sin(Math.PI / 12), COS = Math.cos(Math.PI / 12);
@@ -394,7 +394,7 @@ export function makeGeo(wasm) {
     }
     if (pat.type === 'diamond') { const ny = Math.max(1, Math.round(h / s / 1.7 / 2)) * 2, b = h / ny, nx = 2 * Math.round(w / (b * .72) / 2), a = w / nx; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) if (i % 2 === 0 && j % 2 === 0) { const x = -w / 2 + a * i, y = -h / 2 + b * j; poly([x + a - .12, y], [x, y + b - .16], [x - a + .12, y], [x, y - b + .16]); } }
     if (pat.type === 'herring') { const nb = 2 * Math.max(2, Math.round(h / (s * 1.6) / 2)), b = h / nb, t = s * .55, n = Math.ceil(w / t / 2) + 2; for (let j = 0; j < nb; j++) for (let i = -n; i <= n; i++) { const x = i * t * 2, y = -h / 2 + b * j, u = j % 2 ? 0 : b, v = b - u; out.push(new CrossSection([[[x + u, y], [x + u + t, y], [x + v + t, y + b], [x + v, y + b]]], 'NonZero')); } }
-    if (pat.type === 'sun') { const n = Math.max(12, 2 * Math.round(300 / s / 2)), hub = art ? 0 : 13; for (let i = 0; i < n; i++) { const a0 = (i + .25) / n * 2 * Math.PI, a1 = (i + .75) / n * 2 * Math.PI; poly([Math.cos(a0) * 6, Math.sin(a0) * 6], [300 * Math.cos(a0), 300 * Math.sin(a0)], [300 * Math.cos(a1), 300 * Math.sin(a1)], [Math.cos(a1) * 6, Math.sin(a1) * 6]); } const c = CrossSection.union(out).intersect(box); return hub ? c.subtract(CrossSection.circle(hub + 3, 72)).add(CrossSection.circle(hub, 72)) : c; }
+    if (pat.type === 'sun') { const small = Math.min(w, h) < 40, z = small ? 0.27 : 1, n = Math.max(small ? 16 : 12, 2 * Math.round((small ? 80 : 300) / s / 2)), hub = art ? 0 : 13 * z; for (let i = 0; i < n; i++) { const a0 = (i + .25) / n * 2 * Math.PI, a1 = (i + .75) / n * 2 * Math.PI; poly([Math.cos(a0) * 6 * z, Math.sin(a0) * 6 * z], [300 * Math.cos(a0), 300 * Math.sin(a0)], [300 * Math.cos(a1), 300 * Math.sin(a1)], [Math.cos(a1) * 6 * z, Math.sin(a1) * 6 * z]); } const c = CrossSection.union(out).intersect(box); return hub ? c.subtract(CrossSection.circle(hub + 3 * (small ? 0.35 : 1), 72)).add(CrossSection.circle(hub, 72)) : c; }
     if (pat.type === 'stripes') { const n = 2 * Math.max(1, Math.round(h / s / 2)) + 1, t = h / (2 * n - 1); for (let i = 0; i < n; i++) out.push(CrossSection.square([w, t], true).translate([0, -h / 2 + t / 2 + 2 * t * i])); }
     if (pat.type === 'frames') { const t = s * .32, g = s * .5; let d = 0, on = true; while (h - 2 * d > 2 * t + 2) { out.push(CrossSection.square([w - 2 * d, h - 2 * d], true).subtract(CrossSection.square([w - 2 * d - 2 * t, h - 2 * d - 2 * t], true))); d += t + g; } }
     if (pat.type === 'deco') { // overlapping fans that open away from the split
@@ -507,31 +507,52 @@ export function makeGeo(wasm) {
 
   /* ---- tiles: parts with z=0 at the back ---- */
   const rrect = (w, h, r) => CrossSection.square([w - 2 * r, h - 2 * r], true).offset(r, 'Round', 2, 24);
-  function blank(T) {
-    const a = 0.4, big = rrect(TW, TH, 2), sm = rrect(TW - 2 * a, TH - 2 * a, 1.6);
-    return Manifold.hull([sm.extrude(T), big.extrude(T - 2 * a).translate([0, 0, a])]);
+  const tileRim = (st, d) => { const k = st.fit.tileEdge, w = TW - 2 * d, h = TH - 2 * d; if (k === 'clip') { const q = Math.max(0.6, 3.6 - d * 0.6); return new CrossSection([[[w / 2, -h / 2 + q], [w / 2, h / 2 - q], [w / 2 - q, h / 2], [q - w / 2, h / 2], [-w / 2, h / 2 - q], [-w / 2, q - h / 2], [q - w / 2, -h / 2], [w / 2 - q, -h / 2]]], 'NonZero'); } return rrect(w, h, Math.max(0.5, (k === 'round' ? 5 : 2) - d)); };
+  function blank(T, st) { const a = 0.4; return Manifold.hull([tileRim(st, a).extrude(T), tileRim(st, 0).extrude(T - 2 * a).translate([0, 0, a])]); }
+  // suit shapes, drawn about 10 units tall
+  const poly = p => cs([p], 'NonZero'), cir = (r, x = 0, y = 0) => CrossSection.circle(r, 48).translate([x, y]), star = (n, R, q) => poly(Array.from({ length: 2 * n }, (_, i) => { const a = Math.PI / 2 + i * Math.PI / n, d = i % 2 ? q : R; return [d * Math.cos(a), d * Math.sin(a)]; }));
+  const heart = () => poly(Array.from({ length: 72 }, (_, i) => { const t = i / 72 * 2 * Math.PI; return [16 * Math.sin(t) ** 3 / 3.3, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 3.3]; }).reverse());
+  const stem = () => poly([[-1.9, -5.6], [1.9, -5.6], [0.55, -1], [-0.55, -1]]);
+  const SHAPE = {
+    circle: () => cir(4.4), diamond: () => poly([[4.6, 0], [0, 5.6], [-4.6, 0], [0, -5.6]]), triangle: () => poly([[0, 5.2], [-5.3, -4], [5.3, -4]]), square: () => CrossSection.square([8, 8], true), star: () => star(5, 5.8, 2.7), heart, spade: () => heart().scale([1, -0.92]).translate([0, 0.5]).add(stem()), club: () => CrossSection.union([cir(2.5, 0, 2.7), cir(2.5, -2.5, -0.9), cir(2.5, 2.5, -0.9), cir(1.3, 0, 0.2), stem()]),
+    hex: () => CrossSection.circle(5.2, 6).rotate(30), moon: () => cir(5).subtract(cir(4.3, 2.5, 1.1)), drop: () => cir(3.7, 0, -1.6).add(poly([[0, 6], [-3.35, 0.1], [3.35, 0.1]])), leaf: () => cir(7, 3.9, 0).intersect(cir(7, -3.9, 0)).rotate(-35), flower: () => CrossSection.union([0, 1, 2, 3, 4].map(i => cir(2.25, 3.1 * Math.sin(i * 1.2566), 3.1 * Math.cos(i * 1.2566))).concat(cir(2.4))), plus: () => CrossSection.square([3.4, 10], true).add(CrossSection.square([10, 3.4], true)),
+    crown: () => poly([[-5, -3.8], [5, -3.8], [5.6, 3.6], [2.6, 0.4], [0, 5], [-2.6, 0.4], [-5.6, 3.6]]), bolt: () => poly([[1.6, 6], [-4, -0.8], [-0.6, -0.8], [-1.8, -6], [4, 1.3], [0.5, 1.3]]),
+  };
+  function suitShape(st, suit, size, custom) { // centered on its own bounding box, longest side = size
+    let c = custom ? CrossSection.union(custom.map(l => cs(l.contours, l.rule))) : (SHAPE[(st.num.shapes || [])[suit]] || SHAPE[['circle', 'diamond', 'triangle', 'square'][suit]])(); const b = c.bounds(), k = size / Math.max(b.max[0] - b.min[0], b.max[1] - b.min[1]); return c.translate([-(b.min[0] + b.max[0]) / 2, -(b.min[1] + b.max[1]) / 2]).scale([k, k]);
   }
-  const PIPS = [
-    () => CrossSection.circle(2, 40), () => CrossSection.square([3.5, 3.5], true).rotate(45),
-    () => cs([[[0, 2.5], [-2.4, -1.7], [2.4, -1.7]]], 'NonZero'), () => CrossSection.square([3.6, 3.6], true)];
-  function numeral(n, suit, st) {
-    const t = textContours(String(n), st.num.font), b = bounds(t), h = st.num.size, kx = Math.min(h, 16.4 / b.w);
-    const y = Math.min(TH / 2 - 8, TH / 2 - 2.4 - h / 2);
-    let c = cs(t.map(r => r.map(([a, d]) => [(a - (b.x0 + b.x1) / 2) * kx, (d - (b.y0 + b.y1) / 2) * h / b.h + y])), 'NonZero');
-    if (st.num.pips) c = c.add(PIPS[suit]().translate([0, -TH / 2 + 6.5]));
-    return [{ fil: st.suits[suit], c }];
+  const shapePath = id => { const c = SHAPE[id](); return c.toPolygons().map(q => 'M' + q.map(([x, y]) => (x + 7).toFixed(1) + ' ' + (7 - y).toFixed(1)).join('L') + 'Z').join(''); };
+  function glyphs(n, st, h, w, x, y) { const t = textContours(String(n), st.num.font), b = bounds(t), k = Math.min(h, w / b.w); return cs(t.map(r => r.map(([a, d]) => [(a - (b.x0 + b.x1) / 2) * k + x, (d - (b.y0 + b.y1) / 2) * h / b.h + y])), 'NonZero'); }
+  function numeral(n, suit, st, custom) {
+    const N = st.num, lay = N.lay || 'classic', ps = N.pipSize || 4.6, pip = (z, x, y) => suitShape(st, suit, z, custom).translate([x, y]), one = c => [{ fil: st.suits[suit], c }], line = (c, w) => c.subtract(c.offset(-w, 'Miter'));
+    if (lay === 'card') { // like a playing card: number in two corners, big shape in the middle
+      const h = Math.min(7, N.size * 0.68), w = n > 9 ? 7.4 : 5.4, x = -TW / 2 + 1.7 + w / 2, y = TH / 2 - 2 - h / 2; let g = glyphs(n, st, h, w, x, y); if (n === 6 || n === 9) g = g.add(CrossSection.square([3.6, 0.8], true).translate([x, y - h / 2 - 1.1])); return one(CrossSection.union([g, g.rotate(180), pip(Math.max(7, Math.min(10.5, ps * 1.9)), 0, 0)]));
+    }
+    if (lay === 'badge') { // the number is cut out of a big shape
+      const big = pip(16.6, 0, 1.5), inside = big.offset(-0.8, 'Miter'), b = big.bounds(), fit1 = m => { for (let h = Math.min(9, N.size); h >= 4.4; h -= 0.4) for (const w of [11.5, 9.5, 8]) for (const q of [0.5, 0.42, 0.58, 0.35, 0.65]) { const g = glyphs(m, st, h, Math.min(h * 1.25, w), 0, b.min[1] + (b.max[1] - b.min[1]) * q); if (g.subtract(inside).area() < 0.02) return g; } return null; };
+      const best = [10, 12, 13].every(fit1) && fit1(n); // the whole suit keeps one look
+      if (best) return one(big.subtract(best).add(CrossSection.square([n === 6 || n === 9 ? 5 : 2, 0.9], true).translate([0, -TH / 2 + 3.4])));
+    }
+    if (lay === 'band') { const hh = 9.4, y0 = -TH / 2 + 1 + hh / 2, box = tileRim(st, 1).intersect(CrossSection.square([TW, hh], true).translate([0, y0])); return one(box.subtract(pip(Math.min(6.6, Math.max(4, ps * 1.25)), 0, y0)).add(glyphs(n, st, Math.min(13, N.size + 1), 15.6, 0, 5.2))); }
+    const fr = lay === 'frame', h = fr ? Math.min(10.5, N.size) : N.size, y = fr ? Math.min(6.2, TH / 2 - 4.2 - h / 2) : Math.min(TH / 2 - 8, TH / 2 - 2.4 - h / 2); let c = glyphs(n, st, h, fr ? 13.6 : 16.4, 0, y);
+    if (N.pips) c = c.add(pip(Math.min(ps, TH - 5 - h - (fr ? 4 : 1)), 0, -TH / 2 + (fr ? 7.4 : 6.5))); if (fr) c = c.add(line(tileRim(st, 1.3), 0.8)); return one(c);
   }
   function tileMaker(st, arts) {
-    const T = st.fit.tileT, bl = blank(T), safe = rrect(TW - 1.6, TH - 1.6, 1.4);
-    const back = arts.tback.map(a => ({ fil: a.fil, p: a.c.intersect(safe).extrude(INK + 1).transform(frame([-1, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, INK])) })).filter(a => a.fil !== st.tile);
+    const T = st.fit.tileT, bl = blank(T, st), safe = tileRim(st, 0.8), two = st.tileBack && st.tileBack.on && st.tileBack.color !== st.tile, under = two ? st.tileBack.color : st.tile, mm = two ? Math.min(T - 1.4, st.tileBack.mm) : 0;
+    let bk = arts.tback.map(a => ({ fil: a.fil, c: a.c.intersect(safe) })); const bp = st.backPat;
+    if (bp && bp.type !== 'none') { // all-over pattern on the back, kept clear of the back art
+      const own = bk.length ? CrossSection.union(bk.map(a => a.c)).offset(0.9, 'Round', 2, 24) : empty(), rim = bp.border ? tileRim(st, 1.2).subtract(tileRim(st, 2)) : empty(), q = bp.border ? 2.9 : 1.2; let c = pattern({ type: bp.type, size: bp.size }, TH - 2 * q, TW - 2 * q, !own.isEmpty()).rotate(90).intersect(tileRim(st, q)).subtract(own).offset(-0.22, 'Miter').offset(0.22, 'Miter'); const big = c.decompose().filter(x => x.area() > 0.9); c = big.length ? CrossSection.compose(big) : empty(); bk = [{ fil: bp.color, c: c.add(rim.subtract(own)) }, ...bk];
+    }
+    const back = bk.filter(a => !a.c.isEmpty() && a.fil !== under).map(a => ({ fil: a.fil, p: a.c.extrude(INK + 1).transform(frame([-1, 0, 0], [0, 1, 0], [0, 0, -1], [0, 0, INK])) }));
     const backParts = mergeFil(back.map(a => ({ fil: a.fil, name: 'back art', m: bl.intersect(a.p) })).filter(p => !p.m.isEmpty()));
     const body0 = back.length ? bl.subtract(Manifold.union(back.map(a => a.p))) : bl;
     return (n, suit) => { // n: 1..13, or 'j1' / 'j2'
-      const f = (typeof n === 'string' ? arts[n].map(a => ({ fil: a.fil, c: a.c.intersect(safe) })) : numeral(n, suit, st)).filter(a => a.fil !== st.tile);
+      const f = (typeof n === 'string' ? arts[n].map(a => ({ fil: a.fil, c: a.c.intersect(safe) })) : numeral(n, suit, st, arts.suits && arts.suits[suit])).filter(a => a.fil !== st.tile);
       const pr = f.map(a => ({ fil: a.fil, p: a.c.extrude(INK + 1).translate([0, 0, T - INK]) }));
       const fp = pr.map(a => ({ fil: a.fil, name: 'front', m: bl.intersect(a.p) })).filter(p => !p.m.isEmpty());
       const body = pr.length ? body0.subtract(Manifold.union(pr.map(a => a.p))) : body0;
-      return [{ fil: st.tile, name: 'tile', m: body }, ...mergeFil([...fp, ...backParts])];
+      if (!two) return [{ fil: st.tile, name: 'tile', m: body }, ...mergeFil([...fp, ...backParts])];
+      const [hi, lo] = body.splitByPlane([0, 0, 1], mm); return mergeFil([{ fil: st.tile, name: 'tile front', m: hi }, { fil: under, name: 'tile back', m: lo }, ...fp, ...backParts]);
     };
   }
 
@@ -552,7 +573,7 @@ export function makeGeo(wasm) {
 
   // flat picture of a top design, for the picker: SVG path data in a 200 x 116 box
   const patThumb = type => { const c = type === 'none' ? empty() : pattern({ type, size: 16 }, 188, 104); return c.toPolygons().map(q => 'M' + q.map(([x, y]) => (x + 100).toFixed(1) + ' ' + (58 - y).toFixed(1)).join('L') + 'Z').join(''); };
-  return { patThumb, begin, end, keep, art, rackParts, insert, hideCovers, magGuide, FAR, backInv: () => invM(backShift()), band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
+  return { patThumb, shapePath, SHAPES: Object.keys(SHAPE), begin, end, keep, art, rackParts, insert, hideCovers, magGuide, FAR, backInv: () => invM(backShift()), band, endCap, capM, standM, outline, tileMaker, testParts, spinM, placeM, printM, frame, racks, Manifold, CrossSection, cs };
 }
 
 export const playM = (st, tier, j) => { // tile standing in a rack
